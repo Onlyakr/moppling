@@ -15,7 +15,7 @@ Decisions that are expensive to reverse. File layout inside a module is the buil
 
 Where Blood has no API, add the smallest possible Objective-C shim in one local package that declares `ffi`. Keep decisions in Blood. Shims are outside Blood's memory checks, so they get the closest review.
 
-What Blood 0.0.23 gave, and what needed a shim in `mac`:
+What Blood 0.0.23 gave, and what needed a shim in `packages/macos`:
 
 | Need | How it is met |
 |---|---|
@@ -27,7 +27,20 @@ What Blood 0.0.23 gave, and what needed a shim in `mac`:
 | Announcements, file drop, file and folder panel, smaller pictures, recording a shortcut, the clipboard, sound, speech, login item, Spotify | Shims |
 | Where a path really is, private folders, processes that outlive a run | Shims |
 
-The packages: `core` decides and touches nothing, `mac` holds the shims, `app` draws and does the system calls, and `approve` is the program Claude Code asks for permission.
+## Folders
+
+| Folder | Holds |
+|---|---|
+| `packages/core` | `nib`: decides everything and touches nothing |
+| `packages/macos` | `nib.mac`: the shims |
+| `apps/mac/app` | `nib.app`: draws, and does the system calls |
+| `apps/mac/approve` | `nib.approve`: the program Claude Code asks for permission |
+| `apps/mac/bundle`, `apps/mac/scripts` | What makes and measures the `.app` |
+| `apps/web` | The website, in Astro. It shares pictures and recordings of the app, not code |
+| `design` | The character sheet, for the app and the website |
+| `scripts` | The one check command, for the whole repository |
+
+A package goes in `packages` when it can be used without the app around it. Blood commands run from the root, where `workspace.blood` is.
 
 ## App bundle
 

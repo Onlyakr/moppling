@@ -28,7 +28,7 @@ fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, 
 
 fn last(m: nib.Model) -> str { m.chat[m.chat.len() - 1].text.clone() }
 
-fn absolute() -> str needs { std.sys.Env } { "${std.sys.Env.var("PWD") ?? "."}/app/testdata/fake-claude" }
+fn absolute() -> str needs { std.sys.Env } { "${std.sys.Env.var("PWD") ?? "."}/apps/mac/app/testdata/fake-claude" }
 
 fn talk(prompt: str, env: Vec<str>) -> nib.Model needs { std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } {
     let slot = std.sync.Mutex.new(nib.app.Slot.new())

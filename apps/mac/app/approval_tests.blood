@@ -14,7 +14,7 @@ fn rig() -> Rig needs { std.sys.Env, std.sys.Random, nib.Mac } fails { std.os.Er
     let root = std.sys.Env.var("PWD") ?? "."
     for d in [base.clone(), "$base/work", "$base/outside"] { assert nib.Mac.private_dir(d) }
     Rig { base: base.clone(), folder: "$base/work", places: nib.app.Places {
-        program: "$root/app/testdata/fake-claude", helper: "$root/build/nib-approve"
+        program: "$root/apps/mac/app/testdata/fake-claude", helper: "$root/build/nib-approve"
         run: "$base/run", itself: "", home: "/nobody", leftover: "$base/child", empty: "/tmp", env: ["PATH=/usr/bin:/bin"]
     } }
 }

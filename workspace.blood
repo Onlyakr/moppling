@@ -1,4 +1,4 @@
 Workspace {
-    members: ["core", "mac", "app", "approve"]
+    members: ["packages/core", "packages/macos", "apps/mac/app", "apps/mac/approve"]
     toolchain: "0.0.23"
 }
