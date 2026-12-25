@@ -1,0 +1,21 @@
+/// Renders the island in one named situation to a PNG: `preview OUT.png NAME`.
+namespace nib.app.preview
+
+/// Invented states, one per screen worth looking at.
+pub fn scene(name: str) -> nib.app.State {
+    let s = nib.app.State { notch: nib.Notch { width: 208.0, height: 37.5 }, ready: true, now_ms: 1000 }
+    if name != "closed" { s.model.open = true }
+    if name == "look" { s.model.page = .Look }
+    s.settle(1000)
+    s
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 2 { return 1 }
+        let s = scene(args[1])
+        let (w, h) = if s.model.open { (nib.app.WIDTH, s.open_height()) } else { s.closed_size() }
+        if nib.app.render_png(args[0], w, h, s, nib.app.draw_island) { 0 } else { 2 }
+    }
+}

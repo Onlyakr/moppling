@@ -1,0 +1,37 @@
+namespace nib.model_tests
+
+test "the island takes the keyboard only while it is open" {
+    let m = nib.Model {}
+    assert m.on(.Close, 1) == []
+    assert m.on(.Toggle, 2) == [nib.Order.TakeKeys]
+    assert m.open
+    assert m.on(.Open, 3) == []
+    assert m.on(.Close, 4) == [nib.Order.GiveKeys]
+    assert !m.open
+}
+
+test "Nib falls asleep after five quiet minutes and wakes when touched" {
+    let m = nib.Model {}
+    let _ = m.on(.Toggle, 1_000)
+    assert m.mood(900_000) == .Idle
+    let _ = m.on(.Close, 1_000)
+    assert m.mood(300_999) == .Idle
+    assert m.mood(301_000) == .Sleeping
+    let _ = m.on(.Open, 301_500)
+    assert m.mood(301_500) == .Idle
+}
+
+test "surprise reaches every part" (seed: u64) {
+    let _ = seed
+    for shape in nib.SHAPES { for extra in nib.EXTRAS {
+        let seen = for n in 0..4000u64 { let k = nib.Look.pick(n); if k.shape == shape && k.extra == extra { break true } } else { false }
+        assert seen
+    } }
+}
+
+test "eyes look toward the pointer and never leave the face" {
+    let far = nib.gaze(4000.0, 3000.0)
+    assert std.f32.abs(far.x - 8.0) < 0.01 && std.f32.abs(far.y - 4.2) < 0.01
+    assert nib.gaze(0.0, 0.0) == nib.Pt { x: 0.0, y: 0.0 }
+    assert nib.gaze(-10.0, 0.0).x < 0.0
+}

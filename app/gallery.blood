@@ -1,0 +1,30 @@
+/// Renders every preset in every state to a PNG: `gallery out.png [still|MS]`.
+namespace nib.app.gallery
+
+const CELL: f32 = 110.0
+
+fn draw(ms: Option<u64>, mut v: ui.View<u8>) {
+    let black = v.style(ui.Style { bg: .Some(nib.app.rgb(0u32)) })
+    v.col("root", ui.Box { h: .Fill, style: black }) { mut v =>
+        for i in 0..nib.PRESETS.len() {
+            let look = nib.PRESETS[i].look
+            let mesh = look.mesh()
+            v.row_ix(i, ui.Box {}) { mut v =>
+                for m in nib.MOODS {
+                    let pose = if ms is .Some(t) { m.pose(t) } else { m.still() }
+                    let f = nib.Figure.of(look, mesh, m, pose, nib.Pt { x: 0.0, y: 0.0 })
+                    v.canvas_static(m.name(), ui.Size { w: CELL, h: CELL }) { mut c => nib.app.paint_figure(mut c, f, CELL, look.ink.rgb()) }
+                }
+            }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host } {
+        let args = std.os.args()
+        if args.len() < 1 { return 1 }
+        let ms: Option<u64> = if args.len() > 1 && args[1] != "still" { .Some(std.num.parse_u64(args[1]) ?? 0) } else { .None }
+        if nib.app.render_png(args[0], CELL * 8.0, CELL * 6.0, ms, draw) { 0 } else { 2 }
+    }
+}

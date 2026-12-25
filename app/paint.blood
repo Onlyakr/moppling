@@ -1,0 +1,48 @@
+/// Paints a `nib.Figure` into a canvas.
+namespace nib.app
+
+/// The sheet's view box: 132 units from `(-6, -12)`.
+pub const FIGURE_UNITS: f32 = 132.0
+
+pub fn rgb(c: u32) -> ui.Color { ui.Color.srgb((c >> 16u32 & 255u32).to_u8(), (c >> 8u32 & 255u32).to_u8(), (c & 255u32).to_u8(), 1.0) }
+
+fn ink_of(p: nib.Paint, body: u32) -> ui.Color {
+    match p {
+        .Body => rgb(body)
+        .Eye => rgb(0x121212u32)
+        .White => rgb(0xffffffu32)
+        .Gear => rgb(0x565656u32)
+        .Trim => rgb(0x777777u32)
+    }
+}
+
+fn put(p: nib.Pt, k: f32) -> ui.canvas.Pt { ui.canvas.Pt.new((p.x + 6.0) * k, (p.y + 12.0) * k) }
+
+fn paint_tris(mut c: ui.canvas.Ctx, tris: Vec<nib.Tri>, k: f32, body: u32) {
+    for t in tris {
+        let flags = (if t.outer_ab { 0u32 } else { ui.engine.TRI_SHARP_AB }) | (if t.outer_bc { 0u32 } else { ui.engine.TRI_SHARP_BC }) | (if t.outer_ca { 0u32 } else { ui.engine.TRI_SHARP_CA })
+        c.tri_solid(put(t.a, k), put(t.b, k), put(t.c, k), ink_of(t.paint, body), flags)
+    }
+}
+
+fn paint_lines(mut c: ui.canvas.Ctx, lines: Vec<nib.Line>, k: f32, body: u32) {
+    for l in lines {
+        if l.below is .Some(y) { c.set_clip(ui.Rect.new(0.0, (y + 12.0) * k, FIGURE_UNITS * k, FIGURE_UNITS * k)) }
+        let st = ui.canvas.StrokeStyle { width: l.width * k, ink: ink_of(l.paint, body), caps: ui.CAP_ROUND }
+        let (a, b) = (put(l.a, k), put(l.b, k))
+        // A stroke of no length draws nothing, so a dot gets a hair of one.
+        let end = if a.x == b.x && a.y == b.y { ui.canvas.Pt.new(b.x + 0.01, b.y) } else { b }
+        c.quad_bezier(a, put(l.ctrl, k), end, st)
+        if l.below.is_some() { c.clear_clip() }
+    }
+}
+
+/// Paints `f` in a square canvas `size` points wide.
+pub fn paint_figure(mut c: ui.canvas.Ctx, f: nib.Figure, size: f32, body: u32) {
+    let k = size / FIGURE_UNITS
+    paint_lines(mut c, f.back, k, body)
+    paint_tris(mut c, f.tris, k, body)
+    paint_tris(mut c, f.top, k, body)
+    paint_lines(mut c, f.lines, k, body)
+    paint_lines(mut c, f.top_lines, k, body)
+}

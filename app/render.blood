@@ -1,0 +1,12 @@
+/// Draws one frame offscreen and saves it as a PNG, for tests and for looking at.
+namespace nib.app
+
+pub fn render_png<S: std.Storable, Msg: std.Storable>(path: str, w: f32, h: f32, s: S, draw: |S, mut ui.View<Msg>| -> ()) -> bool needs { ui.WindowHost } {
+    let sh = ui.Window.open(w, h, "Nib render", .Dark, .Headless {})
+    defer sh.close()
+    if !sh.is_open() { return false }
+    let scene = ui.Scene.open<Msg>(1024, w, h)
+    let kind = scene.step_host_with(s, mut sh, draw)
+    let _ = sh.present_offscreen(mut scene, kind, false)
+    sh.screenshot(path)
+}

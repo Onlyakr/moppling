@@ -1,0 +1,62 @@
+namespace nib.figure_tests
+
+/// What one canvas can draw: `ui.canvas.CTX_TRIS`.
+const CANVAS_TRIS: u64 = 128
+
+test "every silhouette is covered once, without gaps or overlaps" {
+    for shape in nib.SHAPES {
+        let points = nib.outline(shape.body().path)
+        let want = std.f32.abs(nib.area(points))
+        let n = points.len()
+        let mesh = nib.Mesh.from_outline(move points)
+        assert mesh.faces.len() == n - 2
+        let got: f32 = 0.0
+        for f in mesh.faces { got += std.f32.abs(nib.cross(mesh.points[f.a], mesh.points[f.b], mesh.points[f.c])) / 2.0 }
+        assert want > 3000.0
+        assert std.f32.abs(got - want) < 0.5
+    }
+}
+
+test "every part combines with every other and fits one canvas" {
+    for shape in nib.SHAPES { for eyes in nib.EYES { for extra in nib.EXTRAS {
+        let look = nib.Look { shape, eyes, ink: .Lime, extra }
+        let mesh = look.mesh()
+        for m in nib.MOODS {
+            let f = nib.Figure.of(look, mesh, m, m.still(), nib.Pt { x: 0.0, y: 0.0 })
+            assert f.tris.len() + f.top.len() <= CANVAS_TRIS
+            assert f.lines.len() > 0
+        }
+    } } }
+}
+
+test "all eight still poses of a preset can be told apart" {
+    for p in nib.PRESETS {
+        let mesh = p.look.mesh()
+        for a in nib.MOODS { for b in nib.MOODS {
+            if a == b { continue }
+            let (fa, fb) = (nib.Figure.of(p.look, mesh, a, a.still(), nib.Pt { x: 0.0, y: 0.0 }), nib.Figure.of(p.look, mesh, b, b.still(), nib.Pt { x: 0.0, y: 0.0 }))
+            let apart = fa.lines.len() != fb.lines.len()
+            if !apart { for i in 0..fa.lines.len() {
+                let (x, y) = (fa.lines[i], fb.lines[i])
+                if std.f32.abs(x.a.x - y.a.x) + std.f32.abs(x.a.y - y.a.y) + std.f32.abs(x.width - y.width) > 2.0 || x.below != y.below { apart = true }
+            } }
+            assert apart
+        } }
+    }
+}
+
+test "poses start and end each loop in the same place" {
+    let loops: [(nib.Mood, u64); 5] = [(.Thinking, 3000), (.Working, 3000), (.NeedsYou, 8000), (.Done, 1500), (.Oops, 2200)]
+    for l in loops {
+        let (m, period) = l
+        let (a, b) = (m.pose(0), m.pose(period - 1))
+        assert std.f32.abs(a.dy - b.dy) < 0.5 && std.f32.abs(a.dx - b.dx) < 0.5 && std.f32.abs(a.eye_dx - b.eye_dx) < 0.5
+    }
+}
+
+test "focus holds still, and idle blinks once every five seconds" {
+    for ms in [0u64, 700, 4999, 12000] { assert nib.Mood.Focus.pose(ms) == nib.Mood.Focus.still() }
+    assert nib.blink_at(1000) == 1.0
+    assert nib.blink_at(125) < 0.1
+    assert nib.blink_at(5000) == 1.0
+}

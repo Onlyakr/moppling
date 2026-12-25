@@ -1,0 +1,65 @@
+// The island window: Blood's OverlayHud can neither sit in the notch row nor take the keyboard.
+#import <AppKit/AppKit.h>
+#include <stdint.h>
+
+static NSWindow *g_island;
+
+static NSScreen *island_screen(void) {
+    for (NSScreen *s in NSScreen.screens) if (s.safeAreaInsets.top > 0) return s;
+    return NSScreen.screens.firstObject;
+}
+
+static void place(void) {
+    NSScreen *s = island_screen();
+    if (!s || !g_island) return;
+    NSSize size = g_island.frame.size;
+    NSPoint at = NSMakePoint(round(NSMidX(s.frame) - size.width / 2), NSMaxY(s.frame) - size.height);
+    if (!NSEqualPoints(at, g_island.frame.origin)) [g_island setFrameOrigin:at];
+}
+
+// Adopts the window titled `Nib` and keeps it at the top centre. Returns 1 once it has it.
+int32_t nib_island_adopt(void) {
+    if (g_island) return 1;
+    for (NSWindow *w in NSApp.windows) {
+        if ([w.title isEqualToString:@"Nib"] && [w respondsToSelector:NSSelectorFromString(@"setAllowsKey:")]) g_island = w;
+    }
+    if (!g_island) return 0;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    void (^again)(NSNotification *) = ^(NSNotification *n) { (void)n; place(); };
+    [center addObserverForName:NSWindowDidResizeNotification object:g_island queue:nil usingBlock:again];
+    [center addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:nil usingBlock:again];
+    place();
+    return 1;
+}
+
+// Lets the island take the keyboard without activating Nib, or gives the keyboard back.
+void nib_island_keys(int32_t on) {
+    if (!g_island) return;
+    [g_island setValue:@(on != 0) forKey:@"allowsKey"];
+    if (on) {
+        [g_island makeKeyWindow];
+        for (NSView *v in g_island.contentView.subviews) {
+            if ([v conformsToProtocol:@protocol(NSTextInputClient)]) [g_island makeFirstResponder:v];
+        }
+    } else if (g_island.isKeyWindow) {
+        [g_island orderOut:nil];
+        [g_island orderFrontRegardless];
+    }
+}
+
+// The width of the notch and the height of its row, or zeros on a display without one.
+void nib_notch(float *width, float *height) {
+    NSScreen *s = island_screen();
+    *height = (float)s.safeAreaInsets.top;
+    *width = *height > 0 ? (float)(s.frame.size.width - s.auxiliaryTopLeftArea.size.width - s.auxiliaryTopRightArea.size.width) : 0;
+}
+
+// The pointer, measured right and down from the top centre of the island's display.
+void nib_pointer(float *x, float *y) {
+    NSRect f = island_screen().frame;
+    NSPoint p = NSEvent.mouseLocation;
+    *x = (float)(p.x - NSMidX(f));
+    *y = (float)(NSMaxY(f) - p.y);
+}
+
+int32_t nib_reduce_motion(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0; }

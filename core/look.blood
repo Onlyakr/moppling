@@ -1,0 +1,79 @@
+/// What a character is made of. The parts and their names come from `design/character-sheet.html`.
+namespace nib
+
+@derive(Copy, Eq, Show) pub enum Shape { Nub, Pebble, Arch, Fin, Crown, Loaf }
+@derive(Copy, Eq, Show) pub enum Eyes { Pill, Dot, Wide, Big, One }
+@derive(Copy, Eq, Show) pub enum Ink { Tomato, Butter, Lime, Cobalt, Lilac, Bone }
+@derive(Copy, Eq, Show) pub enum Extra { None, Headphones, Beanie, Antenna }
+
+@derive(Copy, Eq, Show)
+pub struct Look {
+    pub shape: Shape = .Nub
+    pub eyes: Eyes = .Pill
+    pub ink: Ink = .Tomato
+    pub extra: Extra = .None
+}
+
+pub struct Preset { pub name: str, pub look: Look }
+
+pub const SHAPES: [Shape; 6] = [.Nub, .Pebble, .Arch, .Fin, .Crown, .Loaf]
+pub const EYES: [Eyes; 5] = [.Pill, .Dot, .Wide, .Big, .One]
+pub const INKS: [Ink; 6] = [.Tomato, .Butter, .Lime, .Cobalt, .Lilac, .Bone]
+pub const EXTRAS: [Extra; 4] = [.None, .Headphones, .Beanie, .Antenna]
+
+pub const PRESETS: [Preset; 6] = [
+    Preset { name: "Nib", look: Look {} },
+    Preset { name: "Moss", look: Look { shape: .Pebble, eyes: .Wide, ink: .Lime, extra: .None } },
+    Preset { name: "Otto", look: Look { shape: .Arch, eyes: .Dot, ink: .Cobalt, extra: .Headphones } },
+    Preset { name: "Fig", look: Look { shape: .Fin, eyes: .Pill, ink: .Lilac, extra: .None } },
+    Preset { name: "Rex", look: Look { shape: .Crown, eyes: .One, ink: .Butter, extra: .None } },
+    Preset { name: "Bun", look: Look { shape: .Loaf, eyes: .Dot, ink: .Bone, extra: .Beanie } },
+]
+
+pub fn Shape.name(s: Shape) -> str {
+    match s { .Nub => "Nub", .Pebble => "Pebble", .Arch => "Arch", .Fin => "Fin", .Crown => "Crown", .Loaf => "Loaf" }
+}
+
+pub fn Eyes.name(e: Eyes) -> str {
+    match e { .Pill => "Pill", .Dot => "Dot", .Wide => "Wide", .Big => "Big", .One => "One" }
+}
+
+pub fn Ink.name(i: Ink) -> str {
+    match i { .Tomato => "Tomato", .Butter => "Butter", .Lime => "Lime", .Cobalt => "Cobalt", .Lilac => "Lilac", .Bone => "Bone" }
+}
+
+pub fn Extra.name(x: Extra) -> str {
+    match x { .None => "None", .Headphones => "Headphones", .Beanie => "Beanie", .Antenna => "Antenna" }
+}
+
+/// An sRGB colour as `0xRRGGBB`.
+pub fn Ink.rgb(i: Ink) -> u32 {
+    match i {
+        .Tomato => 0xff5a36u32
+        .Butter => 0xffc93cu32
+        .Lime => 0xb4e033u32
+        .Cobalt => 0x3f7bffu32
+        .Lilac => 0xb79cffu32
+        .Bone => 0xf1eee6u32
+    }
+}
+
+/// A silhouette and where its face and extras sit, in the sheet's 120-unit space.
+pub struct Body {
+    pub path: str
+    pub eye_y: f32
+    pub top: f32
+    pub mid: f32
+    pub half: f32
+}
+
+pub fn Shape.body(s: Shape) -> Body {
+    match s {
+        .Nub => Body { path: "M30 34C28 21 37 17 44 27C54 24 66 24 76 27C83 17 92 21 90 34C101 45 105 60 103 76C101 96 85 104 60 104C35 104 19 96 17 76C15 60 19 45 30 34Z", eye_y: 61.0, top: 26.0, mid: 60.0, half: 43.0 }
+        .Pebble => Body { path: "M50 28C76 20 104 42 106 70C108 94 88 104 60 104C30 104 12 94 14 72C16 50 30 34 50 28Z", eye_y: 62.0, top: 26.0, mid: 58.0, half: 45.0 }
+        .Arch => Body { path: "M60 20C86 20 98 40 98 64V92C98 108 77 108 76 95C75 86 45 86 44 95C43 108 22 108 22 92V64C22 40 34 20 60 20Z", eye_y: 52.0, top: 20.0, mid: 60.0, half: 38.0 }
+        .Fin => Body { path: "M74 14C78 32 105 44 105 72C105 94 86 104 60 104C34 104 15 94 15 70C15 44 44 42 56 26C62 18 71 4 74 14Z", eye_y: 68.0, top: 22.0, mid: 62.0, half: 45.0 }
+        .Crown => Body { path: "M24 46C17 25 33 20 41 34C46 15 74 15 79 34C87 20 103 25 96 46C106 62 105 82 98 92C89 107 31 107 22 92C15 82 14 62 24 46Z", eye_y: 64.0, top: 21.0, mid: 60.0, half: 43.0 }
+        .Loaf => Body { path: "M38 48H82C122 48 122 104 82 104H38C-2 104 -2 48 38 48Z", eye_y: 72.0, top: 48.0, mid: 60.0, half: 51.0 }
+    }
+}
