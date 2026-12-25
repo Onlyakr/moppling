@@ -32,7 +32,7 @@ fn absolute() -> str needs { std.sys.Env } { "${std.sys.Env.var("PWD") ?? "."}/a
 
 fn talk(prompt: str, env: Vec<str>) -> nib.Model needs { std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } {
     let slot = std.sync.Mutex.new(nib.app.Slot.new())
-    let p = nib.app.Places { program: absolute(), helper: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: env.clone() }
+    let p = nib.app.Places { program: absolute(), helper: "", itself: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: env.clone() }
     let m = nib.Model {}
     provide { nib.app.Claude(slot, p) } {
         send(mut m, .Ask(prompt.clone()), T0)
@@ -84,7 +84,7 @@ test "stop ends a run, and a stubborn one is killed" {
     provide { std.sys.Host, nib.mac.Native, nib.mac.Live } {
         for word in ["slow", "stubborn"] {
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
-            let p = nib.app.Places { program: absolute(), helper: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: [] }
+            let p = nib.app.Places { program: absolute(), helper: "", itself: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: [] }
             provide { nib.app.Claude(slot, p) } {
                 let m = nib.Model {}
                 send(mut m, .Ask(word.clone()), T0)
@@ -108,7 +108,7 @@ test "stop ends a run, and a stubborn one is killed" {
 test "a missing program is reported, not waited for" {
     provide { std.sys.Host, nib.mac.Native, nib.mac.Live } {
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
-        let p = nib.app.Places { program: "/nonexistent/claude", helper: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: [] }
+        let p = nib.app.Places { program: "/nonexistent/claude", helper: "", itself: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: [] }
         provide { nib.app.Claude(slot, p) } {
             let m = nib.Model {}
             send(mut m, .Ask("x"), T0)

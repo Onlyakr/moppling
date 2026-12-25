@@ -6,6 +6,8 @@ pub struct Places {
     pub program: str
     /// The approval helper, which ships beside Nib.
     pub helper: str
+    /// Nib's own program.
+    pub itself: str
     /// A private folder that each run with a folder makes anew.
     pub run: str
     pub home: str
@@ -26,7 +28,7 @@ pub linear enum Slot { Empty, Busy { live: Live } }
 pub fn Slot.new() -> Slot { .Empty }
 
 /// Ends whatever still runs.
-pub fn Slot.end(move s: Slot) needs { std.sys.Process, std.sys.Net } {
+pub fn Slot.end(move s: Slot) needs { std.sys.Process, std.sys.Net, nib.Mac } {
     match move s {
         .Empty => {}
         .Busy { live } => {
@@ -34,6 +36,9 @@ pub fn Slot.end(move s: Slot) needs { std.sys.Process, std.sys.Net } {
             let Live { child, gate, .. } = move live
             gate.close()
             child.abort()
+            // A command can leave its group. macOS still knows who it came from.
+            let me = std.sys.Process.pid().to_u64()
+            nib.Mac.end_strays(me, nib.Mac.started(me))
         }
     }
 }
@@ -46,7 +51,7 @@ pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agen
             .Err(e) => .Some(e.why)
         }
     }
-    fn pump() -> nib.Pumped { slot.with { mut s => pump_slot(mut s) } }
+    fn pump() -> nib.Pumped { slot.with { mut s => pump_slot(mut s, places) } }
     fn stop(how: nib.Stop) {
         slot.with { mut s =>
             if how == .Kill { Slot.end(std.mem.replace(mut s, .Empty)) } else if s is .Busy { live } {
@@ -56,11 +61,15 @@ pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agen
             }
         }
     }
-    fn reply(id: u64, allow: bool) {
+    fn reply(id: u64, allow: bool) -> bool {
         slot.with { mut s =>
             match std.mem.replace(mut s, .Empty) {
-                .Empty => {}
-                .Busy { live } => { live.gate.answer(id, allow); Slot.end(std.mem.replace(mut s, .Busy { live: move live })) }
+                .Empty => true
+                .Busy { live } => {
+                    let kept = live.gate.answer(id, allow)
+                    Slot.end(std.mem.replace(mut s, .Busy { live: move live }))
+                    kept
+                }
             }
         }
     }
@@ -70,7 +79,7 @@ const READS_A_PUMP: u64 = 64
 const ERRORS_KEPT: u64 = 8192
 
 /// Everything the run has printed, without waiting. The run is gone once its output has ended.
-fn pump_slot(mut s: Slot) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, nib.Mac } {
+fn pump_slot(mut s: Slot, places: Places) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, nib.Mac } {
     match std.mem.replace(mut s, .Empty) {
         .Empty => nib.Pumped { gone: .Some("") }
         .Busy { live } => {
@@ -81,6 +90,8 @@ fn pump_slot(mut s: Slot) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std
             if ended {
                 let why = last_line(live.errors.to_str() ?? "")
                 Slot.end(.Busy { live: move live })
+                // Nothing is left behind, so a later Nib has nothing to end.
+                let _ = (try std.sys.Fs.remove(places.leftover)).is_ok()
                 out.gone = .Some(why)
             } else {
                 Slot.end(std.mem.replace(mut s, .Busy { live: move live }))
@@ -106,17 +117,20 @@ fn Live.feed(mut l: Live) needs { std.sys.Process } {
 /// Reads what is ready. True once there will be no more.
 fn Live.read(mut l: Live) -> bool needs { std.sys.Process } {
     l.feed()
-    let ended = false
+    // Looked at before the output is read, so nothing printed before the end is missed. Waiting for the
+    // output to close is not enough: a command that got away can hold it open.
+    let exited = (l.child.try_wait() ?? Option.None).is_some()
+    let (ended, dry) = (false, false)
     for _i in 0..READS_A_PUMP {
         let more = try { l.child.read_stdout_within(mut l.held, 0)? } catch {
-            std.sys.IoError { kind: .TimedOut, .. } => break
+            std.sys.IoError { kind: .TimedOut, .. } => { dry = true; break }
             std.sys.IoError { .. } => 0
         }
         if more == 0 || l.held.len() > LINE_MAX { ended = true; break }
     }
     let _ = l.child.read_stderr_within(mut l.errors, 0) ?? 0
     if l.errors.len() > ERRORS_KEPT { l.errors.clear() }
-    ended
+    ended || (exited && dry)
 }
 
 /// Removes the complete lines from `held` and returns them.

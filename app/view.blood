@@ -47,7 +47,7 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
 fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
     let st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 0.0), ..type_style(12.0, ui.FACE_MEDIUM, 0u32) })
     v.stack("closed", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
-        v.button_box("open", "Open Nib. ${status(s)}", .Fill, .Fill, v.style(ui.Style { bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0x1a1a1au32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Open))
+        v.button_box("open", "Open Nib. ${status(s)}", .Fill, .Fill, v.style(ui.Style { radius: 12.0, bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0u32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Open))
         v.row("ears", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, style: st }) { mut v =>
             character(mut v, "nib", s, h - 6.0)
             if s.model.timer.kind().is_some() {
@@ -61,11 +61,11 @@ fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
 fn draw_tabs(mut v: ui.View<Act>, s: State) {
     let (_, row) = s.closed_size()
     let p = s.model.page
-    v.row("tabs", ui.Box { w: .Fixed(WIDTH), h: .Fixed(row), align: .Center, style: v.style(ui.Style { pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+    v.row("tabs", ui.Box { w: .Fixed(WIDTH), h: .Fixed(row), gap: 5.0, align: .Center, style: v.style(ui.Style { pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
         tab(mut v, "focus", "Focus", p == .Focus, .Core(.Show(.Focus)))
         tab(mut v, "chat", "Chat", p is .Chat | .Chats, .Core(.Show(.Chat)))
         // The dark row under the notch closes the island, as Escape does.
-        v.button_box("close", "Close Nib", .Fill, .Fill, v.style(ui.Style { bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0u32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Close))
+        v.button_box("close", "Close Nib", .Fill, .Fixed(24.0), v.style(ui.Style { focus_for: v.scope_id().child("close"), radius: 10.0, bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0u32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Close))
         tab(mut v, "look", "Look", p == .Look, .Core(.Show(.Look)))
         tab(mut v, "settings", "Settings", p == .Settings, .Core(.Show(.Settings)))
     }
@@ -174,7 +174,7 @@ fn part(mut v: ui.View<Act>, name: str, body: |mut ui.View<Act>| -> ()) {
 fn swatch(mut v: ui.View<Act>, c: nib.Ink, on: bool, move act: Act) {
     let ring = v.style(ui.Style { radius: 14.0, border_w: 2.0, border: ink(if on { TEXT } else { 0u32 }), pad: ui.Insets.all(4.0) })
     v.row(c.name(), ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), style: ring }) { mut v =>
-        v.button_box("pick", c.name(), .Fill, .Fill, v.style(ui.Style { bg: ink(c.rgb()), radius: 10.0, ..type_style(1.0, ui.FACE_REGULAR, c.rgb()) }), move act)
+        v.button_box("pick", c.name(), .Fill, .Fill, v.style(ui.Style { focus_for: v.scope_id().child("pick"), bg: ink(c.rgb()), radius: 10.0, ..type_style(1.0, ui.FACE_REGULAR, c.rgb()) }), move act)
         if on { v.describe(ui.SELECTED, "") }
     }
 }
@@ -196,7 +196,7 @@ fn draw_chat(mut v: ui.View<Act>, s: State) {
     v.col("chat", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
         v.row("head", ui.Box { h: .Fixed(52.0), gap: 8.0, align: .Center }) { mut v =>
             character(mut v, "nib", s, 52.0)
-            v.text_box("doing", doing(s), .Fill, .Hug, v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
+            v.text_box("doing", doing(s), .Fill, .Fixed(24.0), v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
             if m.busy() && !(m.run is .Closing { .. }) { primary(mut v, "stop", "Stop", .Core(.Stop)) } else {
                 if m.chat.len() > 0 { chip(mut v, "new", "New", false, .Core(.NewChat)) }
                 if m.threads.len() > 0 { chip(mut v, "earlier", "Earlier", false, .Core(.Show(.Chats))) }
@@ -214,14 +214,14 @@ fn draw_chat(mut v: ui.View<Act>, s: State) {
         if m.files.len() > 0 {
             v.row("files", ui.Box { gap: 6.0, align: .Center }) { mut v =>
                 note(mut v, "with", "With")
-                for i in 0..std.num.min(m.files.len(), 3) { chip(mut v, "file $i", "${nib.clip(nib.visible(m.files[i].name), 60)}  ×", false, .Core(.Detach(m.files[i].path.clone()))); v.describe(0u8, "Press to remove") }
+                for i in 0..std.num.min(m.files.len(), 3) { chip(mut v, "file $i", "${nib.middle(nib.visible(m.files[i].name), 15)}  ×", false, .Core(.Detach(m.files[i].path.clone()))); v.describe(0u8, "Press to remove") }
                 if m.files.len() > 3 { note(mut v, "more", "and ${m.files.len() - 3} more") }
             }
         }
         v.row("where", ui.Box { gap: 6.0, align: .Center }) { mut v =>
             if m.folder is .Some(f) {
                 note(mut v, "in", "Works in")
-                chip(mut v, "folder", nib.visible(nib.base_name(f)), false, .Core(.ChooseFolder))
+                chip(mut v, "folder", nib.middle(nib.visible(nib.base_name(f)), 27), false, .Core(.ChooseFolder))
                 chip(mut v, "leave", "Leave folder", false, .Core(.LeaveFolder))
             } else {
                 chip(mut v, "folder", "Choose a folder", false, .Core(.ChooseFolder))
@@ -239,7 +239,7 @@ pub fn draw_pane(mut v: ui.View<Act>, p: Pane, empty: str) {
         for i in first..end {
             let l = p.lines[i]
             let (face, color) = match l.tone { .Owner => (ui.FACE_SEMIBOLD, TEXT), .Nib | .In => (ui.FACE_REGULAR, TEXT), .Note | .Out => (ui.FACE_REGULAR, MUTED) }
-            v.col_ix(i, ui.Box { h: .Fixed(PANE_LINE) }) { mut v => if l.text != "" { v.text("line", l.text, v.style(type_style(PANE_SIZE, face, color))) } }
+            v.col_ix(i, ui.Box { h: .Fixed(PANE_LINE), style: v.style(ui.Style { clip_children: true }) }) { mut v => if l.text != "" { v.text("line", l.text, v.style(type_style(PANE_SIZE, face, color))) } }
         }
     }
     v.on_input { move e => match e.kind {
@@ -296,10 +296,10 @@ fn draw_chats(mut v: ui.View<Act>, s: State) {
             v.describe_heading()
             chip(mut v, "new", "New", false, .Core(.NewChat))
         }
-        v.scroll("list", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+        v.scroll("list", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(5.0) }) { mut v =>
             for i in 0..s.model.threads.len() {
                 let t = s.model.threads[i]
-                let st = v.style(ui.Style { radius: 8.0, bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), pad: ui.Insets.xy(8.0, 0.0) })
+                let st = v.style(ui.Style { focus_for: v.scope_id().index(i), radius: 8.0, bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), pad: ui.Insets.xy(8.0, 0.0) })
                 // Not a button: a button's label clips stacked Thai marks.
                 v.row_ix(i, ui.Box { h: .Fixed(30.0), align: .Center, style: st }) { mut v =>
                     v.on_click(.Core(.Continue(t.id.clone())))
@@ -328,5 +328,6 @@ fn draw_settings(mut v: ui.View<Act>, s: State) {
             .Unavailable => "Only for Nib.app"
             _ => ""
         }) { Act.Core(.SetLogin(m.login == .Off)) }
+        v.row("quit", ui.Box {}) { mut v => chip(mut v, "quit", "Quit Nib", false, .Quit) }
     }
 }

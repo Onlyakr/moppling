@@ -27,6 +27,8 @@ void nib_end_leftover(uint64_t pid, uint64_t started) {
 
 void nib_follow_pointer(int32_t on) { g_following = on != 0; }
 
+uint64_t nib_worked_ns(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID); }
+
 static void noted(int n) { (void)n; }
 
 // Unlike the uptime clocks, this one goes on while the Mac sleeps.

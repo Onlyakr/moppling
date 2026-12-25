@@ -21,6 +21,11 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
     errdefer gate.close()
     if job.folder is .Some(f) {
         if check_folder(f, places.home)? != f { fail NoRun { why: "The folder has moved. Pick it again." } }
+        // A command allowed in this folder could replace the very programs that ask for permission.
+        for own in [places.program.clone(), places.helper.clone(), places.itself.clone()] {
+            let real = nib.Mac.real_path(own) ?? own
+            if real.starts_with("$f/") { fail NoRun { why: "This folder holds Nib or Claude Code itself, so Nib does not let Claude change it. Move Nib.app elsewhere, such as Applications." } }
+        }
         Gate.close(std.mem.replace(mut gate, prepare(f, places)?))
         cmd.cwd = f.clone()
         cmd.args = arguments(job, "${places.run}/settings.json", "${places.run}/servers.json")
@@ -30,9 +35,9 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
     let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
         std.sys.IoError { .. } => fail NoRun { why: "Claude Code could not be started. Is it installed?" }
     }
-    let pid = child.pid().to_u64()
+    let (pid, me) = (child.pid().to_u64(), std.sys.Process.pid().to_u64())
     // Only a crash reads this back. Without it a leftover run simply cannot be found.
-    let _ = (try std.sys.write_text(places.leftover, "$pid ${nib.Mac.started(pid)}")).is_ok()
+    let _ = (try std.sys.write_text(places.leftover, "$pid ${nib.Mac.started(pid)} $me ${nib.Mac.started(me)}")).is_ok()
     let live = Live { child: move child, gate: move gate, unsent: std.bytes.Bytes.from_vec(std.bytes.of_str(job.prompt)), sent: 0, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new() }
     live.feed()
     live
@@ -42,7 +47,10 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
 pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
     let text = std.sys.Fs.read_text(file) ?? ""
     let parts = text.split(" ")
-    if parts.len() == 2 { nib.Mac.end_leftover(std.num.parse_u64(parts[0]) ?? 0, std.num.parse_u64(parts[1]) ?? 0) }
+    if parts.len() == 4 {
+        nib.Mac.end_leftover(std.num.parse_u64(parts[0]) ?? 0, std.num.parse_u64(parts[1]) ?? 0)
+        nib.Mac.end_strays(std.num.parse_u64(parts[2]) ?? 0, std.num.parse_u64(parts[3]) ?? 0)
+    }
     let _ = (try std.sys.Fs.remove(file)).is_ok()
 }
 

@@ -32,7 +32,7 @@ pub fn chip(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) 
 fn pill(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
     let (bg, fg) = if on { (TEXT, 0u32) } else { (CHIP, TEXT) }
     let st = v.style(ui.Style {
-        bg: ink(bg), hover_bg: ink(if on { 0xe2e2e2u32 } else { CHIP_HOVER }), pressed_bg: ink(if on { 0xc8c8c8u32 } else { 0x4a4a4au32 })
+        focus_for: v.scope_id().child(key), bg: ink(bg), hover_bg: ink(if on { 0xe2e2e2u32 } else { CHIP_HOVER }), pressed_bg: ink(if on { 0xc8c8c8u32 } else { 0x4a4a4au32 })
         radius: 14.0, pad: ui.Insets.xy(12.0, 0.0)
         ..type_style(13.0, ui.FACE_MEDIUM, fg)
     })
@@ -41,7 +41,7 @@ fn pill(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
 
 /// A plain text button for the row beside the notch.
 pub fn tab(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
-    let st = v.style(ui.Style { radius: 10.0, pad: ui.Insets.xy(8.0, 0.0), bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), ..type_style(13.0, ui.FACE_MEDIUM, if on { TEXT } else { MUTED }) })
+    let st = v.style(ui.Style { focus_for: v.scope_id().child(key), radius: 10.0, pad: ui.Insets.xy(8.0, 0.0), bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), ..type_style(13.0, ui.FACE_MEDIUM, if on { TEXT } else { MUTED }) })
     v.button_box(key, label, .Hug, .Fixed(24.0), st, move act)
     if on { v.describe(ui.SELECTED, "") }
 }
@@ -69,7 +69,7 @@ pub fn field_spec(mut v: ui.View<Act>, f: ui.TextField) -> ui.FieldSpec {
 /// A setting that is on or off. The name is the control, so a screen reader says both. The pill only shows it.
 pub fn switch_row(mut v: ui.View<Act>, key: str, name: str, on: bool, detail: str, act: () -> Act) {
     v.row(key, ui.Box { h: .Fixed(28.0), gap: 8.0, align: .Center }) { mut v =>
-        let plain = v.style(ui.Style { radius: 8.0, pad: ui.Insets.all(0.0), bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(CHIP), ..type_style(14.0, ui.FACE_REGULAR, TEXT) })
+        let plain = v.style(ui.Style { focus_for: v.scope_id().child("switch"), radius: 8.0, pad: ui.Insets.all(0.0), bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(CHIP), ..type_style(14.0, ui.FACE_REGULAR, TEXT) })
         v.button_box("switch", name, .Fixed(120.0), .Fixed(26.0), plain, act())
         v.describe_switch(on)
         let (bg, fg) = if on { (TEXT, 0u32) } else { (CHIP, MUTED) }

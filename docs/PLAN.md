@@ -8,7 +8,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **3. Chat, history, stop, global shortcut.** [Evidence](evidence/m3.md). Criterion 4.
 - [x] **4. Actions and approvals.** [Evidence](evidence/m4.md). Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
 - [x] **5. Extras.** [Evidence](evidence/m5.md). Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
-- [ ] **6. Hardening.** Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
+- [x] **6. Hardening.** [Evidence](evidence/m6.md). Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
 
 ## Security audit skill
 
@@ -29,7 +29,16 @@ If an extra cannot be done safely, leave it out, write down why, and continue.
 
 ## For the owner at the end
 
-List what only a person can check, with steps: macOS permission dialogs, speaking to Nib, hearing the sounds, and using it with VoiceOver.
+Only a person can check these. Open `build/Nib.app` from Finder first, so that macOS asks on behalf of Nib.
+
+1. **Folder.** In Chat, press **Choose a folder**. The macOS panel should open above the island, and the folder's name should appear after you choose.
+2. **File drop.** Drag a text file from Finder onto the notch. Chat should open with the file's name under the field.
+3. **Sounds.** Turn **Sounds** off and on in Settings. You should hear a short chime. Listen to the failure sound too: ask something with Wi-Fi off.
+4. **Spotify.** With Spotify open, press **Play music** in Focus. macOS asks once to let Nib control Spotify. Try **Next** and **Previous**. Then try it after you refuse, in System Settings, Privacy, Automation.
+5. **Voice.** Choose **English** in Settings. In Chat, hold **Hold to talk**, or F5 in the field, and speak. macOS asks for speech recognition and the microphone the first time. The orange microphone dot must go out as soon as you let go. With **Thai** chosen, Nib should say that this Mac cannot understand Thai by itself.
+6. **Open at login.** Turn it on in Settings, log out and log in.
+7. **VoiceOver.** Press Command F5, open Nib with Control Option N, and move with Control Option and the arrow keys. Each control should say its name, and starting or finishing a focus should be spoken.
+8. **A second display.** Unplug and plug one in. The island should stay at the top centre of the display with the notch.
 
 ## Decisions
 
@@ -52,7 +61,10 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **Shortcuts are a choice of 20, not a recording.** They name keys by position, so they work the same in a Thai layout.
 - **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
 - **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
-- **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 4 MB.
+- **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.
+- **Nib does not work in a folder that holds Nib or Claude Code**, because an allowed command could replace the program that asks.
+- **Letters written from right to left are shown as codes in questions**, because they reorder a command on the screen.
+- **Strays are found by the app macOS holds responsible for them.** That works when Nib is opened as an app, not from a terminal.
 - **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
 - **`scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
 - **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
@@ -60,5 +72,6 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
 - **Sounds are made from notes in `core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
 - **Spotify tells every app what it plays**, so showing the track needs no permission. macOS asks only when a button is first pressed.
+- **Text that comes from a file travels as JSON**, so it cannot pass for the owner's words.
 - **Voice starts with a held button or a held F5**, and the words wait in the field to be edited. Losing the keyboard, or a minute, closes the microphone.
 - **Files that usually hold keys are off limits to the file tools** even inside the folder. An approved command can still read them.

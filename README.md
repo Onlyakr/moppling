@@ -1,8 +1,43 @@
 # Nib
 
-A small monster that lives in the Mac's notch, keeps your focus time, and passes work to your coding agent.
+A small monster that lives in the Mac's notch, keeps your focus time, and passes work to Claude Code.
 
-Personal project, written in [Blood](https://github.com/anomalyco/blood). Status: planning, no app code yet.
+Personal project, written in [Blood](https://github.com/anomalyco/blood) 0.0.23, for macOS 15 or newer on Apple silicon.
 
-- What we are building: [docs/BRIEF.md](docs/BRIEF.md)
-- How it looks: [DESIGN.md](DESIGN.md). Open [design/character-sheet.html](design/character-sheet.html) in a browser to play with the character.
+## Build and open it
+
+You need:
+
+- Xcode's command line tools, which also bring the `python3` the tests use
+- Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`
+- `brew install gitleaks`
+- Claude Code, signed in to your own plan
+
+```sh
+git config core.hooksPath .githooks
+git config user.email "<your GitHub noreply address>"
+scripts/bundle.sh
+open build/Nib.app
+```
+
+To keep it, copy `build/Nib.app` to your Applications folder and open it there. Nib refuses to let Claude work in a folder that holds Nib itself.
+
+## Use it
+
+- Click the notch, or press Control Option N, to open Nib. Escape, a click under the notch, or a click in another app closes it.
+- **Focus** starts 25 minutes on a task, then 5 of break, and adds up today.
+- **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny.
+- Escape or **Stop** ends a run.
+- Drop a file on Nib to send it along. Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nib was built on, so choose English there.
+- **Look** changes the monster. **Settings** holds the shortcut, sounds, language and opening at login.
+
+To quit, open **Settings** and press **Quit Nib**.
+
+## Work on it
+
+`scripts/check.sh` runs every check. `scripts/measure.sh` measures its cost. `build/preview OUT.png NAME` renders a screen without opening the app.
+
+- What it is for: [docs/BRIEF.md](docs/BRIEF.md)
+- How it looks: [DESIGN.md](DESIGN.md)
+- How it stays safe: [docs/SECURITY.md](docs/SECURITY.md)
+- What was decided, and the evidence: [docs/PLAN.md](docs/PLAN.md)

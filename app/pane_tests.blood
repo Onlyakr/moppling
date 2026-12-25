@@ -4,7 +4,7 @@ namespace nib.app.pane_tests
 fn joined(lines: Vec<str>) -> str { std.text.join(lines, "") }
 
 test "wrapping loses nothing, whatever the text holds" {
-    provide { nib.mac.Native, nib.mac.Live } {
+    provide { nib.mac.Native, nib.mac.Live, std.sys.Clock.Live } {
         let long: str = ""
         for _i in 0..400u64 { long.push("ผู้ใหญ่ที่ปั๊มน้ำมีน้ำใจ ") }
         for text in ["", "a", "\u{feff}ราคา 5 บาท!", "\u{feff}สวัสดี hello", "👩‍👩‍👧 family 🇹🇭 x", "e\u{301}e\u{301}", "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", long.clone()] {
@@ -12,6 +12,12 @@ test "wrapping loses nothing, whatever the text holds" {
         }
         assert nib.Mac.wrap("one\n\ntwo\n", 420.0, 13.5, false) == ["one", "", "two", ""]
         assert nib.Mac.wrap(long, 420.0, 13.5, false).len() > 20
+        // Half a megabyte on one line takes a moment, not many seconds.
+        let huge: str = ""
+        while huge.len() < 500_000 { huge.push("word น้ำ ") }
+        let before = std.sys.Clock.now()
+        assert joined(nib.Mac.wrap(huge, 420.0, 13.5, false)) == huge
+        assert std.sys.Clock.now() - before < 3_000_000_000
     }
 }
 
@@ -41,5 +47,30 @@ test "a long question starts at its first line and says how much there is" {
         assert p.view() == (0, 11) && p.place() == "Lines 1 to 11 of 240. Scroll for the rest."
         p.scroll(1000.0)
         assert p.view().1 == 240 && p.lines[239].text == "+ n 239"
+    }
+}
+
+fn shown(command: str) -> Vec<str> needs { nib.Mac } {
+    let a = nib.Ask.of(1, .Command { text: command.clone(), purpose: "", extra: [] }, "/w", .Missing, 0)
+    [l.text.clone() for l in nib.app.Pane.of_ask(a).lines]
+}
+
+test "wrapped text and a new line never look the same, and every row fits" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let words: str = ""
+        for i in 0..60u64 { words.push("changes$i ") }
+        let one = shown("git status # $words rm -rf x")
+        for r in one[1..one.len()] { assert r.starts_with("↪ ") }
+        let two = shown("git status # $words\nrm -rf x")
+        assert two[two.len() - 1] == "2 │ rm -rf x"
+        let long: str = ""
+        for _i in 0..900u64 { long.push("W") }
+        let wide: str = ""
+        for _i in 0..500u64 { wide.push(" ") }
+        for c in [long.clone(), "x$wide; rm y", "ผู้ใหญ่ที่ปั๊มน้ำ$long", "$words$wide"] {
+            // One line when wrapped again at the width of the pane: it is drawn as one line.
+            for r in shown(c) { assert nib.Mac.wrap(r, nib.app.PANE_WIDTH, nib.app.PANE_SIZE, false).len() == 1 }
+        }
+        assert shown("x$wide; rm y")[0].contains("spaces⟩")
     }
 }

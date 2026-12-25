@@ -3,7 +3,7 @@
 namespace nib.app
 
 /// The largest call Nib shows. A larger one is denied.
-const CALL_MAX: u64 = 4_194_304
+const CALL_MAX: u64 = 524_288
 /// The largest file Nib compares a new version with.
 const FILE_MAX: u64 = 1_048_576
 /// Only the owner may open the socket.
@@ -131,8 +131,8 @@ fn judge(message: str, token: str, folder: str, id: u64) -> Option<Judged> needs
 fn look(path: str) -> nib.Before needs { std.sys.Fs } {
     if !(std.sys.Fs.exists(path) ?? true) { return .Missing }
     try { nib.Before.Text { text: std.sys.Fs.read_regular_bounded_nofollow(path, FILE_MAX)?.to_str()? } } catch {
-        std.sys.IoError { .. } => nib.Before.Unreadable
-        std.Malformed { .. } => nib.Before.Unreadable
+        std.sys.IoError { .. } => nib.Before.Unreadable { stamp: stamp(path) }
+        std.Malformed { .. } => nib.Before.Unreadable { stamp: stamp(path) }
     }
 }
 
@@ -144,8 +144,9 @@ fn same(a: str, b: str) -> bool {
     diff == 0
 }
 
-/// Whether `path` is really in `folder` once every link is followed. Claude Code checks this too.
-/// Nib does not rely on it.
+/// Whether `path` is in `folder` and is spelled the way the disk spells it, so that the name on the
+/// screen is the place that changes. A link anywhere on the way makes them differ. Claude Code checks
+/// links that lead outside, and Nib does not rely on it.
 pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
     if !path.starts_with("/") { return false }
     // A name must have one spelling, so that what is checked here is what gets opened.
@@ -154,7 +155,7 @@ pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
     let at = path.clone()
     // The file, and the folders above it, may not exist yet. The nearest thing that does must be inside.
     loop {
-        if nib.Mac.real_path(at) is .Some(real) { return real.starts_with("$folder/") || (real == folder && at != path) }
+        if nib.Mac.real_path(at) is .Some(real) { return real == at && (real.starts_with("$folder/") || (real == folder && at != path)) }
         // Something is there that leads nowhere: a broken link, which a write would follow.
         if nib.Mac.is_link(at) { return false }
         let up = (std.path.parent(at) ?? "").clone()
@@ -166,15 +167,18 @@ pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
 
 /// Sends the owner's answer. An Allow counts only while the file is where and what it was when it was shown:
 /// something else may have changed it, or put a link in its place, while the question waited.
-pub fn Gate.answer(mut g: Gate, id: u64, allow: bool) needs { std.sys.Net, std.sys.Fs, nib.Mac } {
+/// Returns false when that turned an Allow into a no.
+pub fn Gate.answer(mut g: Gate, id: u64, allow: bool) -> bool needs { std.sys.Net, std.sys.Fs, nib.Mac } {
     match std.mem.replace(mut g, .Shut) {
-        .Shut => {}
+        .Shut => true
         .Open { listener, talk, token, folder, next } => {
+            let kept = true
             let after: Talk = match move talk {
                 .Waiting { fd, id: waiting, about } => if waiting == id {
                     let same = if about is .Some(a) { inside(folder, a.path) && look(a.path) == a.before } else { true }
-                    // A failed send leaves the helper without its word, which means no.
-                    let _ = (try std.sys.Net.send(fd, std.bytes.of_str(if allow && same { "allow\n" } else { "deny\n" }).view_of())).is_ok()
+                    kept = same || !allow
+                    // Without a word the helper says that Nib refused. A failed send means the same.
+                    if kept { let _ = (try std.sys.Net.send(fd, std.bytes.of_str(if allow { "allow\n" } else { "deny\n" }).view_of())).is_ok() }
                     std.sys.Net.close(move fd) ?? ()
                     .Quiet
                 } else { .Waiting { fd: move fd, id: waiting, about: move about } }
@@ -182,6 +186,15 @@ pub fn Gate.answer(mut g: Gate, id: u64, allow: bool) needs { std.sys.Net, std.s
                 .Reading { fd, got } => .Reading { fd: move fd, got: move got }
             }
             Gate.close(std.mem.replace(mut g, .Open { listener: move listener, talk: move after, token: move token, folder: move folder, next }))
+            kept
         }
+    }
+}
+
+/// Which file `path` is and when it last changed in any way, or an empty string.
+fn stamp(path: str) -> str needs { std.sys.Fs } {
+    match try std.sys.Fs.lstat(path) {
+        .Ok(s) => "${s.dev} ${s.inode} ${s.len} ${s.modified.ns} ${s.changed.ns}"
+        .Err(_) => ""
     }
 }

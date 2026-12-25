@@ -23,12 +23,16 @@ pub fn arguments(job: nib.Job, settings: str, servers: str) -> Vec<str> {
 }
 
 /// Files that hold keys. Claude Code's file tools refuse them even inside the folder.
-const SECRET_FILES: [str; 8] = [".env", ".env.*", "*.pem", "*.key", "*.p12", "id_rsa*", "id_ed25519*", ".netrc"]
+const SECRET_FILES: [str; 15] = [
+    ".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*"
+    ".netrc", ".npmrc", ".pypirc", ".git-credentials", "credentials*"
+]
 
 /// Places commands may not read, apart from the folder and the run's own temporary files.
 /// The first `/` means "from the root of the disk" to Claude Code.
-const HIDDEN_FROM_COMMANDS: [str; 9] = [
+const HIDDEN_FROM_COMMANDS: [str; 12] = [
     "//Users", "//Volumes", "//private/tmp", "//private/var/folders", "//private/var/root"
+    "//private/var/tmp", "//private/var/log", "//Library/Application Support"
     "//Library/Keychains", "//opt/homebrew/etc", "//opt/homebrew/var", "//usr/local/etc"
 ]
 
@@ -47,6 +51,8 @@ const HIDDEN_FROM_COMMANDS: [str; 9] = [
 @derive(std.Json) struct Settings { disableAllHooks: bool, permissions: Permissions, sandbox: Sandbox }
 
 /// The settings of a run in `folder`, whose temporary files go to `tmp`. Both are real paths.
+/// Claude Code also lets commands write to the temporary folder all its sessions share, `/tmp/claude-UID`.
+/// Refusing that breaks ordinary commands, and 2.1.358 offers no way to name another folder for them.
 pub fn settings_for(folder: str, tmp: str) -> str {
     std.json.encode(Settings {
         disableAllHooks: true

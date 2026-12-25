@@ -52,6 +52,8 @@ pub service Mac {
     /// The pointer, right and down from the top centre of the display.
     fn pointer() -> Pt
     fn reduce_motion() -> bool
+    /// Processor time this thread has used, in nanoseconds.
+    fn worked_ns() -> u64
     /// Milliseconds that nobody can set, counting time asleep.
     fn steady_ms() -> u64
     /// Breaks `text` into lines no wider than `width` points, between words in any language.
@@ -76,6 +78,9 @@ pub service Mac {
     fn quitting() -> bool
     /// Ends the run that a Nib that crashed left behind, if it is still the same process.
     fn end_leftover(pid: u64, started: u64)
+    /// Ends every process that macOS holds the Nib with this number and start responsible for, wherever it went. Works for
+    /// a Nib opened as an app. One started from a terminal answers to the terminal.
+    fn end_strays(nib: u64, started: u64)
     /// When process `pid` started, or 0.
     fn started(pid: u64) -> u64
     /// Whether pointer movement is worth waking for.
@@ -103,6 +108,6 @@ pub service Agent {
     /// Never waits.
     fn pump() -> Pumped from {}
     fn stop(how: Stop)
-    /// Answers the one call that waits. Anything else is ignored.
-    fn reply(id: u64, allow: bool)
+    /// Answers the one call that waits. False when an Allow came too late, because the file is not what it was.
+    fn reply(id: u64, allow: bool) -> bool
 }

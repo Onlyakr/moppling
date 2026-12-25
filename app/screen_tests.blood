@@ -11,6 +11,8 @@ layer QuietMac: nib.Mac {
     fn wake_fd() -> i32 { -1 }
     fn follow_pointer(_on: bool) {}
     fn drain() {}
+    fn worked_ns() -> u64 { 0 }
+    fn end_strays(_nib: u64, _started: u64) {}
     fn listen(_l: nib.Language) {}
     fn stop_listening() {}
     fn voice() -> nib.Voice { .Quiet }
@@ -38,7 +40,7 @@ layer NoAgent: nib.Agent {
     fn start(_job: nib.Job) -> Option<str> { .Some("no agent") }
     fn pump() -> nib.Pumped { nib.Pumped { gone: .Some("") } }
     fn stop(_how: nib.Stop) {}
-    fn reply(_id: u64, _allow: bool) {}
+    fn reply(_id: u64, _allow: bool) -> bool { true }
 }
 
 test "opening puts the keyboard in the task field, and Enter starts the timer" {
@@ -86,6 +88,18 @@ test "Nib listens only while the button is held, and never longer than a minute"
         s.focused = true
         nib.app.act(mut s, .Focused(false), mut c)
         assert s.held_ms.is_none()
+        // A question takes the button away, and its release with it.
+        nib.app.act(mut s, .Talk(true), mut c)
+        let _ = s.model.on(.Ask("x"), 0)
+        let _ = s.model.on(.Hear(.Began { session: "s" }), 0)
+        let _ = s.model.on(.Asked(nib.Ask { id: 1, title: "t", lines: [] }), 0)
+        nib.app.act(mut s, .Woken, mut c)
+        assert s.held_ms.is_none()
+        let _ = s.model.on(.Withdrawn, 0)
+        nib.app.act(mut s, .Talk(true), mut c)
+        nib.app.act(mut s, .Core(.Show(.Look)), mut c)
+        assert s.held_ms.is_none()
+        nib.app.act(mut s, .Core(.Show(.Chat)), mut c)
         nib.app.act(mut s, .Talk(true), mut c)
         std.sys.Clock.Test.advance(std.time.millis(61_000))
         nib.app.act(mut s, .Tick, mut c)

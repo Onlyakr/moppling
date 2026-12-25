@@ -10,10 +10,12 @@ pub extern service Native {
     fn reduce_motion() -> i32 = "nib_reduce_motion"
     fn wake_fd() -> i32 = "nib_wake_fd"
     fn steady_ms() -> u64 = "nib_steady_ms"
+    fn worked_ns() -> u64 = "nib_worked_ns"
     fn drain() = "nib_drain"
     fn quitting() -> i32 = "nib_quitting"
     fn end_leftover(pid: u64, started: u64) = "nib_end_leftover"
     fn started(pid: u64) -> u64 = "nib_started"
+    fn end_strays(nib: u64, started: u64) = "nib_end_strays"
     fn follow_pointer(on: i32) = "nib_follow_pointer"
     fn announce(text: [u8]) = "nib_announce"
     fn play(wav: [u8]) = "nib_play"
@@ -35,6 +37,9 @@ pub extern service Native {
     fn real_path(path: [u8], mut real: [u8]) -> i64 = "nib_real_path"
     fn is_link(path: [u8]) -> i32 = "nib_is_link"
 }
+
+/// Bytes of one line that CoreText looks at together. More than any row holds.
+const PIECE: u64 = 4096
 
 /// This Mac.
 pub layer Live: nib.Mac needs { Native } {
@@ -71,11 +76,13 @@ pub layer Live: nib.Mac needs { Native } {
     }
     fn reduce_motion() -> bool { Native.reduce_motion() == 1 }
     fn steady_ms() -> u64 { Native.steady_ms() }
+    fn worked_ns() -> u64 { Native.worked_ns() }
     fn wake_fd() -> i32 { Native.wake_fd() }
     fn drain() { Native.drain() }
     fn quitting() -> bool { Native.quitting() == 1 }
     fn end_leftover(pid: u64, started: u64) { Native.end_leftover(pid, started) }
     fn started(pid: u64) -> u64 { Native.started(pid) }
+    fn end_strays(nib: u64, started: u64) { Native.end_strays(nib, started) }
     fn follow_pointer(on: bool) { Native.follow_pointer(if on { 1 } else { 0 }) }
     fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> {
         let out: Vec<str> = []
@@ -83,10 +90,14 @@ pub layer Live: nib.Mac needs { Native } {
             let from: u64 = 0
             loop {
                 let ends: [u32; 256] = [0u32; 256]
-                let rest = line[from..line.len()]
+                // A piece at a time, or one very long line would be laid out again for every part of it.
+                let stop = line.floor_char_boundary(std.num.min(from + PIECE, line.len()))
+                let rest = line[from..stop]
                 let n = Native.wrap(std.bytes.of_str(rest).view_of(), width, size, if bold { 1 } else { 0 }, mut ends).to_u64()
                 let start: u64 = 0
-                for i in 0..n {
+                // The last line of a piece may go on in the next one, so it waits.
+                let sure = if stop < line.len() && n > 1 { n - 1 } else { n }
+                for i in 0..sure {
                     // A cut inside a character would stop the app, so native offsets are not trusted.
                     let end = line.floor_char_boundary(std.num.min(from + ends[i].to_u64(), line.len())) - from
                     if end > start { out.push(line[from + start..from + end].clone()); start = end }
