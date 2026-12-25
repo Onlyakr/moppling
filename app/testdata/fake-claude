@@ -1,0 +1,58 @@
+#!/usr/bin/python3 -I
+"""Stands in for `claude` in tests. The first word of the request picks what it does."""
+import json, os, signal, sys, time
+
+args = sys.argv[1:]
+prompt = sys.stdin.read()
+word = prompt.split()[0] if prompt.split() else ""
+
+
+def say(**kw):
+    print(json.dumps(kw, ensure_ascii=False), flush=True)
+
+
+def piece(**event):
+    say(type="stream_event", event=event)
+
+
+def option(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+if word == "stubborn":
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if word == "crash":
+    print("fake: out of luck", file=sys.stderr)
+    sys.exit(3)
+
+tools = [t for t in (option("--tools") or "").split(",") if t]
+init = dict(
+    type="system", subtype="init", session_id=option("--resume") or "11111111-2222-4333-8444-555555555555",
+    cwd=os.getcwd(), tools=tools, mcp_servers=[], slash_commands=[], skills=[],
+    plugins=[dict(name="cc-plugin-agents-md", path="builtin", source="cc-plugin-agents-md@builtin")],
+    permissionMode="default", apiKeySource="none", sandbox_enabled=bool(tools),
+)
+if word == "plugin":
+    init["plugins"].append(dict(name="stray", path="/opt/stray", source="stray@market"))
+if word == "apikey" or "ANTHROPIC_API_KEY" in os.environ:
+    init["apiKeySource"] = "ANTHROPIC_API_KEY"
+if word != "silent":
+    say(**init)
+
+piece(type="content_block_start", index=0, content_block=dict(type="thinking", thinking=""))
+piece(type="content_block_start", index=1, content_block=dict(type="text", text=""))
+if word == "env":
+    text = ",".join(sorted(os.environ))
+elif word == "args":
+    text = json.dumps(args)
+else:
+    text = "ได้เลย น้ำใจงามที่สุด"
+for part in [text[i : i + 5] for i in range(0, len(text), 5)]:
+    piece(type="content_block_delta", index=1, delta=dict(type="text_delta", text=part))
+while word in ("slow", "stubborn"):
+    time.sleep(0.01)
+if word == "refuse":
+    say(type="result", subtype="error_during_execution", is_error=True, result="Usage limit reached")
+    sys.exit(1)
+say(type="result", subtype="success", is_error=False, result=text)

@@ -15,8 +15,8 @@ pub layer Disk(move dir: str): nib.Store needs { std.sys.Fs, std.sys.Stdio } {
             std.Malformed { .. } => .Some("")
         }
     }
-    fn save(name: str, text: str) {
-        try { std.sys.Fs.write_durable("$dir/$name", std.bytes.of_str(text).view_of(), .Ordered)? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("nib: could not save $name") }
+    fn save(name: str, text: str) -> bool {
+        try { std.sys.Fs.write_durable("$dir/$name", std.bytes.of_str(text).view_of(), .Ordered)?; true } catch { std.sys.IoError { .. } => { std.sys.Stdio.eprintln("nib: could not save $name"); false } }
     }
     fn set_aside(name: str) {
         let path = "$dir/$name"

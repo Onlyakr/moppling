@@ -1,0 +1,151 @@
+/// `nib.Agent`: the official `claude` program, started directly, with its request on stdin.
+namespace nib.app
+
+/// Where a run finds things. All of it is Nib's own, except `program`.
+pub struct Places {
+    pub program: str
+    /// The working directory of a run without a folder: private and empty.
+    pub empty: str
+    /// The child's whole environment. Nothing else reaches it, so no API key can.
+    pub env: Vec<str>
+}
+
+const LINE_MAX: u64 = 16_777_216
+
+pub linear struct Live { child: std.sys.IoChild, held: std.bytes.Bytes, errors: std.bytes.Bytes }
+
+pub linear enum Slot { Empty, Busy { live: Live } }
+
+pub fn Slot.new() -> Slot { .Empty }
+
+/// Ends whatever still runs.
+pub fn Slot.end(move s: Slot) needs { std.sys.Process } {
+    match move s {
+        .Empty => {}
+        .Busy { live } => { let Live { child, .. } = move live; child.abort() }
+    }
+}
+
+/// The arguments of a run. Everything a folder, a user or a plugin could add is switched off.
+pub fn arguments(job: nib.Job) -> Vec<str> {
+    let a: Vec<str> = [
+        "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose"
+        "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome"
+        "--permission-mode", "manual", "--settings", settings()
+    ]
+    if job.resume is .Some(id) { a.push("--resume"); a.push(id.clone()) }
+    a.push("--tools")
+    a.push("")
+    a
+}
+
+fn settings() -> str { "{\"disableAllHooks\":true}" }
+
+pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agent needs { std.sys.Process } {
+    fn start(job: nib.Job) -> Option<str> {
+        let cmd = std.sys.command(places.program)
+        cmd.cwd = places.empty.clone()
+        cmd.args = arguments(job)
+        cmd.env = .Some(places.env.clone())
+        try {
+            let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+            let sent = try { child.write_all(std.bytes.of_str(job.prompt).view_of())?; true } catch { std.sys.IoError { .. } => false }
+            child.close_stdin()
+            slot.with { mut s =>
+                let old = std.mem.replace(mut s, .Busy { live: Live { child: move child, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new() } })
+                Slot.end(move old)
+            }
+            if sent { .None } else { .Some("Claude Code did not take the request.") }
+        } catch {
+            std.sys.IoError { .. } => .Some("Claude Code could not be started. Is it installed?")
+        }
+    }
+    fn pump() -> nib.Pumped { slot.with { mut s => pump_slot(mut s) } }
+    fn stop(how: nib.Stop) {
+        slot.with { mut s =>
+            if how == .Kill { let old = std.mem.replace(mut s, .Empty); Slot.end(move old); return }
+            if s is .Busy { live } {
+                let signal: i32 = if how == .Interrupt { 2 } else { 15 }
+                // It may be gone already. The next pump sees that.
+                let _ = (try std.sys.Process.kill(live.child.pid().to_u64(), signal)).is_ok()
+            }
+        }
+    }
+}
+
+const READS_A_PUMP: u64 = 64
+const ERRORS_KEPT: u64 = 8192
+
+/// Everything the run has printed, without waiting. The run is gone once its output has ended.
+fn pump_slot(mut s: Slot) -> nib.Pumped needs { std.sys.Process } {
+    match std.mem.replace(mut s, .Empty) {
+        .Empty => nib.Pumped { gone: .Some("") }
+        .Busy { live } => {
+            let ended = live.read()
+            let lines = take_lines(mut live.held)
+            if ended {
+                let why = last_line(live.errors.to_str() ?? "")
+                Slot.end(.Busy { live: move live })
+                nib.Pumped { lines, gone: .Some(why) }
+            } else {
+                Slot.end(std.mem.replace(mut s, .Busy { live: move live }))
+                nib.Pumped { lines }
+            }
+        }
+    }
+}
+
+/// Reads what is ready. True once there will be no more.
+fn Live.read(mut l: Live) -> bool {
+    let ended = false
+    for _i in 0..READS_A_PUMP {
+        let more = try { l.child.read_stdout_within(mut l.held, 0)? } catch {
+            std.sys.IoError { kind: .TimedOut, .. } => break
+            std.sys.IoError { .. } => 0
+        }
+        if more == 0 || l.held.len() > LINE_MAX { ended = true; break }
+    }
+    let _ = l.child.read_stderr_within(mut l.errors, 0) ?? 0
+    if l.errors.len() > ERRORS_KEPT { l.errors.clear() }
+    ended
+}
+
+/// Removes the complete lines from `held` and returns them.
+pub fn take_lines(mut held: std.bytes.Bytes) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    for i in 0..held.len() {
+        if held.view_of()[i] == '\n' {
+            let line = std.text.from_utf8_slice(held.view_of()[from..i]) ?? ""
+            if line != "" { out.push(line) }
+            from = i + 1
+        }
+    }
+    if from > 0 {
+        let rest = std.bytes.Bytes.new()
+        rest.push_bytes(held.view_of()[from..held.len()])
+        held = move rest
+    }
+    out
+}
+
+fn last_line(s: str) -> str {
+    let last: str = ""
+    for l in s.lines() { if l.trim() != "" { last = l.trim() } }
+    nib.clip(last, 300)
+}
+
+/// Where the installer, Homebrew and npm put `claude`. An app opened from Finder has no useful `PATH`.
+pub fn find_claude(home: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("NIB_CLAUDE") is .Some(p) { return p.clone() }
+    for p in ["$home/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "$home/.claude/local/claude"] {
+        if std.sys.Fs.exists(p) ?? false { return p.clone() }
+    }
+    "$home/.local/bin/claude"
+}
+
+pub fn child_env(home: str) -> Vec<str> needs { std.sys.Env } {
+    let out: Vec<str> = ["HOME=$home", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:$home/.local/bin"]
+    for k in ["USER", "LOGNAME", "TMPDIR", "LANG"] { if std.sys.Env.var(k) is .Some(v) { out.push("$k=$v") } }
+    out
+}

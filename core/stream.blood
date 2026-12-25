@@ -1,0 +1,118 @@
+/// Reads the lines Claude Code prints with `--output-format stream-json`.
+namespace nib
+
+/// One request to Claude Code. Without a folder it gets no tools at all.
+@derive(Eq, Show)
+pub struct Job {
+    pub prompt: str
+    /// The conversation to continue.
+    pub resume: Option<str> = .None
+    pub folder: Option<str> = .None
+}
+
+@derive(Eq, Show)
+pub enum Heard {
+    /// The run is set up as asked, in this conversation.
+    Began { session: str }
+    /// The run loaded something Nib did not ask for. It must be stopped.
+    Trouble { why: str }
+    Thinking
+    /// A new passage of the reply starts.
+    Passage
+    Said { text: str }
+    Using { tool: str, what: str }
+    Over { ok: bool, note: str }
+}
+
+pub const FOLDER_TOOLS: [str; 6] = ["Bash", "Edit", "Glob", "Grep", "Read", "Write"]
+
+pub fn is_folder_tool(name: str) -> bool { for t in FOLDER_TOOLS { if t == name { break true } } else { false } }
+
+/// What one line means. A line of an unknown kind means nothing, and so does one that is not JSON:
+/// neither can start a run, because a run counts as set up only after `Began`.
+pub fn hear(line: str, with_folder: bool) -> Vec<Heard> {
+    try { hear_line(std.json.Cursor.new(std.bytes.of_str(line).view_of()), with_folder)? } catch { std.json.Bad { .. } => [] }
+}
+
+fn hear_line(c: std.json.Cursor, with_folder: bool) -> Vec<Heard> fails { std.json.Bad } {
+    let kind = c.str_or("type", "")?
+    let sub = c.str_or("subtype", "")?
+    if kind == "system" && sub == "init" {
+        // An init Nib cannot read is one it cannot vouch for.
+        let why = try { trouble(c, with_folder)? } catch { std.json.Bad { .. } => "its setup report could not be read" }
+        if why != "" { return [.Trouble { why }] }
+        return [.Began { session: c.field("session_id")?.as_str()? }]
+    }
+    if kind == "system" && sub.starts_with("hook") { return [.Trouble { why: "a hook ran" }] }
+    if kind == "stream_event" { return hear_piece(c.field("event")?)? }
+    if kind == "assistant" { return hear_tools(c.field("message")?.field("content")?)? }
+    if kind == "result" {
+        let ok = sub == "success" && !c.bool_or("is_error", true)?
+        return [.Over { ok, note: if ok { "" } else { clip(c.str_or("result", sub)?, 400) } }]
+    }
+    []
+}
+
+fn hear_piece(e: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
+    let kind = e.str_or("type", "")?
+    if kind == "content_block_start" {
+        let block = e.field("content_block")?.str_or("type", "")?
+        return if block == "text" { [.Passage] } else if block == "thinking" { [.Thinking] } else { [] }
+    }
+    if kind == "content_block_delta" {
+        let d = e.field("delta")?
+        if d.str_or("type", "")? == "text_delta" { return [.Said { text: d.field("text")?.as_str()? }] }
+    }
+    []
+}
+
+/// Tool calls arrive whole in the message that follows the pieces.
+fn hear_tools(content: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
+    let out: Vec<Heard> = []
+    let at = content
+    loop {
+        let .Some(b) = at.next_elem()? else { break out }
+        if b.str_or("type", "")? != "tool_use" { continue() }
+        let input = b.field("input")?
+        let what: str = ""
+        for key in ["file_path", "pattern", "description", "command"] {
+            if what == "" { what = input.str_or(key, "") ?? "" }
+        }
+        out.push(.Using { tool: b.str_or("name", "")?, what: clip(what, 200) })
+        continue()
+    }
+}
+
+/// Why this setup is not the one Nib asked for, or an empty string.
+fn trouble(c: std.json.Cursor, with_folder: bool) -> str fails { std.json.Bad } {
+    let tools = c.field("tools")?
+    loop {
+        let .Some(t) = tools.next_elem()? else { break }
+        let name = t.as_str()?
+        if !with_folder || !is_folder_tool(name) { return "the tool $name" }
+        continue()
+    }
+    let servers = c.field("mcp_servers")?
+    loop {
+        let .Some(s) = servers.next_elem()? else { break }
+        let name = s.field("name")?.as_str()?
+        if !with_folder || name != "nib" { return "the MCP server $name" }
+        if s.field("status")?.as_str()? == "failed" { return "Nib's own approval helper failed" }
+        continue()
+    }
+    for key in ["slash_commands", "skills"] {
+        let list = c.field(key)?
+        if list.next_elem()? is .Some(_) { return "a skill or command" }
+    }
+    let plugins = c.field("plugins")?
+    loop {
+        let .Some(p) = plugins.next_elem()? else { break }
+        // Claude Code's own parts report themselves as built in, with no folder of their own.
+        if !p.field("source")?.as_str()?.ends_with("@builtin") || p.field("path")?.as_str()? != "builtin" { return "the plugin ${p.str_or("name", "")?}" }
+        continue()
+    }
+    if c.field("permissionMode")?.as_str()? != "default" { return "another permission mode" }
+    if c.field("apiKeySource")?.as_str()? != "none" { return "an API key, which could cost money" }
+    if with_folder && !c.bool_or("sandbox_enabled", false)? { return "no sandbox for commands" }
+    ""
+}

@@ -14,7 +14,7 @@ test "25 minutes of focus run into 5 of break, then stop" {
     assert m.mood(T0 + 5 * MIN) == .Focus
     assert m.on(.Tick, T0 + 25 * MIN - 1) == []
     let out = m.on(.Tick, T0 + 25 * MIN)
-    assert out == [.SaveStretches, .Announce("Focus finished. Take a break"), .SaveState]
+    assert out == [.Announce("Focus finished. Take a break"), .SaveState]
     assert m.mood(T0 + 25 * MIN) == .Done
     assert m.timer.kind() == .Some(.Break)
     assert nib.clock(m.timer.left(T0 + 26 * MIN)) == "4:00"
@@ -67,11 +67,23 @@ test "a start is ignored during focus and ends a break" {
     assert minutes(m.stretches) == [(0, 25)]
 }
 
-test "a clock set back never traps or gives more than a full period" {
+test "setting the clock changes neither what is left nor what was done" {
+    let hour: i64 = 3_600_000
+    for by in [0 - hour, hour] {
+        let m = nib.Model {}
+        let _ = m.on(.Start("a"), T0)
+        let later = ((T0 + 10 * MIN).to_i64() + by).to_u64()
+        assert m.on(.ClockMoved { by }, later) == [.SaveState]
+        assert nib.clock(m.timer.left(later)) == "15:00"
+        let _ = m.on(.Finish, later + 10 * MIN)
+        assert m.stretches.len() == 1 && m.stretches[0].end - m.stretches[0].start == 20 * MIN
+    }
+}
+
+test "an unnoticed clock change never traps" {
     let m = nib.Model {}
     let _ = m.on(.Start("a"), T0)
     assert m.on(.Tick, T0 - 90 * MIN) == []
-    assert nib.clock(m.timer.left(T0 - 90 * MIN)) == "25:00"
     let _ = m.on(.Pause, T0 - 90 * MIN)
     assert m.stretches.len() == 0
 }

@@ -1,6 +1,7 @@
 // One pipe tells the app's event loop that something outside its window happened.
 #import <AppKit/AppKit.h>
 #include <fcntl.h>
+#include <time.h>
 #include <unistd.h>
 #include "wake.h"
 
@@ -8,6 +9,9 @@ static int g_pipe[2] = { -1, -1 };
 static bool g_following;
 
 void nib_follow_pointer(int32_t on) { g_following = on != 0; }
+
+// Unlike the uptime clocks, this one goes on while the Mac sleeps.
+uint64_t nib_steady_ms(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / NSEC_PER_MSEC; }
 
 void nib_wake(void) {
     // A full pipe already means "awake", so a failed write loses nothing.

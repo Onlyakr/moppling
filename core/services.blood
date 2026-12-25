@@ -13,6 +13,10 @@ pub service Mac {
     /// The pointer, right and down from the top centre of the display.
     fn pointer() -> Pt
     fn reduce_motion() -> bool
+    /// Milliseconds that nobody can set, counting time asleep.
+    fn steady_ms() -> u64
+    /// Breaks `text` into lines no wider than `width` points, between words in any language.
+    fn wrap(text: str, width: f32, size: f32) -> Vec<str> from {}
     /// Says `text` to a screen reader.
     fn announce(text: str)
     /// A descriptor that becomes readable when the pointer moves, or -1.
@@ -26,8 +30,20 @@ pub service Mac {
 /// Nib's own folder, readable by the owner only. A name is one file in it.
 pub service Store {
     fn load(name: str) -> Option<str> from {}
-    /// Replaces the whole file at once, or leaves the old one.
-    fn save(name: str, text: str)
+    /// Replaces the whole file at once, or leaves the old one and returns false.
+    fn save(name: str, text: str) -> bool
     /// Renames a file Nib cannot read, so nothing is lost.
     fn set_aside(name: str)
+}
+
+/// What came out of a run since the last look.
+pub struct Pumped { pub lines: Vec<str> = [], pub gone: Option<str> = .None }
+
+/// Claude Code, one run at a time.
+pub service Agent {
+    /// Starts a run, or says why it cannot.
+    fn start(job: Job) -> Option<str> from {}
+    /// Never waits.
+    fn pump() -> Pumped from {}
+    fn stop(how: Stop)
 }
