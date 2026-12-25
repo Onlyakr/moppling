@@ -3,16 +3,20 @@ namespace nib
 
 @derive(Copy, Eq, Show) pub enum Page { Focus, Look }
 
-@derive(Copy, Eq, Show)
 pub struct Model {
     pub open: bool = false
     pub page: Page = .Focus
     pub look: Look = Look {}
-    /// When the last thing the owner did happened, in milliseconds.
+    pub task: str = ""
+    pub timer: Timer = .Off
+    pub stretches: Vec<Stretch> = []
+    /// When the last thing the owner did happened.
     pub touched_ms: u64 = 0
+    /// Nib celebrates until then.
+    pub happy_until: u64 = 0
 }
 
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum Msg {
     Open
     Close
@@ -21,34 +25,106 @@ pub enum Msg {
     Wear(Look)
     /// Any random number picks a look.
     Surprise(u64)
+    /// Starts 25 minutes on the named task.
+    Start(str)
+    Pause
+    Resume
+    /// Ends the focus or the break now.
+    Finish
+    /// Time has passed. Nothing the owner did.
+    Tick
 }
 
 /// Work for the outside world, in order.
-@derive(Copy, Eq, Show)
-pub enum Order { TakeKeys, GiveKeys }
+@derive(Eq, Show)
+pub enum Order { TakeKeys, GiveKeys, SaveState, SaveStretches, Announce(str) }
 
 const SLEEP_AFTER_MS: u64 = 300_000
+const HAPPY_MS: u64 = 4_500
+const TASK_BYTES: u64 = 200
+pub const UNNAMED: str = "Focus"
 
-pub fn Model.mood(m: Model, now_ms: u64) -> Mood {
-    if !m.open && now_ms - std.num.min(now_ms, m.touched_ms) >= SLEEP_AFTER_MS { return .Sleeping }
+pub fn Model.mood(m: Model, now: u64) -> Mood {
+    if now < m.happy_until { return .Done }
+    if m.timer is .Running { kind: .Focus, .. } { return .Focus }
+    if !m.open && m.timer is .Off && since(now, m.touched_ms) >= SLEEP_AFTER_MS { return .Sleeping }
     .Idle
 }
 
-pub fn Model.on(mut m: Model, msg: Msg, now_ms: u64) -> Vec<Order> {
-    m.touched_ms = now_ms
-    match msg {
-        .Open => open(mut m)
-        .Close => close(mut m)
-        .Toggle => if m.open { close(mut m) } else { open(mut m) }
-        .Show(p) => { m.page = p; [] }
-        .Wear(k) => { m.look = k; [] }
-        .Surprise(n) => { m.look = Look.pick(n); [] }
+pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
+    let out = m.catch_up(now)
+    if msg != .Tick { m.touched_ms = now }
+    match move msg {
+        .Open => open(mut m, mut out)
+        .Close => close(mut m, mut out)
+        .Toggle => if m.open { close(mut m, mut out) } else { open(mut m, mut out) }
+        .Show(p) => m.page = p
+        .Wear(k) => { m.look = k; out.push(.SaveState) }
+        .Surprise(n) => { m.look = Look.pick(n); out.push(.SaveState) }
+        .Start(task) => if m.timer.kind() != .Some(.Focus) {
+            let named = clip(task.trim(), TASK_BYTES)
+            m.task = if named == "" { UNNAMED.clone() } else { move named }
+            m.timer = Timer.start(.Focus, now)
+            m.happy_until = 0
+            out.push(.SaveState)
+            out.push(.Announce("Focus started: ${m.task}"))
+        }
+        .Pause => if m.timer is .Running { kind, .. } {
+            m.bank(now, mut out)
+            m.timer = .Paused { kind, left: m.timer.left(now) }
+            out.push(.SaveState)
+            out.push(.Announce("Paused"))
+        }
+        .Resume => if m.timer is .Paused { kind, left } {
+            m.timer = .Running { kind, from: now, ends: now + left }
+            out.push(.SaveState)
+            out.push(.Announce("Resumed"))
+        }
+        .Finish => if m.timer.kind() is .Some(kind) {
+            m.bank(now, mut out)
+            m.timer = .Off
+            out.push(.SaveState)
+            if kind == .Focus { m.happy_until = now + HAPPY_MS; out.push(.Announce("Focus finished")) }
+            else { out.push(.Announce("Break finished")) }
+        }
+        .Tick => {}
     }
+    out
 }
 
-fn open(mut m: Model) -> Vec<Order> { if m.open { [] } else { m.open = true; [.TakeKeys] } }
+fn open(mut m: Model, mut out: Vec<Order>) { if !m.open { m.open = true; out.push(.TakeKeys) } }
 
-fn close(mut m: Model) -> Vec<Order> { if m.open { m.open = false; [.GiveKeys] } else { [] } }
+fn close(mut m: Model, mut out: Vec<Order>) { if m.open { m.open = false; out.push(.GiveKeys) } }
+
+/// Saves the stretch the running timer has covered.
+fn Model.bank(mut m: Model, now: u64, mut out: Vec<Order>) {
+    if m.timer.covered(m.task, now) is .Some(s) { m.stretches.push(s.clone()); out.push(.SaveStretches) }
+}
+
+/// Lets every period that ended before `now` end when it was due, however long the Mac slept.
+/// Focus runs into a break, and a break into nothing.
+fn Model.catch_up(mut m: Model, now: u64) -> Vec<Order> {
+    let out: Vec<Order> = []
+    while m.timer is .Running { kind, ends, .. } && now >= ends {
+        m.bank(now, mut out)
+        if kind == .Focus {
+            m.timer = Timer.start(.Break, ends)
+            m.happy_until = ends + HAPPY_MS
+            out.push(.Announce("Focus finished. Take a break"))
+        } else {
+            m.timer = .Off
+            out.push(.Announce("Break finished"))
+        }
+        out.push(.SaveState)
+    }
+    out
+}
+
+/// At most `max` bytes of `s`, cut between characters.
+pub fn clip(s: str, max: u64) -> str {
+    if s.len() <= max { return s.clone() }
+    s[0..s.floor_char_boundary(max)].clone()
+}
 
 pub fn Look.pick(n: u64) -> Look {
     Look {

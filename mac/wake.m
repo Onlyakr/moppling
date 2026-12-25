@@ -5,6 +5,9 @@
 #include "wake.h"
 
 static int g_pipe[2] = { -1, -1 };
+static bool g_following;
+
+void nib_follow_pointer(int32_t on) { g_following = on != 0; }
 
 void nib_wake(void) {
     // A full pipe already means "awake", so a failed write loses nothing.
@@ -17,9 +20,9 @@ void nib_drain(void) {
 }
 
 // Wakes at most ten times a second, and once more after the pointer stops.
-static void pointer_moved(void) {
+void nib_pointer_moved(void) {
     static bool waiting;
-    if (waiting) return;
+    if (waiting || !g_following) return;
     waiting = true;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         waiting = false;
@@ -34,7 +37,6 @@ int32_t nib_wake_fd(void) {
         fcntl(g_pipe[i], F_SETFL, O_NONBLOCK);
         fcntl(g_pipe[i], F_SETFD, FD_CLOEXEC);
     }
-    [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^(NSEvent *e) { (void)e; pointer_moved(); }];
-    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^NSEvent *(NSEvent *e) { pointer_moved(); return e; }];
+    [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^(NSEvent *e) { (void)e; nib_pointer_moved(); }];
     return g_pipe[0];
 }

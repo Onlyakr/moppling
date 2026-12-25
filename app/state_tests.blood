@@ -1,0 +1,61 @@
+namespace nib.app.state_tests
+
+fn closed() -> nib.app.State {
+    let s = nib.app.State { notch: nib.Notch { width: 208.0, height: 37.5 } }
+    s.settle(1000, 1000)
+    let _ = s.resize()
+    s.shrink(s.round)
+    s
+}
+
+test "the window grows at once and shrinks after the animation" {
+    let s = closed()
+    assert (s.width, s.height) == (300.0, 38.0)
+    let _ = s.model.on(.Open, 2000)
+    assert s.resize() is .None
+    assert s.width == 470.0
+    let _ = s.model.on(.Close, 3000)
+    let .Some(round) = s.resize() else { assert false; return }
+    assert s.width == 470.0
+    s.shrink(round)
+    assert (s.width, s.height) == (300.0, 38.0)
+}
+
+test "a shrink that was overtaken does nothing" {
+    let s = closed()
+    let _ = s.model.on(.Open, 1)
+    let _ = s.resize()
+    let _ = s.model.on(.Close, 2)
+    let .Some(first) = s.resize() else { assert false; return }
+    let _ = s.model.on(.Open, 3)
+    let _ = s.resize()
+    let _ = s.model.on(.Close, 4)
+    let _ = s.resize()
+    s.shrink(first)
+    assert s.width == 470.0
+}
+
+test "nothing moves while Nib focuses, sleeps or Reduce Motion is on" {
+    let s = closed()
+    let _ = s.model.on(.Start("a"), 1000)
+    s.settle(1100, 1100)
+    assert s.mood == .Focus && !s.moving()
+    let _ = s.model.on(.Finish, 1200)
+    s.settle(1200, 1200)
+    assert s.mood == .Done && s.moving()
+    s.reduced = true
+    assert !s.moving()
+    s.reduced = false
+    s.settle(900_000, 900_000)
+    assert s.mood == .Sleeping && !s.moving()
+}
+
+test "idle draws a blink and then rests until the next" {
+    let s = closed()
+    s.settle(5000, 5000)
+    assert s.moving()
+    s.settle(6000, 6000)
+    assert !s.moving()
+    s.settle(10_000, 10_000)
+    assert s.moving()
+}

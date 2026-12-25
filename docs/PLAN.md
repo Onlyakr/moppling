@@ -4,7 +4,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 
 - [x] **0. Prove the risky parts.** [Evidence](evidence/m0.md). Install the pinned Blood. Set up the check command and secret scan. Then, with throwaway code: a window over the notch, Thai in a text field, one streamed `claude` run, and one Allow and one Deny from outside the terminal.
 - [x] **1. Island and character.** [Evidence](evidence/m1.md). Criteria 1, 2.
-- [ ] **2. Timer and Today.** Criterion 3.
+- [x] **2. Timer and Today.** [Evidence](evidence/m2.md). Criterion 3.
 - [ ] **3. Chat, history, stop, global shortcut.** Criterion 4.
 - [ ] **4. Actions and approvals.** Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
 - [ ] **5. Extras.** Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
@@ -40,4 +40,8 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **The secret scan also blocks home folder paths and email addresses.** In a new clone, run `git config core.hooksPath .githooks` and set `user.email` to the GitHub noreply address.
 - **Merge on this Mac, not on GitHub.** GitHub writes merge commits with the account's own email address. Run `git merge --no-ff <branch>` on `main` and push it, which also closes the pull request. The scan rejects any other address.
 - **Native callbacks share one pipe.** The shim writes a byte, the event loop wakes and reads what changed. Nothing polls faster than once a second while Nib is still.
-- **Sleeping holds still while collapsed**, so a sleeping Nib draws no frames. It breathes only when the island is open.
+- **Sleeping holds still while collapsed**, so a sleeping Nib draws no frames. It wakes when the island opens.
+- **The island closes when another app takes the keyboard**, on Escape, and on a click in the notch row. A run or an approval in progress keeps it open.
+- **Time asleep counts.** A focus that ends while the Mac sleeps ends when it was due. The break starts then, too.
+- **Each unbroken stretch of focus is saved**, so a pause splits one session into two and Today stays exact.
+- **`NIB_DATA` names another data folder**, for tests and for driving the app without touching the owner's data.

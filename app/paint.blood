@@ -45,4 +45,5 @@ pub fn paint_figure(mut c: ui.canvas.Ctx, f: nib.Figure, size: f32, body: u32) {
     paint_tris(mut c, f.top, k, body)
     paint_lines(mut c, f.lines, k, body)
     paint_lines(mut c, f.top_lines, k, body)
+    paint_lines(mut c, f.eyes, k, body)
 }

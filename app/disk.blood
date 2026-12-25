@@ -1,0 +1,27 @@
+/// `nib.Store` on the real disk.
+namespace nib.app
+
+const MAX_FILE: u64 = 33_554_432
+
+/// `dir` is private to the owner before this layer is built.
+pub layer Disk(move dir: str): nib.Store needs { std.sys.Fs, std.sys.Stdio } {
+    fn load(name: str) -> Option<str> {
+        let path = "$dir/$name"
+        try { .Some(std.sys.Fs.read_regular_bounded_nofollow(path, MAX_FILE)?.to_str()?) }
+        catch {
+            std.sys.IoError { kind: .NotFound, .. } => .None
+            // Unreadable is not empty: hand back text no version accepts, so the file is set aside.
+            std.sys.IoError { .. } => .Some("")
+            std.Malformed { .. } => .Some("")
+        }
+    }
+    fn save(name: str, text: str) {
+        try { std.sys.Fs.write_durable("$dir/$name", std.bytes.of_str(text).view_of(), .Ordered)? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("nib: could not save $name") }
+    }
+    fn set_aside(name: str) {
+        let path = "$dir/$name"
+        let n: u64 = 1
+        while n < 1000 && (std.sys.Fs.exists("$path.unreadable-$n") ?? false) { n += 1 }
+        try { std.sys.Fs.rename(path, "$path.unreadable-$n")? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("nib: could not set $name aside") }
+    }
+}

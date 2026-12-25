@@ -38,3 +38,23 @@ pub fn tab(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
     v.button_box(key, label, .Hug, .Fixed(24.0), st, move act)
     if on { v.describe(ui.SELECTED, "") }
 }
+
+/// One line of text that gives way to `tail` when it is too long.
+pub fn line(mut v: ui.View<Act>, key: str, text: str, tail: str) {
+    v.row(key, ui.Box {}) { mut v =>
+        v.text("text", text, v.style(type_style(14.0, ui.FACE_REGULAR, MUTED)))
+        if tail != "" { v.text("tail", tail, v.style(type_style(14.0, ui.FACE_REGULAR, MUTED))) }
+    }
+}
+
+pub fn bar(mut v: ui.View<Act>, part: f32, color: u32) {
+    let track = v.style(ui.Style { bg: ink(0x2a2a2au32), radius: 2.5, clip_children: true })
+    v.row("bar", ui.Box { h: .Fixed(5.0), w: .Fixed(290.0), style: track }) { mut v =>
+        v.rect("fill", ui.Box { w: .Fixed(290.0 * ui.clamp01(part)), h: .Fill, style: v.style(ui.Style { bg: ink(color), radius: 2.5 }) })
+    }
+    v.decorative()
+}
+
+pub fn field_spec(mut v: ui.View<Act>) -> ui.FieldSpec {
+    ui.FieldSpec { h: .Fixed(32.0), style: v.style(ui.Style { bg: ink(FIELD), radius: 16.0, pad: ui.Insets.xy(14.0, 0.0), ..type_style(14.0, ui.FACE_REGULAR, TEXT) }) }
+}

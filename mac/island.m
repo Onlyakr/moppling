@@ -1,8 +1,20 @@
 // The island window: Blood's OverlayHud can neither sit in the notch row nor take the keyboard.
 #import <AppKit/AppKit.h>
+#include <errno.h>
 #include <stdint.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "wake.h"
 
 static NSWindow *g_island;
+
+// Global monitors do not see the pointer over Nib's own window, and Blood keeps those events to itself.
+@interface NibPointer : NSObject
+@end
+@implementation NibPointer
+- (void)mouseMoved:(NSEvent *)event { (void)event; nib_pointer_moved(); }
+@end
 
 static NSScreen *island_screen(void) {
     for (NSScreen *s in NSScreen.screens) if (s.safeAreaInsets.top > 0) return s;
@@ -27,7 +39,12 @@ int32_t nib_island_adopt(void) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     void (^again)(NSNotification *) = ^(NSNotification *n) { (void)n; place(); };
     [center addObserverForName:NSWindowDidResizeNotification object:g_island queue:nil usingBlock:again];
+    [center addObserverForName:NSWindowDidMoveNotification object:g_island queue:nil usingBlock:again];
     [center addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:nil usingBlock:again];
+    static NibPointer *pointer;
+    pointer = [NibPointer new];
+    [g_island.contentView addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseMoved | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:pointer userInfo:nil]];
     place();
     return 1;
 }
@@ -63,3 +80,27 @@ void nib_pointer(float *x, float *y) {
 }
 
 int32_t nib_reduce_motion(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0; }
+
+static NSString *text_of(const uint8_t *bytes, size_t n) {
+    return [[NSString alloc] initWithBytes:bytes length:n encoding:NSUTF8StringEncoding] ?: @"";
+}
+
+void nib_announce(const uint8_t *text, size_t n) {
+    if (!g_island) return;
+    NSAccessibilityPostNotificationWithUserInfo(g_island, NSAccessibilityAnnouncementRequestedNotification, @{
+        NSAccessibilityAnnouncementKey: text_of(text, n),
+        NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh),
+    });
+}
+
+// Creates `path` for the owner alone, or tightens it. Refuses a link and another user's folder.
+int32_t nib_private_dir(const uint8_t *path, size_t n) {
+    NSString *p = text_of(path, n);
+    if (!p.isAbsolutePath) return 0;
+    [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    const char *c = p.fileSystemRepresentation;
+    if (mkdir(c, 0700) != 0 && errno != EEXIST) return 0;
+    struct stat st;
+    if (lstat(c, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) return 0;
+    return chmod(c, 0700) == 0 ? 1 : 0;
+}
