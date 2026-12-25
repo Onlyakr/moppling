@@ -68,7 +68,7 @@ scan=$!
 web() {
 	local log=build/web.log
 	mkdir -p build
-	if pnpm --dir apps/web install --frozen-lockfile >"$log" 2>&1 && pnpm --dir apps/web build >>"$log" 2>&1; then echo "ok: website"; else cat "$log" >&2; return 1; fi
+	if pnpm --dir apps/web install --frozen-lockfile >"$log" 2>&1 && pnpm --dir apps/web build >>"$log" 2>&1 && pnpm --dir apps/web test >>"$log" 2>&1; then echo "ok: website"; else cat "$log" >&2; return 1; fi
 }
 failed=0
 if [ -f workspace.blood ]; then

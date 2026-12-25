@@ -1,9 +1,10 @@
 ---
 import { Font } from "astro:assets";
-import MenuBar from "../components/MenuBar.astro";
+import Notch from "../components/Notch.astro";
+import { CAST, type Look } from "../lib/monster";
 import "../styles/global.css";
-type Props = { title: string; description: string; home?: boolean };
-const { title, description, home = false } = Astro.props;
+type Props = { title: string; description: string; home?: boolean; look?: Look };
+const { title, description, home = false, look = CAST.NIB } = Astro.props;
 ---
 <!doctype html>
 <html lang="en">
@@ -20,7 +21,7 @@ const { title, description, home = false } = Astro.props;
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <MenuBar home={home} />
+    <Notch home={home} look={look} />
     <main id="main"><slot /></main>
     <slot name="after" />
     <script>
