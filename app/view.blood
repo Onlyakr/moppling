@@ -296,7 +296,7 @@ fn draw_chats(mut v: ui.View<Act>, s: State) {
             v.describe_heading()
             chip(mut v, "new", "New", false, .Core(.NewChat))
         }
-        v.scroll("list", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+        v.scroll("list", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(5.0) }) { mut v =>
             for i in 0..s.model.threads.len() {
                 let t = s.model.threads[i]
                 let st = v.style(ui.Style { focus_for: v.scope_id().index(i), radius: 8.0, bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), pad: ui.Insets.xy(8.0, 0.0) })
