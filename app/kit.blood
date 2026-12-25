@@ -20,30 +20,105 @@ pub fn title(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.sty
 pub fn body(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(14.0, ui.FACE_REGULAR, TEXT))) }
 pub fn note(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED))) }
 
+/// Space comes in steps of four. Things that belong together sit 8 apart, groups 12 to 16.
+pub const EDGE: f32 = 20.0
+/// The ground of a group. It is close to black, so a group shows by its place more than by its colour.
+pub const CARD_SIDE: f32 = 14.0
+pub const CARD: u32 = 0x161616u32
+/// Presses answer within a frame, and settle in under a sixth of a second.
+const TOUCH: ui.Transition = .Curve(ui.motion.Spring { duration: 0.14, bounce: 0.0 })
+
+/// How much a button asks to be pressed.
+@derive(Copy, Eq) pub enum Face { Plain, Soft, Chosen, Solid }
+
+/// Ground at rest, under the pointer and pressed, then the ink.
+fn Face.colors(f: Face) -> (ui.Color, u32, u32, u32) {
+    match f {
+        .Plain => (ui.Color.clear(), CHIP, CHIP_HOVER, MUTED)
+        .Soft => (rgb(CHIP), CHIP_HOVER, 0x4a4a4au32, TEXT)
+        .Chosen => (rgb(CHIP), CHIP_HOVER, 0x4a4a4au32, TEXT)
+        .Solid => (rgb(TEXT), 0xe2e2e2u32, 0xc8c8c8u32, 0u32)
+    }
+}
+
+/// The style of something that can be pressed. Its own label is not drawn: the words belong to a screen reader.
+fn hit_style(hit: ui.Id, f: Face, radius: f32) -> ui.Style {
+    let (bg, over, down, _) = f.colors()
+    ui.Style {
+        focus_for: hit, radius, bg: .Some(bg), hover_bg: ink(over), pressed_bg: ink(down), transition: TOUCH
+        color: .Some(ui.Color.clear()), font: ui.Font { size_pt: 1.0, face: ui.FACE_REGULAR, explicit_face: true }
+    }
+}
+
+/// A round button that shows an icon and is called `name`. `hint` is the control whose name shows.
+pub fn icon_button(mut v: ui.View<Act>, hint: u64, key: str, symbol: str, name: str, f: Face, size: f32, move act: Act) {
+    let hit = v.scope_id().child(key).child("hit")
+    let over = v.is_hovered(hit)
+    let (_, _, _, fg) = f.colors()
+    v.stack(key, ui.Box { w: .Fixed(size), h: .Fixed(size) }) { mut v =>
+        v.button_box("hit", name, .Fill, .Fill, v.style(hit_style(hit, f, size / 2.0)), move act)
+        v.on_input { move e => point(e, hit) }
+        if f == .Chosen { v.describe(ui.SELECTED, "") }
+        icon(mut v, "icon", symbol, size, size * 0.46, if over && f == .Plain { TEXT } else { fg })
+        tip(mut v, name, size, hint == hit.bits)
+    }
+}
+
+/// Notes which icon the pointer or the keyboard is on. The press itself goes on to the button.
+pub fn point(e: ui.InputEvent, hit: ui.Id) -> ui.Reply<Act> {
+    match e.kind {
+        .Move => .Send(.Point(hit.bits))
+        .Focus => .Send(.Name(hit.bits))
+        .Leave | .Blur => .Send(.Point(0))
+        _ => .Pass
+    }
+}
+
+/// The name of an icon, under it. A screen reader has the name already.
+pub fn tip(mut v: ui.View<Act>, name: str, size: f32, shown: bool) {
+    if !shown { return }
+    let small = type_style(11.0, ui.FACE_MEDIUM, 0u32)
+    let width = v.measure_text(name, small.font) + 16.0
+    // Beside the island's right edge the name grows to the left, so it never leaves the window.
+    v.col("tip", ui.Box { w: .Fixed(size), h: .Fixed(size + 26.0), align: .Center, justify: .End, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
+        v.row("words", ui.Box { w: .Fixed(width), h: .Fixed(20.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: ink(TEXT), radius: 6.0, fade_enter: true, enter_dy: -3.0, transition: TOUCH }) }) { mut v => v.text("name", name, v.style(small)) }
+    }
+    v.decorative()
+}
+
+/// An SF Symbol in the middle of a square box. Decoration only: the control around it has the name.
+pub fn icon(mut v: ui.View<Act>, key: str, symbol: str, box: f32, size: f32, color: u32) {
+    v.row(key, ui.Box { w: .Fixed(box), h: .Fixed(box), align: .Center, justify: .Center }) { mut v =>
+        v.system_symbol("symbol", symbol, size * 1.5, size, 1u8, ui.IconTint.Color { color: rgb(color) })
+    }
+    v.decorative()
+}
+
 /// The likeliest next step, drawn in white. It is not a default: Enter presses it only while it has focus.
-pub fn primary(mut v: ui.View<Act>, key: str, label: str, move act: Act) { pill(mut v, key, label, true, move act) }
+pub fn primary(mut v: ui.View<Act>, key: str, label: str, move act: Act) { pill(mut v, key, label, .Solid, 32.0, move act) }
+
+pub fn secondary(mut v: ui.View<Act>, key: str, label: str, move act: Act) { pill(mut v, key, label, .Soft, 32.0, move act) }
 
 /// A button. `on` marks the chosen one of a set, and is what a screen reader calls selected.
 pub fn chip(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
-    pill(mut v, key, label, on, move act)
+    pill(mut v, key, label, if on { .Solid } else { .Soft }, 28.0, move act)
     if on { v.describe(ui.SELECTED, "") }
 }
 
-fn pill(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
-    let (bg, fg) = if on { (TEXT, 0u32) } else { (CHIP, TEXT) }
+fn pill(mut v: ui.View<Act>, key: str, label: str, f: Face, height: f32, move act: Act) {
+    let (bg, over, down, fg) = f.colors()
     let st = v.style(ui.Style {
-        focus_for: v.scope_id().child(key), bg: ink(bg), hover_bg: ink(if on { 0xe2e2e2u32 } else { CHIP_HOVER }), pressed_bg: ink(if on { 0xc8c8c8u32 } else { 0x4a4a4au32 })
-        radius: 14.0, pad: ui.Insets.xy(12.0, 0.0)
+        focus_for: v.scope_id().child(key), bg: .Some(bg), hover_bg: ink(over), pressed_bg: ink(down), transition: TOUCH
+        radius: height / 2.0, pad: ui.Insets.xy(if height > 30.0 { 18.0 } else { 12.0 }, (height - 20.0) / 2.0)
         ..type_style(13.0, ui.FACE_MEDIUM, fg)
     })
-    v.button_box(key, label, .Hug, .Fixed(28.0), st, move act)
+    v.button_box(key, label, .Hug, .Fixed(height), st, move act)
 }
 
-/// A plain text button for the row beside the notch.
-pub fn tab(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
-    let st = v.style(ui.Style { focus_for: v.scope_id().child(key), radius: 10.0, pad: ui.Insets.xy(8.0, 0.0), bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), ..type_style(13.0, ui.FACE_MEDIUM, if on { TEXT } else { MUTED }) })
-    v.button_box(key, label, .Hug, .Fixed(24.0), st, move act)
-    if on { v.describe(ui.SELECTED, "") }
+/// A group of things that belong together.
+@inline
+pub fn card(mut v: ui.View<Act>, key: str, body: |mut ui.View<Act>| -> ()) {
+    v.col(key, ui.Box { style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle, pad: ui.Insets.xy(CARD_SIDE, 10.0) }) }) { mut v => body(mut v) }
 }
 
 /// Exactly one line, which ends in dots when it is too long.
@@ -53,32 +128,43 @@ pub fn line(mut v: ui.View<Act>, key: str, text: str) {
     }
 }
 
-pub fn bar(mut v: ui.View<Act>, part: f32, color: u32) {
-    let track = v.style(ui.Style { bg: ink(0x2a2a2au32), radius: 2.5, clip_children: true })
-    v.row("bar", ui.Box { h: .Fixed(5.0), w: .Fixed(290.0), style: track }) { mut v =>
-        v.rect("fill", ui.Box { w: .Fixed(290.0 * ui.clamp01(part)), h: .Fill, style: v.style(ui.Style { bg: ink(color), radius: 2.5 }) })
+pub fn bar(mut v: ui.View<Act>, part: f32, width: f32, color: u32) {
+    let track = v.style(ui.Style { bg: ink(0x2a2a2au32), radius: 2.0, clip_children: true })
+    v.row("bar", ui.Box { h: .Fixed(4.0), w: .Fixed(width), style: track }) { mut v =>
+        v.rect("fill", ui.Box { w: .Fixed(width * ui.clamp01(part)), h: .Fill, style: v.style(ui.Style { bg: ink(color), radius: 2.0 }) })
     }
     v.decorative()
 }
 
 /// An empty field shows its hint, which is quieter than what the owner types.
-pub fn field_spec(mut v: ui.View<Act>, f: ui.TextField) -> ui.FieldSpec {
-    ui.FieldSpec { h: .Fixed(32.0), style: v.style(ui.Style { bg: ink(FIELD), radius: 16.0, pad: ui.Insets.xy(14.0, 0.0), caret_ink: ink(TEXT), ..type_style(14.0, ui.FACE_REGULAR, if f.value == "" { MUTED } else { TEXT }) }) }
+pub fn field_spec(mut v: ui.View<Act>, f: ui.TextField, ground: Option<ui.Color>, inset: f32) -> ui.FieldSpec {
+    ui.FieldSpec { h: .Fixed(36.0), style: v.style(ui.Style { bg: ground, radius: 18.0, pad: ui.Insets.xy(inset, 0.0), caret_ink: ink(TEXT), ..type_style(14.0, ui.FACE_REGULAR, if f.value == "" { MUTED } else { TEXT }) }) }
 }
 
-/// A setting that is on or off. The name is the control, so a screen reader says both. The pill only shows it.
-pub fn switch_row(mut v: ui.View<Act>, key: str, name: str, on: bool, detail: str, act: () -> Act) {
-    v.row(key, ui.Box { h: .Fixed(28.0), gap: 8.0, align: .Center }) { mut v =>
-        let plain = v.style(ui.Style { focus_for: v.scope_id().child("switch"), radius: 8.0, pad: ui.Insets.all(0.0), bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(CHIP), ..type_style(14.0, ui.FACE_REGULAR, TEXT) })
-        v.button_box("switch", name, .Fixed(120.0), .Fixed(26.0), plain, act())
+pub const SETTING: f32 = 38.0
+
+/// One line of a settings group: what it is on the left, what it is set to on the right.
+@inline
+pub fn setting(mut v: ui.View<Act>, key: str, symbol: str, name: str, body: |mut ui.View<Act>| -> ()) {
+    v.row(key, ui.Box { h: .Fixed(SETTING), gap: 10.0, align: .Center }) { mut v =>
+        icon(mut v, "icon", symbol, 20.0, 13.0, MUTED)
+        v.text("name", name, v.style(type_style(14.0, ui.FACE_REGULAR, TEXT)))
+        v.space()
+        body(mut v)
+    }
+}
+
+/// A switch. The knob is only a picture of it: the control is the whole square under the words `name`.
+pub fn toggle(mut v: ui.View<Act>, name: str, on: bool, move act: Act) {
+    let hit = v.scope_id().child("switch").child("hit")
+    v.stack("switch", ui.Box { w: .Fixed(40.0), h: .Fixed(24.0) }) { mut v =>
+        let at = v.spring("knob", if on { 1.0 } else { 0.0 }, ui.motion.SWIFT)
+        v.button_box("hit", name, .Fill, .Fill, v.style(ui.Style { transition: TOUCH, ..hit_style(hit, if on { .Solid } else { .Soft }, 12.0) }), move act)
         v.describe_switch(on)
-        let (bg, fg) = if on { (TEXT, 0u32) } else { (CHIP, MUTED) }
-        v.row("pill", ui.Box { w: .Fixed(44.0), h: .Fixed(24.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: ink(bg), radius: 12.0 }) }) { mut v =>
-            v.on_click(act())
-            v.text("state", if on { "On" } else { "Off" }, v.style(type_style(12.0, ui.FACE_MEDIUM, fg)))
+        v.row("knob", ui.Box { h: .Fixed(24.0), align: .Center, pad: ui.Insets { left: 3.0 + 16.0 * at } }) { mut v =>
+            v.rect("dot", ui.Box { w: .Fixed(18.0), h: .Fixed(18.0), style: v.style(ui.Style { bg: ink(if on { 0u32 } else { MUTED }), radius: 9.0 }) })
         }
         v.decorative()
-        if detail != "" { note(mut v, "detail", detail) }
     }
 }
 

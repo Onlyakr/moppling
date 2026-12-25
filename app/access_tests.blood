@@ -70,7 +70,7 @@ test "text meets WCAG AA, and so do the parts that carry meaning" {
     // Every pair of text and ground in `kit.blood` and `view.blood`, resting, under the pointer and pressed.
     for (ink, ground) in [
         (text, 0u32), (muted, 0u32), (text, field), (muted, field), (text, chip), (text, over), (text, 0x4a4a4au32)
-        (muted, chip), (muted, over), (0u32, text), (0u32, 0xe2e2e2u32), (0u32, 0xc8c8c8u32)
+        (muted, chip), (muted, over), (text, nib.app.CARD), (muted, nib.app.CARD), (0u32, text), (0u32, 0xe2e2e2u32), (0u32, 0xc8c8c8u32)
     ] { assert contrast(ink, ground) >= 4.5 }
     // The body against the island, and the eyes against the body.
     for i in nib.INKS { assert contrast(i.rgb(), 0u32) >= 3.0 && contrast(i.rgb(), 0x121212u32) >= 3.0 }

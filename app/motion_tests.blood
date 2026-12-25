@@ -1,0 +1,54 @@
+/// Steps through time a frame at a time, to see what a still picture cannot show.
+namespace nib.app.motion_tests
+
+const FRAME_NS: u64 = 16_000_000
+
+@derive(Copy) struct Seen { shape_end: f32, field_end: f32 }
+
+fn end(r: Option<ui.Rect>) -> f32 { if r is .Some(x) { x.y + x.h } else { 0.0 } }
+
+/// The lower edge of the black shape and of the chat's card, in this frame.
+fn look(w: ui.Scene<nib.app.Act>) -> Seen {
+    let root = ui.key("root")
+    Seen {
+        shape_end: end(w.rect_of(root.child("shape").child("fill")))
+        field_end: end(w.rect_of(root.child("island").child("page").child("body").child("chat").child("composer")))
+    }
+}
+
+test "the first message opens the chat with its field on the edge all the way" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let s = nib.app.preview.scene("chat")
+        s.model.chat = []
+        s.pane = nib.app.Pane {}
+        let w = ui.Scene.open<nib.app.Act>(4096, nib.app.WIDTH, 700.0)
+        let sh = ui.FakeShell {}
+        let ns: u64 = 1_000_000_000
+        for i in 0..60u64 {
+            if i == 20 { s.model.chat = [nib.Entry { who: .Owner, text: "hello" }]; s.pane.show(s.model.chat, 9) }
+            ns += FRAME_NS
+            w.input_with(mut s, .Tick { now_ns: ns }, nib.app.draw_island, { mut _s, move _a, move c => move c })
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+            let seen = look(w)
+            assert seen.field_end > 0.0 && seen.field_end <= seen.shape_end + 0.5
+        }
+        let last = look(w)
+        assert last.shape_end - last.field_end < 24.0
+    }
+}
+
+test "every page ends inside the island, with trouble with the voice too" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        for v in [nib.Voice.Quiet, nib.Voice.Refused, nib.Voice.NoModel, nib.Voice.NoBundle] {
+            let s = nib.app.preview.scene("files")
+            s.voice = v
+            let (width, height) = s.wanted_size()
+            let w = ui.Scene.open<nib.app.Act>(4096, width, height)
+            let sh = ui.FakeShell {}
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+            let seen = look(w)
+            assert std.f32.abs(seen.shape_end - 20.0 - seen.field_end) < 1.5
+        }
+    }
+}
+

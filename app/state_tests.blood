@@ -39,7 +39,10 @@ test "nothing moves while Nib focuses, sleeps or Reduce Motion is on" {
     let s = closed()
     let _ = s.model.on(.Start("a"), 1000)
     s.settle(1100, 1100)
-    assert s.mood == .Focus && !s.moving()
+    // The body settles into the new pose, and then holds it.
+    assert s.mood == .Focus && s.moving()
+    s.settle(1400, 1400)
+    assert !s.moving()
     let _ = s.model.on(.Finish, 1200)
     s.settle(1200, 1200)
     assert s.mood == .Done && s.moving()
@@ -47,6 +50,7 @@ test "nothing moves while Nib focuses, sleeps or Reduce Motion is on" {
     assert !s.moving()
     s.reduced = false
     s.settle(900_000, 900_000)
+    s.settle(900_300, 900_300)
     assert s.mood == .Sleeping && !s.moving()
 }
 
