@@ -52,7 +52,10 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **Shortcuts are a choice of 20, not a recording.** They name keys by position, so they work the same in a Thai layout.
 - **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
 - **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
-- **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 4 MB.
+- **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.
+- **Nib does not work in a folder that holds Nib or Claude Code**, because an allowed command could replace the program that asks.
+- **Letters written from right to left are shown as codes in questions**, because they reorder a command on the screen.
+- **Strays are found by the app macOS holds responsible for them.** That works when Nib is opened as an app, not from a terminal.
 - **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
 - **`scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
 - **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
@@ -60,5 +63,6 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
 - **Sounds are made from notes in `core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
 - **Spotify tells every app what it plays**, so showing the track needs no permission. macOS asks only when a button is first pressed.
+- **Text that comes from a file travels as JSON**, so it cannot pass for the owner's words.
 - **Voice starts with a held button or a held F5**, and the words wait in the field to be edited. Losing the keyboard, or a minute, closes the microphone.
 - **Files that usually hold keys are off limits to the file tools** even inside the folder. An approved command can still read them.

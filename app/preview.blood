@@ -1,9 +1,11 @@
-/// Renders the island in one named situation to a PNG: `preview OUT.png NAME`.
+/// Renders the island in one named situation to a PNG: `preview OUT.png NAME [TABS]`.
 /// `preview OUT sounds` writes each sound to a file instead.
 namespace nib.app.preview
 
 /// Thai with marks stacked above and below, and no spaces to break at.
 const THAI: str = "ผู้ใหญ่ที่อยู่ใกล้ปั๊มน้ำมันนั้นมีน้ำใจ ช่วยซื้อก๋วยเตี๋ยวให้เด็กที่กำลังร้องไห้อยู่ริมถนน กตัญญูรู้คุณต่อผู้มีพระคุณ ทั้งนี้ทั้งนั้นก็ขึ้นอยู่กับว่าเขาจะเชื่อฟังคำเตือนหรือไม่ ปู่ย่าเคยเล่าว่าเมื่อก่อนหมู่บ้านนี้ไม่มีไฟฟ้า\nMixed: ราคา 1,250 บาท at 10:30 น.\n"
+
+const LONG: str = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
 
 /// Invented states, one per screen worth looking at.
 pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
@@ -32,6 +34,13 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
         let _ = s.model.on(.Attach(nib.Attached { name: "budget.csv", path: "/b", text: .Some("x") }), now)
     }
     if name == "music" { s.model.page = .Focus; s.music = nib.Music { here: true, playing: true, track: "ผู้ใหญ่ที่ปั๊มน้ำ", artist: "Example Band" } }
+    if name == "ask" {
+        let _ = s.model.on(.Ask("Tidy up"), now)
+        let _ = s.model.on(.Hear(.Began { session: "example" }), now)
+        let command = "git status # look at the working tree and list every file that has changes in it today\nrm -rf notes\necho $LONG\nls אב ; ls  -a\u{202e}x"
+        let _ = s.model.on(.Asked(nib.Ask.of(1, .Command { text: command, purpose: "Show the state of the project", extra: [] }, "/w", .Missing, now)), now)
+        let _ = s.show_ask()
+    }
     if name == "chats" {
         s.model.threads = [nib.Thread { id: "a", title: "ช่วยสรุปเรื่องปั๊มน้ำ", at: now }, nib.Thread { id: "b", title: "Plan a week of lunches", at: now }]
         s.model.page = .Chats
@@ -51,9 +60,9 @@ pub fn main() -> u8 {
             return 0
         }
         let s = scene(args[1])
-        if args[1] == "icon" { return if nib.app.render_png(args[0], 512.0, 512.0, s, draw_icon) { 0 } else { 2 } }
+        if args[1] == "icon" { return if nib.app.render_png(args[0], 512.0, 512.0, s, 0, draw_icon) { 0 } else { 2 } }
         let (w, h) = if s.model.open { (nib.app.WIDTH, s.open_height()) } else { s.closed_size() }
-        if nib.app.render_png(args[0], w, h, s, nib.app.draw_island) { 0 } else { 2 }
+        if nib.app.render_png(args[0], w, h, s, if args.len() > 2 { std.num.parse_u64(args[2]) ?? 0 } else { 0 }, nib.app.draw_island) { 0 } else { 2 }
     }
 }
 

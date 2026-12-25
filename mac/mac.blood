@@ -10,10 +10,12 @@ pub extern service Native {
     fn reduce_motion() -> i32 = "nib_reduce_motion"
     fn wake_fd() -> i32 = "nib_wake_fd"
     fn steady_ms() -> u64 = "nib_steady_ms"
+    fn worked_ns() -> u64 = "nib_worked_ns"
     fn drain() = "nib_drain"
     fn quitting() -> i32 = "nib_quitting"
     fn end_leftover(pid: u64, started: u64) = "nib_end_leftover"
     fn started(pid: u64) -> u64 = "nib_started"
+    fn end_strays(nib: u64) = "nib_end_strays"
     fn follow_pointer(on: i32) = "nib_follow_pointer"
     fn announce(text: [u8]) = "nib_announce"
     fn play(wav: [u8]) = "nib_play"
@@ -71,11 +73,13 @@ pub layer Live: nib.Mac needs { Native } {
     }
     fn reduce_motion() -> bool { Native.reduce_motion() == 1 }
     fn steady_ms() -> u64 { Native.steady_ms() }
+    fn worked_ns() -> u64 { Native.worked_ns() }
     fn wake_fd() -> i32 { Native.wake_fd() }
     fn drain() { Native.drain() }
     fn quitting() -> bool { Native.quitting() == 1 }
     fn end_leftover(pid: u64, started: u64) { Native.end_leftover(pid, started) }
     fn started(pid: u64) -> u64 { Native.started(pid) }
+    fn end_strays(nib: u64) { Native.end_strays(nib) }
     fn follow_pointer(on: bool) { Native.follow_pointer(if on { 1 } else { 0 }) }
     fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> {
         let out: Vec<str> = []

@@ -43,3 +43,28 @@ test "a long question starts at its first line and says how much there is" {
         assert p.view().1 == 240 && p.lines[239].text == "+ n 239"
     }
 }
+
+fn shown(command: str) -> Vec<str> needs { nib.Mac } {
+    let a = nib.Ask.of(1, .Command { text: command.clone(), purpose: "", extra: [] }, "/w", .Missing, 0)
+    [l.text.clone() for l in nib.app.Pane.of_ask(a).lines]
+}
+
+test "wrapped text and a new line never look the same, and every row fits" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let words: str = ""
+        for i in 0..60u64 { words.push("changes$i ") }
+        let one = shown("git status # $words rm -rf x")
+        for r in one[1..one.len()] { assert r.starts_with("↪ ") }
+        let two = shown("git status # $words\nrm -rf x")
+        assert two[two.len() - 1] == "2 │ rm -rf x"
+        let long: str = ""
+        for _i in 0..900u64 { long.push("W") }
+        let wide: str = ""
+        for _i in 0..500u64 { wide.push(" ") }
+        for c in [long.clone(), "x$wide; rm y", "ผู้ใหญ่ที่ปั๊มน้ำ$long", "$words$wide"] {
+            // One line when wrapped again at the width of the pane: it is drawn as one line.
+            for r in shown(c) { assert nib.Mac.wrap(r, nib.app.PANE_WIDTH, nib.app.PANE_SIZE, false).len() == 1 }
+        }
+        assert shown("x$wide; rm y")[0].contains("spaces⟩")
+    }
+}

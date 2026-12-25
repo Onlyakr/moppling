@@ -1,0 +1,35 @@
+/// Times frames for `scripts/measure.sh`. Off unless `NIB_FRAMES` is set.
+namespace nib.app
+
+/// A longer gap means Nib was resting, not that a frame was late.
+const RESTING_NS: u64 = 100_000_000
+/// One and a half refreshes of a 60 Hz display: a frame this late missed its turn.
+const LATE_NS: u64 = 25_000_000
+
+/// `gaps` holds the time between frames, which includes the wait for the display. `work` holds the
+/// processor time each frame took.
+pub struct Frames { on: bool, last: u64 = 0, last_work: u64 = 0, gaps: Vec<u64> = [], work: Vec<u64> = [] }
+
+pub fn Frames.new(on: bool) -> Frames { Frames { on } }
+
+/// Notes the end of one turn of the event loop. While something moves, a turn is a frame.
+pub fn Frames.turn(mut f: Frames, now: u64, worked: u64) {
+    if !f.on { return }
+    if f.last > 0 && now - f.last < RESTING_NS { f.gaps.push(now - f.last); f.work.push(worked - f.last_work) }
+    f.last = now
+    f.last_work = worked
+}
+
+fn parts(xs: Vec<u64>) -> str {
+    let s = xs.clone()
+    s.sort()
+    let top = s.len() - 1
+    "p50 ${s[top / 2] / 1000} p95 ${s[top * 95 / 100] / 1000} p99 ${s[top * 99 / 100] / 1000} max ${s[top] / 1000}"
+}
+
+pub fn Frames.report(f: Frames) needs { std.sys.Stdio } {
+    if !f.on || f.gaps.len() == 0 { return }
+    let late: u64 = 0
+    for g in f.gaps { if g > LATE_NS { late += 1 } }
+    std.sys.Stdio.eprintln("frames ${f.gaps.len()}, late $late | work in us: ${parts(f.work)} | between frames in us: ${parts(f.gaps)}")
+}

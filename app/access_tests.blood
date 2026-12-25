@@ -1,0 +1,96 @@
+/// Criterion 7, on every screen: names, keyboard, contrast and Reduce Motion.
+namespace nib.app.access_tests
+
+const SCREENS: [str; 11] = ["closed", "ready", "focus", "paused", "music", "chat", "files", "chats", "ask", "look", "settings"]
+
+struct Seen { controls: Vec<(u64, str)>, unnamed: u64, reached: Vec<u64> }
+
+/// Draws a screen and walks it with the Tab key.
+fn walk(name: str) -> Seen needs { nib.Mac } {
+    let s = nib.app.preview.scene(name)
+    let (cw, ch) = s.wanted_size()
+    let w = ui.Scene.open<nib.app.Act>(4096, cw, ch)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+    let seen = Seen { controls: [], unnamed: 0, reached: [] }
+    let nodes: Vec<ui.engine.A11yNode> = []
+    let gone: Vec<u64> = []
+    let bytes: Vec<u8> = []
+    let _ = w.a11y.pack_full(mut nodes, mut gone, mut bytes)
+    for n in nodes {
+        // The numbers of Button, TextField and Switch in `ui`'s own table of roles.
+        // A control that is off is rightly out of the way.
+        if n.role < 7u8 || n.role > 9u8 || n.flags & ui.DISABLED != 0u8 { continue }
+        let label = std.text.from_utf8_slice(bytes.view_of()[n.label_at.to_u64()..(n.label_at + n.label_len).to_u64()]) ?? ""
+        if label.trim() == "" { seen.unnamed += 1 }
+        seen.controls.push((n.id, label))
+    }
+    for _i in 0..seen.controls.len() + 4 {
+        w.input_with(mut s, .Key { key: .Tab }, nib.app.draw_island, { mut _s, move _a, move c => move c })
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+        if !seen.reached.contains(w.focused().bits) { seen.reached.push(w.focused().bits) }
+    }
+    seen
+}
+
+test "every control has a name and can be reached with Tab" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        for name in SCREENS {
+            let seen = walk(name)
+            assert seen.controls.len() > 0 && seen.unnamed == 0
+            for (id, label) in seen.controls { if !seen.reached.contains(id) { std.test.fail_msg("$name: Tab does not reach $label") } }
+        }
+    }
+}
+
+test "the controls that matter are there under their names" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        for (screen, label) in [("closed", "Open Nib. Focus, 18:42 left"), ("ask", "Allow"), ("ask", "Deny"), ("chat", "Close Nib"), ("files", "Send"), ("chat", "Hold to talk"), ("focus", "Pause"), ("look", "Tomato"), ("settings", "Open at login")] {
+            let found = for c in walk(screen).controls { if c.1 == label { break true } } else { false }
+            assert found
+        }
+    }
+}
+
+fn channel(v: u32) -> f64 {
+    let c = v.to_f64() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+fn light(c: u32) -> f64 { 0.2126 * channel(c >> 16u32 & 255u32) + 0.7152 * channel(c >> 8u32 & 255u32) + 0.0722 * channel(c & 255u32) }
+
+fn contrast(a: u32, b: u32) -> f64 {
+    let (x, y) = (light(a), light(b))
+    (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
+}
+
+test "text meets WCAG AA, and so do the parts that carry meaning" {
+    assert contrast(0xffffffu32, 0u32) > 20.9
+    let (text, muted, field, chip, over) = (nib.app.TEXT, nib.app.MUTED, nib.app.FIELD, nib.app.CHIP, nib.app.CHIP_HOVER)
+    // Every pair of text and ground in `kit.blood` and `view.blood`, resting, under the pointer and pressed.
+    for (ink, ground) in [
+        (text, 0u32), (muted, 0u32), (text, field), (muted, field), (text, chip), (text, over), (text, 0x4a4a4au32)
+        (muted, chip), (muted, over), (0u32, text), (0u32, 0xe2e2e2u32), (0u32, 0xc8c8c8u32)
+    ] { assert contrast(ink, ground) >= 4.5 }
+    // The body against the island, and the eyes against the body.
+    for i in nib.INKS { assert contrast(i.rgb(), 0u32) >= 3.0 && contrast(i.rgb(), 0x121212u32) >= 3.0 }
+}
+
+test "with Reduce Motion nothing moves by itself, and each state keeps its pose" {
+    for m in nib.MOODS {
+        let s = nib.app.State { reduced: true, mood: m }
+        for ms in [0u64, 100, 2500, 5000] { s.now_ms = ms; assert !s.moving() }
+    }
+}
+
+test "changes are announced in words" {
+    let m = nib.Model { sounds: false }
+    for (msg, words) in [(nib.Msg.Start("a"), "Focus started: a"), (nib.Msg.Pause, "Paused"), (nib.Msg.Resume, "Resumed"), (nib.Msg.Finish, "Focus finished"), (nib.Msg.Ask("x"), "")] {
+        let out = m.on(msg.clone(), 1000)
+        if words != "" { assert out.contains(.Announce(words.clone())) }
+    }
+    let _ = m.on(.Hear(.Began { session: "s" }), 1000)
+    let asked = m.on(.Asked(nib.Ask { id: 1, title: "Run this command?", lines: [] }), 1000)
+    assert asked.contains(.Announce("Nib needs you. Run this command?"))
+    assert m.on(.Stop, 1000).contains(.Announce("Stopping"))
+}

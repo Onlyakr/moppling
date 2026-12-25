@@ -4,21 +4,27 @@ namespace nib.approve
 const REPLY_MAX: u64 = 64
 const LINE_MAX: u64 = 16_777_216
 
+@derive(Copy, Eq) enum Answer { Allow, Deny, Refused }
+
 /// Asks Nib about one call. Every failure is a no.
-fn ask(socket: str, token: str, call: str) -> bool needs { std.sys.Unix, std.sys.Net } {
+fn ask(socket: str, token: str, call: str) -> Answer needs { std.sys.Unix, std.sys.Net } {
     try {
         let fd = std.sys.Unix.connect(socket)?
         defer { std.sys.Net.close(move fd) ?? () }
         std.sys.Net.send(fd, std.bytes.of_str("$token\n$call\n").view_of())?
         let got = std.bytes.Bytes.new()
         while got.len() < REPLY_MAX && std.sys.Net.recv(fd, mut got)? > 0 {}
-        got.view_of().eq(b"allow\n")
-    } catch { std.sys.IoError { .. } => false }
+        if got.view_of().eq(b"allow\n") { .Allow } else if got.view_of().eq(b"deny\n") { .Deny } else { .Refused }
+    } catch { std.sys.IoError { .. } => .Refused }
 }
 
 /// The answer in the shape Claude Code expects. An allowed call runs with exactly the input that was shown.
-fn verdict(allowed: bool, input: str) -> str {
-    if allowed { "{\"behavior\":\"allow\",\"updatedInput\":$input}" } else { "{\"behavior\":\"deny\",\"message\":\"The owner said no.\"}" }
+fn verdict(a: Answer, input: str) -> str {
+    match a {
+        .Allow => "{\"behavior\":\"allow\",\"updatedInput\":$input}"
+        .Deny => "{\"behavior\":\"deny\",\"message\":\"The owner said no.\"}"
+        .Refused => "{\"behavior\":\"deny\",\"message\":\"Nib refused this without asking. It takes commands, edits and new files of at most 500 KB, inside the folder, by their real path and not through a link, with no unusual options, and only while the file is what the owner saw.\"}"
+    }
 }
 
 fn text_result(text: str) -> str { "{\"content\":[{\"type\":\"text\",\"text\":${std.json.encode(text)}}]}" }
@@ -40,7 +46,7 @@ pub fn answer(line: str, socket: str, token: str) -> Option<str> needs { std.sys
             let input = std.text.from_utf8_slice(call.field("input")?.raw()?)?
             let whole = std.text.from_utf8_slice(call.raw()?)?
             // One line is one call, so a line break between its parts would end it early.
-            text_result(verdict(!whole.contains("\n") && ask(socket, token, whole), input))
+            text_result(verdict(if whole.contains("\n") { Answer.Refused } else { ask(socket, token, whole) }, input))
         }
         _ => return .Some("{\"jsonrpc\":\"2.0\",\"id\":$id_text,\"error\":{\"code\":-32601,\"message\":\"Unknown method\"}}\n")
     }

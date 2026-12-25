@@ -47,19 +47,31 @@ pub fn Pane.show(mut p: Pane, chat: Vec<nib.Entry>, round: u64) needs { nib.Mac 
     p.scroll(0.0)
 }
 
+/// Room for the longest mark and a note about spaces beside the text of a question.
+pub const ASK_WIDTH: f32 = 320.0
+
 /// Shows a question from its first line. Every line is there, however long: what does not fit is counted.
+/// Each real line starts with a mark only Nib can put there, and each continued one with an arrow, so
+/// text that happens to wrap can never pass for a new line, or a new line for wrapped text.
 pub fn Pane.of_ask(a: nib.Ask) -> Pane needs { nib.Mac } {
     let p = Pane {}
+    let number: u64 = 0
     for l in a.lines {
-        let (tone, sign): (Tone, str) = match l.mark { .Plain => (.Nib, ""), .Out => (.Out, "− "), .In => (.In, "+ "), .Note => (.Note, "") }
-        let first = true
-        for r in nib.Mac.wrap("$sign${l.text}", PANE_WIDTH, PANE_SIZE, false) {
-            p.lines.push(PaneLine { tone, text: if first || sign == "" { r.clone() } else { "   $r" } })
-            first = false
-        }
+        if l.mark == .Plain { number += 1 }
+        let (tone, sign): (Tone, str) = match l.mark { .Plain => (.Nib, "$number │ "), .Out => (.Out, "− "), .In => (.In, "+ "), .Note => (.Note, "") }
+        let rows = nib.Mac.wrap(l.text, ASK_WIDTH, PANE_SIZE, false)
+        for i in 0..rows.len() { p.lines.push(PaneLine { tone, text: "${if i == 0 { sign } else { "↪ " }}${spaces_counted(rows[i])}" }) }
     }
     p.up = nib.since(p.lines.len(), PANE_ROWS).to_f32()
     p
+}
+
+/// Spaces at the end of a row take room without being seen, so more than one is written as a number.
+fn spaces_counted(row: str) -> str {
+    let end = row.len()
+    while end > 0 && row.byte(end - 1) == ' ' { end -= 1 }
+    let n = row.len() - end
+    if n < 2 { row.clone() } else { "${row[0..end]}⟨$n spaces⟩" }
 }
 
 /// `Lines 1 to 11 of 240`, or nothing when all of it is in view.

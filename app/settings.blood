@@ -27,8 +27,9 @@ const SECRET_FILES: [str; 8] = [".env", ".env.*", "*.pem", "*.key", "*.p12", "id
 
 /// Places commands may not read, apart from the folder and the run's own temporary files.
 /// The first `/` means "from the root of the disk" to Claude Code.
-const HIDDEN_FROM_COMMANDS: [str; 9] = [
+const HIDDEN_FROM_COMMANDS: [str; 12] = [
     "//Users", "//Volumes", "//private/tmp", "//private/var/folders", "//private/var/root"
+    "//private/var/tmp", "//private/var/log", "//Library/Application Support"
     "//Library/Keychains", "//opt/homebrew/etc", "//opt/homebrew/var", "//usr/local/etc"
 ]
 

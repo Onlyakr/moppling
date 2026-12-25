@@ -88,7 +88,9 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     }
     s.pane.show(s.model.chat, s.model.chat_round)
     // Whatever the owner was typing or about to press, it was not an answer to this question.
-    if s.show_ask() { cmds.focus(ui.Id.none()) }
+    if s.show_ask() { cmds.focus(ui.Id.none()); s.model.ask_shown(wall_ms()) }
+    // Whatever hides the talk button also hides its release, so the microphone closes with it.
+    if s.held_ms.is_some() && (!s.model.open || s.model.page != .Chat || s.model.ask.is_some()) { talk(mut s, false) }
     s.settle(std.sys.Clock.now() / 1_000_000, wall)
     nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
     if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
@@ -101,6 +103,8 @@ fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, ni
     for o in s.model.on(move m, wall) {
         if o is .StartRun(job) {
             if nib.Agent.start(job) is .Some(why) { tell(mut s, .Gone { why: why.clone() }, wall) }
+        } else if o is .Reply { id, allow } {
+            if !nib.Agent.reply(id, allow) { tell(mut s, .Changed, wall) }
         } else { obey(mut s, o) }
     }
 }
@@ -177,7 +181,7 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .SaveThreads => s.unsaved_threads = !s.model.save(o)
         .StartRun(_) => {}
         .StopRun(how) => nib.Agent.stop(how)
-        .Reply { id, allow } => nib.Agent.reply(id, allow)
+        .Reply { .. } => {}
         .Play(cue) => nib.Mac.play(cue.wav())
         .SetLogin(on) => nib.Mac.set_login(on)
         .PickFolder => nib.Mac.pick_folder()
@@ -217,8 +221,9 @@ pub fn main() -> u8 {
         let home = std.sys.Env.var("HOME") ?? ""
         let empty = "$dir/chat"
         if !nib.Mac.private_dir(empty) { return 3 }
-        let here = std.path.parent(std.sys.Process.self_path() ?? "") ?? ""
-        let places = Places { program: find_claude(home), helper: "$here/nib-approve", run: "$dir/run", leftover: "$dir/child", home: home.clone(), empty: move empty, env: child_env(home) }
+        let itself = std.sys.Process.self_path() ?? ""
+        let here = (std.path.parent(itself) ?? "").clone()
+        let places = Places { program: find_claude(home), helper: "$here/nib-approve", itself: move itself, run: "$dir/run", leftover: "$dir/child", home: home.clone(), empty: move empty, env: child_env(home) }
         end_leftover(places.leftover)
         let slot = std.sync.Mutex.new(Slot.new())
         let code = provide { Disk(move dir), Claude(slot, places) } { run(home) }
@@ -227,7 +232,7 @@ pub fn main() -> u8 {
     }
 }
 
-fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, std.sys.Clock, std.sys.Fs } {
+fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     {
         let r = ui.app.Runner.open<Win, Act>()
         defer r.close()
@@ -237,7 +242,10 @@ fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, st
         let _ = s.resize()
         s.shrink(s.round)
         r.wake_now()
+        let frames = Frames.new(std.sys.Env.var("NIB_FRAMES").is_some())
+        defer frames.report()
         while r.next(mut s, declare, { _w, s, mut v => draw_island(s, mut v) }, { mut s, move a, mut c => act(mut s, move a, mut c) }) {
+            frames.turn(std.sys.Clock.now(), nib.Mac.worked_ns())
             if s.bind {
                 s.bind = false
                 let k = s.model.shortcut

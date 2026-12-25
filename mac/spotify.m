@@ -32,8 +32,9 @@ int64_t nib_spotify_track(uint8_t *out, size_t cap) {
 
 // Sends one of three fixed commands: 0 play or pause, 1 next, 2 previous. The first one makes macOS ask the owner.
 void nib_spotify_do(int32_t what) {
-    // An event to an app that is not running would open it.
-    if (!running() || what < 0 || what > 2) return;
+    // An event to an app that is not running would open it, so this one names the process that runs now.
+    pid_t pid = [NSRunningApplication runningApplicationsWithBundleIdentifier:kSpotify].firstObject.processIdentifier;
+    if (pid <= 0 || what < 0 || what > 2) return;
     static dispatch_queue_t queue;
     if (!queue) queue = dispatch_queue_create("nib.spotify", DISPATCH_QUEUE_SERIAL);
     // 'spfy' with 'PlPs', 'Next' or 'Prev', from Spotify's own scripting dictionary.
@@ -41,7 +42,7 @@ void nib_spotify_do(int32_t what) {
     AEEventID event = ids[what];
     // The question to the owner blocks its thread, and the island must not wait for it.
     dispatch_async(queue, ^{
-        NSAppleEventDescriptor *to = [NSAppleEventDescriptor descriptorWithBundleIdentifier:kSpotify];
+        NSAppleEventDescriptor *to = [NSAppleEventDescriptor descriptorWithProcessIdentifier:pid];
         NSAppleEventDescriptor *e = [NSAppleEventDescriptor appleEventWithEventClass:'spfy' eventID:event targetDescriptor:to returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID];
         NSError *error = nil;
         [e sendEventWithOptions:NSAppleEventSendWaitForReply timeout:60 error:&error];

@@ -58,3 +58,24 @@ test "setup reports are checked in full" {
     // A run without a folder must have no tools.
     assert nib.hear(good, .None)[0] is .Trouble { .. }
 }
+
+fn question() -> nib.Ask { nib.Ask { id: 7, title: "Run this command?", lines: [] } }
+
+test "a question counts only in a run that is set up, and not for longer than five minutes" {
+    let m = started("a")
+    assert m.on(.Asked(question()), T0) == [nib.Order.Reply { id: 7, allow: false }]
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    let _ = m.on(.Asked(question()), T0)
+    // The layout took four seconds. A click made meanwhile was not an answer.
+    m.ask_shown(T0 + 4_000)
+    assert m.on(.Answer { id: 7, allow: true }, T0 + 4_100) == []
+    // The Mac slept through the limit, and the click came before the clock was looked at.
+    assert m.on(.Answer { id: 7, allow: true }, T0 + 400_000) == [nib.Order.Reply { id: 7, allow: false }]
+}
+
+test "a run that fails takes its question with it" {
+    let m = started("a")
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    let _ = m.on(.Asked(question()), T0)
+    assert m.on(.Hear(.Over { ok: false, note: "x" }), T0).contains(.Reply { id: 7, allow: false }) && m.ask.is_none()
+}

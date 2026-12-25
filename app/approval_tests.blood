@@ -15,7 +15,7 @@ fn rig() -> Rig needs { std.sys.Env, std.sys.Random, nib.Mac } fails { std.os.Er
     for d in [base.clone(), "$base/work", "$base/outside"] { assert nib.Mac.private_dir(d) }
     Rig { base: base.clone(), folder: "$base/work", places: nib.app.Places {
         program: "$root/app/testdata/fake-claude", helper: "$root/build/nib-approve"
-        run: "$base/run", home: "/nobody", leftover: "$base/child", empty: "/tmp", env: ["PATH=/usr/bin:/bin"]
+        run: "$base/run", itself: "", home: "/nobody", leftover: "$base/child", empty: "/tmp", env: ["PATH=/usr/bin:/bin"]
     } }
 }
 
@@ -24,7 +24,7 @@ fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
         match o {
             .StartRun(job) => if nib.Agent.start(job) is .Some(why) { send(mut m, .Gone { why: why.clone() }, now) }
             .StopRun(how) => nib.Agent.stop(how)
-            .Reply { id, allow } => nib.Agent.reply(id, allow)
+            .Reply { id, allow } => if !nib.Agent.reply(id, allow) { send(mut m, .Changed, now) }
             _ => {}
         }
     }
@@ -67,6 +67,8 @@ bundle Real = { std.sys.Host, nib.mac.Native, nib.mac.Live }
 test "an allowed write runs once, with exactly what was shown" {
     provide { Real } {
         let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = begin("act", r, write("${r.folder}/new.txt", "สวัสดี\nhello"))
@@ -91,6 +93,8 @@ test "an allowed write runs once, with exactly what was shown" {
 test "one Allow covers one call" {
     provide { Real } {
         let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = begin("act", r, "${write("${r.folder}/a", "1")},${write("${r.folder}/b", "2")}")
@@ -115,6 +119,8 @@ test "denied, unanswered and stopped calls change nothing" {
     provide { Real } {
         for how in 0..4u64 {
             let r = rig()?
+            let base = r.base.clone()
+            defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } {
                 let m = begin("act", r, "${write("${r.folder}/x", "1")},${bash("touch ${r.folder}/y")}")
@@ -143,6 +149,8 @@ test "denied, unanswered and stopped calls change nothing" {
 test "a write outside the folder is refused without asking, through dots and links too" {
     provide { Real } {
         let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
         let outside = "${r.base}/outside"
         for l in [("$outside", "${r.folder}/link"), ("$outside/dangling", "${r.folder}/broken"), ("$outside/there.txt", "${r.folder}/file")] {
             let _ = std.sys.Process.run(std.sys.Command { args: ["-s", l.0.clone(), l.1.clone()], ..std.sys.command("/bin/ln") })?
@@ -162,6 +170,11 @@ test "a write outside the folder is refused without asking, through dots and lin
         }
         nib.app.Slot.end(slot.into_inner())
         assert std.sys.Fs.list(outside)?.len() == 1 && text_at("$outside/there.txt") == "before"
+        // A link that stays inside still hides which file would change.
+        let ln = std.sys.command("/bin/ln")
+        ln.args = ["-s", "${r.folder}", "${r.folder}/self"]
+        let _ = std.sys.Process.run(ln)?
+        assert !nib.app.inside(r.folder, "${r.folder}/self/x")
         // New folders inside are fine.
         assert nib.app.inside(r.folder, "${r.folder}/new/deep/file.txt")
     }
@@ -170,6 +183,8 @@ test "a write outside the folder is refused without asking, through dots and lin
 test "a wrong token, an unknown tool and an unknown option are refused without asking" {
     provide { Real } {
         let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
         let calls = [
             write("${r.folder}/t", "bad")
             "{\"tool_name\":\"WebFetch\",\"input\":{\"url\":\"https://example.com\"}}"
@@ -192,6 +207,8 @@ test "a wrong token, an unknown tool and an unknown option are refused without a
 test "a run that ends by itself takes its question away" {
     provide { Real } {
         let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = begin("act", r, write("${r.folder}/x", "1"))
@@ -207,6 +224,8 @@ test "a run that ends by itself takes its question away" {
 test "the token is new for each run and never in the arguments" {
     provide { Real } {
         let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
         let seen: Vec<str> = []
         for _i in 0..2u64 {
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
@@ -230,7 +249,12 @@ test "the token is new for each run and never in the arguments" {
 test "a folder that moved or was never allowed does not start a run" {
     provide { Real } {
         let r = rig()?
-        for f in ["${r.base}/gone", "/private/tmp", "/", "/System"] {
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        // Nor does one that holds the helper.
+        r.places.helper = "${r.folder}/nib-approve"
+        std.sys.write_text(r.places.helper, "")?
+        for f in [r.folder.clone(), "${r.base}/gone", "/private/tmp", "/", "/System"] {
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } { assert nib.Agent.start(nib.Job { prompt: "args", folder: .Some(f.clone()) }).is_some() }
             nib.app.Slot.end(slot.into_inner())
@@ -240,9 +264,13 @@ test "a folder that moved or was never allowed does not start a run" {
 
 test "an Allow does not count once the file or its folder has changed" {
     provide { Real } {
-        for how in 0..3u64 {
+        for how in 0..4u64 {
             let r = rig()?
+            let base = r.base.clone()
+            defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
             assert nib.Mac.private_dir("${r.folder}/sub")
+            // Not text, so Nib cannot show it, but it still notices a change.
+            if how == 3 { std.sys.Fs.write("${r.folder}/sub/x", [255u8, 0u8, 1u8])? }
             if how == 0 { std.sys.write_text("${r.folder}/sub/x", "old")? }
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } {
@@ -250,6 +278,7 @@ test "an Allow does not count once the file or its folder has changed" {
                 assert drive(mut m, { m => m.ask.is_some() })
                 // While the owner reads, something else changes what the answer is about.
                 if how == 0 { assert (try std.sys.write_text("${r.folder}/sub/x", "newer")).is_ok() }
+                if how == 3 { assert (try std.sys.Fs.write("${r.folder}/sub/x", [255u8, 0u8, 2u8, 3u8])).is_ok() }
                 if how == 1 { assert (try std.sys.write_text("${r.folder}/sub/x", "appeared")).is_ok() }
                 if how == 2 {
                     assert (try std.sys.Fs.rename("${r.folder}/sub", "${r.folder}/moved")).is_ok()
@@ -261,6 +290,7 @@ test "an Allow does not count once the file or its folder has changed" {
                 send(mut m, .Answer { id: asked(m).id, allow: true }, T0 + 1000)
                 assert drive(mut m, { m => !m.busy() })
                 assert last(m).ends_with("done=0")
+                assert [e.text.clone() for e in m.chat].contains("The file changed while you read, so Nib said no.")
             }
             nib.app.Slot.end(slot.into_inner())
             assert text_at("${r.base}/outside/x") == "(none)"

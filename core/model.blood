@@ -112,6 +112,8 @@ pub enum Msg {
     /// A call waits for the owner. `id` tells answers apart.
     Asked(Ask)
     Answer { id: u64, allow: bool }
+    /// The file changed while the owner read, so an Allow became a no.
+    Changed
     /// Claude Code no longer waits for the answer.
     Withdrawn
     /// The run's process is gone.
@@ -206,7 +208,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Continue(id) => if m.run is .None {
             m.chat_round += 1
             m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
-            for t in m.threads { if t.id == id { m.folder = t.folder.clone() } }
+            for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.keep_text_files() } }
             m.thread = .Some(id)
             m.page = .Chat
             out.push(.SaveState)
@@ -216,7 +218,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             m.page = .Chat
             open(mut m, mut out)
             let known = for x in m.files { if x.path == f.path { break true } } else { false }
-            if known {} else if m.files.len() >= ATTACHED_MAX { m.chat.push(Entry { who: .Note, text: "Nib takes ${ATTACHED_MAX} files at a time." }) }
+            if known {} else if m.files.len() >= ATTACHED_MAX { m.note_once("Nib takes ${ATTACHED_MAX} files at a time.") }
             else { out.push(.Announce("Attached ${f.name}")); m.files.push(move f) }
         }
         .CannotAttach { why } => { m.page = .Chat; open(mut m, mut out); m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
@@ -228,13 +230,14 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             else if path != "" && m.run is .None { m.work_in(.Some(path), mut out) }
         }
         .LeaveFolder => if m.run is .None { m.work_in(.None, mut out) }
-        .Asked(a) => if m.run is .None | .Stopping { .. } || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else {
+        .Asked(a) => if !(m.run is .Thinking | .Replying | .Working { .. }) || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else {
             out.push(.Announce("Nib needs you. ${a.title}"))
             m.play(.NeedsYou, mut out)
             m.ask = .Some(Ask { since: now, ..a })
             if !m.open { m.open = true; out.push(.ShowIsland) }
         }
         .Answer { id, allow } => m.answer(id, allow, now, mut out)
+        .Changed => { let why = "The file changed while you read, so Nib said no."; m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
         .Withdrawn => m.ask = .None
         .Gone { why } => if !(m.run is .None) {
             m.ask = .None
@@ -280,17 +283,29 @@ fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
     m.thread = .None
     m.chat.clear()
     m.chat_round += 1
-    // A file that is only named by its path belongs to the folder it is in.
-    m.files = [f.clone() for f in m.files if f.text.is_some()]
+    m.keep_text_files()
     out.push(.SaveState)
+}
+
+/// A file that is only named by its path belongs to the folder it is in.
+fn Model.keep_text_files(mut m: Model) { m.files = [f.clone() for f in m.files if f.text.is_some()] }
+
+/// Says something once, however many files it is about.
+fn Model.note_once(mut m: Model, text: str) {
+    if m.chat.len() == 0 || m.chat[m.chat.len() - 1].text != text { m.chat.push(Entry { who: .Note, text: text.clone() }) }
 }
 
 fn Model.answer(mut m: Model, id: u64, allow: bool, now: u64, mut out: Vec<Order>) {
     let .Some(a) = m.ask else { return }
     if a.id != id || (allow && since(now, a.since) < TOO_SOON_MS) { return }
+    // The Mac may have slept past the limit before the clock could say no.
+    let in_time = since(now, a.since) < ASK_MS
     m.ask = .None
-    out.push(.Reply { id, allow })
+    out.push(.Reply { id, allow: allow && in_time })
 }
+
+/// The question is on the screen now. Laying out a long one takes time, and a click made meanwhile was not an answer.
+pub fn Model.ask_shown(mut m: Model, now: u64) { if m.ask is .Some(a) { m.ask = .Some(Ask { since: now, ..a.clone() }) } }
 
 /// Says no to a waiting call.
 fn Model.deny(mut m: Model, mut out: Vec<Order>) {
@@ -350,6 +365,7 @@ fn Model.over(mut m: Model, who: Who, text: str) {
 }
 
 fn Model.fail(mut m: Model, why: str, now: u64, mut out: Vec<Order>) {
+    m.deny(mut out)
     m.over(.Note, why)
     m.sad_until = now + SAD_MS
     m.play(.Oops, mut out)
