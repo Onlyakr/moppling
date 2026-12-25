@@ -279,6 +279,9 @@ pub fn State.registered(mut s: State, k: nib.Shortcut, ok: bool) -> Option<nib.M
     .None
 }
 
+/// Send takes the place of Stop when words come back, and a second click was still meant for Stop.
+pub fn State.may_send(s: State, wall: u64) -> bool { nib.since(wall, s.stopped_ms) >= nib.TOO_SOON_MS }
+
 pub fn State.shrink(mut s: State, round: u64) {
     if round == s.round { let (w, h) = s.wanted_size(); s.width = w; s.height = h }
 }

@@ -46,7 +46,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder | .Stop; if m is .Stop { s.stopped_ms = s.now_ms }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
+        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder | .Stop; if m is .Stop { s.stopped_ms = wall }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -100,8 +100,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .Rested(id) => if id == s.pointed { s.hint = id }
         // A click moves the focus too, but then the pointer is there and knows the name.
         .Name(id) => if id != s.pointed { s.hint = id }
-        // Send takes the place of Stop when words come back, and a second click was still meant for Stop.
-        .Send => { if nib.since(s.now_ms, s.stopped_ms) >= nib.TOO_SOON_MS || s.stopped_ms == 0 { nib.Mac.submit_field() }; nib.Mac.focus_field(true) }
+        .Send => { if s.may_send(wall) { nib.Mac.submit_field() }; nib.Mac.focus_field(true) }
         .Type => nib.Mac.focus_field(true)
         .Suggest(words) => { write(mut s, words); nib.Mac.focus_field(true) }
         .Still => {}

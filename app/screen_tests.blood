@@ -197,3 +197,17 @@ test "the maker goes one part at a time, and starts with the characters each tim
         assert s.step == .Character
     }
 }
+
+test "a second click on Stop does not send the words that came back" {
+    provide { QuietMac, NoAgent, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
+        let s = nib.app.State {}
+        let c = ui.Cmds.new<nib.app.Act>()
+        std.sys.Clock.Test.advance(std.time.millis(10_000))
+        assert s.may_send(nib.app.wall_ms())
+        nib.app.act(mut s, .Core(.Stop), mut c)
+        std.sys.Clock.Test.advance(std.time.millis(300))
+        assert !s.may_send(nib.app.wall_ms())
+        std.sys.Clock.Test.advance(std.time.millis(400))
+        assert s.may_send(nib.app.wall_ms())
+    }
+}
