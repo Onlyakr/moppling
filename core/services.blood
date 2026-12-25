@@ -4,6 +4,9 @@ namespace nib
 /// The camera housing at the top of the display. Zeros mean there is none.
 @derive(Copy, Eq, Show) pub struct Notch { pub width: f32 = 0.0, pub height: f32 = 0.0 }
 
+/// Whether macOS opens Nib at login.
+@derive(Copy, Eq, Show) pub enum Login { Off, On, Waiting, Unavailable }
+
 pub service Mac {
     /// Takes over the island window once it exists.
     fn adopt_island() -> bool
@@ -28,6 +31,8 @@ pub service Mac {
     fn steady_ms() -> u64
     /// Breaks `text` into lines no wider than `width` points, between words in any language.
     fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> from {}
+    fn login() -> Login
+    fn set_login(on: bool)
     /// Says `text` to a screen reader.
     fn announce(text: str)
     /// A descriptor that becomes readable when the pointer moves, or -1.

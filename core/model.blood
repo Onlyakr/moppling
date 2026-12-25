@@ -53,6 +53,7 @@ pub struct Model {
     pub ask: Option<Ask> = .None
     /// The owner is choosing a folder in a macOS panel.
     pub choosing: bool = false
+    pub login: Login = .Off
     pub shortcut: Shortcut = Shortcut {}
     /// Whether macOS accepted the shortcut.
     pub shortcut_ok: bool = true
@@ -71,6 +72,10 @@ pub enum Msg {
     Wear(Look)
     /// Any random number picks a look.
     Surprise(u64)
+    /// Turns opening at login on or off.
+    SetLogin(bool)
+    /// What macOS says about it now.
+    LoginIs(Login)
     Bind(Shortcut)
     Bound(bool)
     /// Someone set the Mac's clock, by this many milliseconds.
@@ -107,7 +112,7 @@ pub enum Msg {
 
 /// Work for the outside world, in order.
 @derive(Eq, Show)
-pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut), PickFolder, Reply { id: u64, allow: bool }, ShowIsland }
+pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut), PickFolder, SetLogin(bool), Reply { id: u64, allow: bool }, ShowIsland }
 
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
@@ -143,7 +148,7 @@ pub fn Model.mood(m: Model, now: u64) -> Mood {
 pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
     if msg is .ClockMoved { by } { m.shift(by); return [.SaveState] }
     let out = m.catch_up(now)
-    if !(msg is .Tick | .Hear(_) | .Gone { .. } | .Bound(_) | .Asked(_) | .Withdrawn) { m.touched_ms = now }
+    if !(msg is .Tick | .Hear(_) | .Gone { .. } | .Bound(_) | .LoginIs(_) | .Asked(_) | .Withdrawn) { m.touched_ms = now }
     match move msg {
         .Open => open(mut m, mut out)
         .Close => close(mut m, mut out)
@@ -151,6 +156,8 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Show(p) => m.page = p
         .Wear(k) => { m.look = k; out.push(.SaveState) }
         .Surprise(n) => { m.look = Look.pick(n); out.push(.SaveState) }
+        .SetLogin(on) => out.push(.SetLogin(on))
+        .LoginIs(l) => m.login = l
         .Bind(k) => { m.shortcut = k; out.push(.BindShortcut(k)); out.push(.SaveState) }
         .Bound(ok) => m.shortcut_ok = ok
         .ClockMoved { .. } => {}

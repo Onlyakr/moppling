@@ -66,6 +66,22 @@ pub fn field_spec(mut v: ui.View<Act>, f: ui.TextField) -> ui.FieldSpec {
     ui.FieldSpec { h: .Fixed(32.0), style: v.style(ui.Style { bg: ink(FIELD), radius: 16.0, pad: ui.Insets.xy(14.0, 0.0), caret_ink: ink(TEXT), ..type_style(14.0, ui.FACE_REGULAR, if f.value == "" { MUTED } else { TEXT }) }) }
 }
 
+/// A setting that is on or off. The name is the control, so a screen reader says both. The pill only shows it.
+pub fn switch_row(mut v: ui.View<Act>, key: str, name: str, on: bool, detail: str, act: () -> Act) {
+    v.row(key, ui.Box { h: .Fixed(28.0), gap: 8.0, align: .Center }) { mut v =>
+        let plain = v.style(ui.Style { radius: 8.0, pad: ui.Insets.all(0.0), bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(CHIP), ..type_style(14.0, ui.FACE_REGULAR, TEXT) })
+        v.button_box("switch", name, .Fixed(120.0), .Fixed(26.0), plain, act())
+        v.describe_switch(on)
+        let (bg, fg) = if on { (TEXT, 0u32) } else { (CHIP, MUTED) }
+        v.row("pill", ui.Box { w: .Fixed(44.0), h: .Fixed(24.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: ink(bg), radius: 12.0 }) }) { mut v =>
+            v.on_click(act())
+            v.text("state", if on { "On" } else { "Off" }, v.style(type_style(12.0, ui.FACE_MEDIUM, fg)))
+        }
+        v.decorative()
+        if detail != "" { note(mut v, "detail", detail) }
+    }
+}
+
 /// A chip whose symbols are read out as words.
 pub fn named_chip(mut v: ui.View<Act>, label: str, words: str, on: bool, move act: Act) {
     chip(mut v, words, label, on, move act)

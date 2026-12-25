@@ -11,6 +11,8 @@ layer QuietMac: nib.Mac {
     fn wake_fd() -> i32 { -1 }
     fn follow_pointer(_on: bool) {}
     fn drain() {}
+    fn login() -> nib.Login { .Off }
+    fn set_login(_on: bool) {}
     fn quitting() -> bool { false }
     fn end_leftover(_pid: u64, _started: u64) {}
     fn started(_pid: u64) -> u64 { 0 }

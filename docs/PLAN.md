@@ -54,4 +54,6 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
 - **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 4 MB.
 - **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
+- **`scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
+- **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
 - **Files that usually hold keys are off limits to the file tools** even inside the folder. An approved command can still read them.

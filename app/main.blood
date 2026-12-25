@@ -79,6 +79,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     s.settle(std.sys.Clock.now() / 1_000_000, wall)
     nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
     if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
+    // macOS owns this setting, and the owner can change it there.
+    if s.model.open && s.model.page == .Settings { tell(mut s, .LoginIs(nib.Mac.login()), wall) }
     if s.resize() is .Some(round) { cmds.after(std.time.millis(400), .Shrink(round)) }
 }
 
@@ -139,6 +141,7 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .StartRun(_) => {}
         .StopRun(how) => nib.Agent.stop(how)
         .Reply { id, allow } => nib.Agent.reply(id, allow)
+        .SetLogin(on) => nib.Mac.set_login(on)
         .PickFolder => nib.Mac.pick_folder()
         .ShowIsland => nib.Mac.offer_keys()
         .BindShortcut(_) => s.bind = true
