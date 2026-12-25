@@ -1,5 +1,5 @@
 /// Approvals end to end: a real `testdata/fake-claude`, the real helper, a real socket and real files.
-/// The fake does whatever it is allowed to do, so what stays undone here is undone because of Nib.
+/// The fake does whatever it is allowed to do, so what stays undone here is undone because of Nubbin.
 namespace nib.app.approval_tests
 
 const T0: u64 = 1_700_000_000_000
@@ -129,7 +129,7 @@ test "denied, unanswered and stopped calls change nothing" {
                 if how == 0 { send(mut m, .Answer { id: a.id, allow: false }, T0) }
                 if how == 1 { send(mut m, .Tick, T0 + 299_000); assert m.ask.is_some(); send(mut m, .Tick, T0 + 300_000) }
                 if how == 2 { send(mut m, .Escape, T0) }
-                // Nib goes away in the middle of a question.
+                // Nubbin goes away in the middle of a question.
                 if how == 3 { nib.Agent.stop(.Kill) } else {
                     assert m.ask.is_none()
                     assert drive(mut m, { m => !m.busy() || m.ask.is_some() })
@@ -269,7 +269,7 @@ test "an Allow does not count once the file or its folder has changed" {
             let base = r.base.clone()
             defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
             assert nib.Mac.private_dir("${r.folder}/sub")
-            // Not text, so Nib cannot show it, but it still notices a change.
+            // Not text, so Nubbin cannot show it, but it still notices a change.
             if how == 3 { std.sys.Fs.write("${r.folder}/sub/x", [255u8, 0u8, 1u8])? }
             if how == 0 { std.sys.write_text("${r.folder}/sub/x", "old")? }
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
@@ -290,7 +290,7 @@ test "an Allow does not count once the file or its folder has changed" {
                 send(mut m, .Answer { id: asked(m).id, allow: true }, T0 + 1000)
                 assert drive(mut m, { m => !m.busy() })
                 assert last(m).ends_with("done=0")
-                assert [e.text.clone() for e in m.chat].contains("The file changed while you read, so Nib said no.")
+                assert [e.text.clone() for e in m.chat].contains("The file changed while you read, so Nubbin said no.")
             }
             nib.app.Slot.end(slot.into_inner())
             assert text_at("${r.base}/outside/x") == "(none)"
@@ -298,7 +298,7 @@ test "an Allow does not count once the file or its folder has changed" {
     }
 }
 
-test "with full trust, calls in the folder go through and the rest of Nib's rules stay" {
+test "with full trust, calls in the folder go through and the rest of Nubbin's rules stay" {
     provide { Real } {
         let r = rig()?
         let base = r.base.clone()

@@ -1,17 +1,17 @@
 /// `nib.Agent`: the official `claude` program, started directly, with its request on stdin.
 namespace nib.app
 
-/// Where a run finds things. All of it is Nib's own, except `program`.
+/// Where a run finds things. All of it is Nubbin's own, except `program`.
 pub struct Places {
     pub program: str
-    /// The approval helper, which ships beside Nib.
+    /// The approval helper, which ships beside Nubbin.
     pub helper: str
-    /// Nib's own program.
+    /// Nubbin's own program.
     pub itself: str
     /// A private folder that each run with a folder makes anew.
     pub run: str
     pub home: str
-    /// Names the current run's process, for a Nib that starts after a crash.
+    /// Names the current run's process, for a Nubbin that starts after a crash.
     pub leftover: str
     /// The working directory of a run without a folder: private and empty.
     pub empty: str
@@ -90,7 +90,7 @@ fn pump_slot(mut s: Slot, places: Places) -> nib.Pumped needs { std.sys.Process,
             if ended {
                 let why = last_line(live.errors.to_str() ?? "")
                 Slot.end(.Busy { live: move live })
-                // Nothing is left behind, so a later Nib has nothing to end.
+                // Nothing is left behind, so a later Nubbin has nothing to end.
                 let _ = (try std.sys.Fs.remove(places.leftover)).is_ok()
                 out.gone = .Some(why)
             } else {

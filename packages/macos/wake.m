@@ -62,7 +62,7 @@ int32_t nib_wake_fd(void) {
         fcntl(g_pipe[i], F_SETFL, O_NONBLOCK);
         fcntl(g_pipe[i], F_SETFD, FD_CLOEXEC);
     }
-    // Asked to quit, Nib ends its run first. The default would leave it behind.
+    // Asked to quit, Nubbin ends its run first. The default would leave it behind.
     static NSMutableArray *signals;
     signals = [NSMutableArray new];
     for (NSNumber *n in @[ @SIGTERM, @SIGINT, @SIGHUP ]) {

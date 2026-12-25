@@ -24,7 +24,7 @@ void nib_pick(void) {
             NSNumber *folder = nil, *package = nil;
             [u getResourceValue:&folder forKey:NSURLIsDirectoryKey error:nil];
             [u getResourceValue:&package forKey:NSURLIsPackageKey error:nil];
-            // Nib works in one folder. A second one goes the way of the files, and is refused there by name.
+            // Nubbin works in one folder. A second one goes the way of the files, and is refused there by name.
             if (folder.boolValue && !package.boolValue && g_picked.length == 0) g_picked = u.path;
             else nib_add_file(u.path);
         }

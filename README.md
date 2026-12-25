@@ -1,4 +1,4 @@
-# Nib
+# Nubbin
 
 A small monster that lives in the Mac's notch, keeps your focus time, and passes work to Claude Code.
 
@@ -18,25 +18,25 @@ You need:
 git config core.hooksPath .githooks
 git config user.email "<your GitHub noreply address>"
 apps/mac/scripts/bundle.sh
-open build/Nib.app
+open build/Nubbin.app
 ```
 
-To keep it, copy `build/Nib.app` to your Applications folder and open it there. Nib refuses to let Claude work in a folder that holds Nib itself.
+To keep it, copy `build/Nubbin.app` to your Applications folder and open it there. Nubbin refuses to let Claude work in a folder that holds Nubbin itself.
 
 ## Use it
 
-- Click the notch, or press Control Option N, to open Nib. Escape, a click under the notch, or a click in another app closes it.
+- Click the notch, or press Control Option N, to open Nubbin. Escape, a click under the notch, or a click in another app closes it.
 - **Focus** starts 25 minutes on a task, then 5 of break, and adds up today.
-- **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny. The button beside the folder changes that: **Edit files** asks only before commands, and **Auto** before neither. It goes back to asking with another folder and when Nib starts.
-- Return sends, and Shift Return starts a new line. A request sent while Nib still works waits its turn. In an empty field, the up arrow brings back the last request. Command N starts a new chat.
+- **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny. The button beside the folder changes that: **Edit files** asks only before commands, and **Auto** before neither. It goes back to asking with another folder and when Nubbin starts.
+- Return sends, and Shift Return starts a new line. A request sent while Nubbin still works waits its turn. In an empty field, the up arrow brings back the last request. Command N starts a new chat.
 - Paste a picture or a file into the field to send it along.
 - Escape or **Stop** ends a run.
-- **Files or folder**, the plus button in Chat, takes text files, pictures and PDFs to send along, or a folder for Claude to work in. Files can also be dropped on Nib.
-- Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nib was built on, so choose English there.
+- **Files or folder**, the plus button in Chat, takes text files, pictures and PDFs to send along, or a folder for Claude to work in. Files can also be dropped on Nubbin.
+- Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nubbin was built on, so choose English there.
 - **Look** changes the monster: pick a character, then dress it part by part.
 - **Settings** holds the shortcut, language, sounds and opening at login. Click the shortcut and press new keys to change it.
 
-To quit, open **Settings** and press **Quit Nib**, or press Command Q while Nib is open.
+To quit, open **Settings** and press **Quit Nubbin**, or press Command Q while Nubbin is open.
 
 ## Work on it
 

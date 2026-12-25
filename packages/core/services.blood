@@ -1,10 +1,10 @@
-/// What Nib needs from the Mac. Tests provide fakes.
+/// What Nubbin needs from the Mac. Tests provide fakes.
 namespace nib
 
 /// The camera housing at the top of the display. Zeros mean there is none.
 @derive(Copy, Eq, Show) pub struct Notch { pub width: f32 = 0.0, pub height: f32 = 0.0 }
 
-/// Whether macOS opens Nib at login.
+/// Whether macOS opens Nubbin at login.
 @derive(Copy, Eq, Show) pub enum Login { Off, On, Waiting, Unavailable }
 
 /// What Spotify plays. `here` means it is open.
@@ -23,10 +23,10 @@ pub fn Language.code(l: Language) -> str { match l { .Thai => "th-TH", .English 
 pub fn Voice.trouble(v: Voice, l: Language) -> str {
     match v {
         .Quiet | .Listening => ""
-        .NoBundle => "Voice works only in Nib.app."
-        .Refused => "Allow the microphone and speech recognition for Nib in System Settings, Privacy."
-        .NoModel => "This Mac cannot understand ${l.name()} by itself, and Nib sends no sound away."
-        .Failed => "Nib could not listen. Try again."
+        .NoBundle => "Voice works only in Nubbin.app."
+        .Refused => "Allow the microphone and speech recognition for Nubbin in System Settings, Privacy."
+        .NoModel => "This Mac cannot understand ${l.name()} by itself, and Nubbin sends no sound away."
+        .Failed => "Nubbin could not listen. Try again."
     }
 }
 
@@ -92,7 +92,7 @@ pub service Mac {
     fn listen(l: Language)
     fn stop_listening()
     fn voice() -> Voice
-    /// The words of the last time Nib listened, so far.
+    /// The words of the last time Nubbin listened, so far.
     fn heard() -> str from {}
     fn music() -> Music from {}
     fn control_music(c: Control)
@@ -103,12 +103,12 @@ pub service Mac {
     fn announce(text: str)
     /// A descriptor that becomes readable when the pointer moves, or -1.
     fn wake_fd() -> i32
-    /// Whether macOS asked Nib to quit.
+    /// Whether macOS asked Nubbin to quit.
     fn quitting() -> bool
-    /// Ends the run that a Nib that crashed left behind, if it is still the same process.
+    /// Ends the run that a Nubbin that crashed left behind, if it is still the same process.
     fn end_leftover(pid: u64, started: u64)
-    /// Ends every process that macOS holds the Nib with this number and start responsible for, wherever it went. Works for
-    /// a Nib opened as an app. One started from a terminal answers to the terminal.
+    /// Ends every process that macOS holds the Nubbin with this number and start responsible for, wherever it went. Works for
+    /// a Nubbin opened as an app. One started from a terminal answers to the terminal.
     fn end_strays(nib: u64, started: u64)
     /// When process `pid` started, or 0.
     fn started(pid: u64) -> u64
@@ -118,12 +118,12 @@ pub service Mac {
     fn drain()
 }
 
-/// Nib's own folder, readable by the owner only. A name is one file in it.
+/// Nubbin's own folder, readable by the owner only. A name is one file in it.
 pub service Store {
     fn load(name: str) -> Option<str> from {}
     /// Replaces the whole file at once, or leaves the old one and returns false.
     fn save(name: str, text: str) -> bool
-    /// Renames a file Nib cannot read, so nothing is lost.
+    /// Renames a file Nubbin cannot read, so nothing is lost.
     fn set_aside(name: str)
 }
 

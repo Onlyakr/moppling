@@ -1,4 +1,4 @@
-/// Nib's own short sounds, made from a few notes each.
+/// Nubbin's own short sounds, made from a few notes each.
 namespace nib
 
 @derive(Copy, Eq, Show) pub enum Cue { FocusOver, BreakOver, NeedsYou, Done, Oops }

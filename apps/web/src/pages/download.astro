@@ -4,17 +4,17 @@ import Monster from "../components/Monster.astro";
 import { RELEASE } from "../lib/release";
 import { CAST } from "../lib/monster";
 ---
-<Page look={CAST.BUN} title="Download Nib" description="Get Nib for Macs with Apple silicon and macOS 15 or newer.">
+<Page look={CAST.BUN} title="Download Nubbin" description="Get Nubbin for Macs with Apple silicon and macOS 15 or newer.">
   <section>
     <div class="bun"><Monster look={CAST.BUN} /></div>
     <h1>{RELEASE ? "Take one home." : "Not out yet."}</h1>
     {RELEASE
-      ? <a class="get" href={RELEASE.url}>Download Nib {RELEASE.version}</a>
+      ? <a class="get" href={RELEASE.url}>Download Nubbin {RELEASE.version}</a>
       : <p class="soon">Bun is still packing. The download will be here.</p>}
     <dl>
       <div><dt>Mac</dt><dd>Apple silicon, macOS 15 or newer. No notch needed.</dd></div>
       <div><dt>Errands</dt><dd><a href="https://code.claude.com/docs/en/setup">Claude Code</a>, with your own account. The timer works without it.</dd></div>
-      <div><dt>First time</dt><dd>macOS will stop it once, because Nib is not in Apple's paid program. Open System Settings, then Privacy &amp; Security, and press <b>Open Anyway</b>.</dd></div>
+      <div><dt>First time</dt><dd>macOS will stop it once, because Nubbin is not in Apple's paid program. Open System Settings, then Privacy &amp; Security, and press <b>Open Anyway</b>.</dd></div>
     </dl>
   </section>
 </Page>

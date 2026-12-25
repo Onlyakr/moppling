@@ -1,4 +1,4 @@
-/// The conversation on screen: what the owner said on the right, what Nib said on the left. Only the rows in view are drawn.
+/// The conversation on screen: what the owner said on the right, what Nubbin said on the left. Only the rows in view are drawn.
 namespace nib.app
 
 pub const THREAD_W: f32 = 430.0
@@ -95,7 +95,7 @@ pub fn Thread.show(mut t: Thread, m: nib.Model) needs { nib.Mac } {
 
 fn tail_of(now: str, next: Option<nib.Waiting>) -> Vec<Row> needs { nib.Mac } {
     let out: Vec<Row> = []
-    if now != "" { out.push(Row { kind: .Space, h: 12.0 }); out.push(Row { kind: .Live, h: TEXT_LINE, spans: [nib.Span { text: now.clone() }], says: "Nib" }) }
+    if now != "" { out.push(Row { kind: .Space, h: 12.0 }); out.push(Row { kind: .Live, h: TEXT_LINE, spans: [nib.Span { text: now.clone() }], says: "Nubbin" }) }
     if next is .Some(w) {
         out.push(Row { kind: .Space, h: 12.0 })
         for r in bubble(w.text, [f.name.clone() for f in w.files], 0, .Waits) { out.push(r.clone()) }
@@ -126,7 +126,7 @@ fn Thread.laid_reply(mut t: Thread, text: str, at: u64, start: u64) needs { nib.
         if rows.len() > 0 {
             if t.rows.len() > start { t.push(Row { kind: .Space, h: 8.0 }) }
             else {
-                rows[0].says = "Nib"
+                rows[0].says = "Nubbin"
                 if start > 0 { t.push(Row { kind: .Space, h: 12.0 }) }
             }
             for i in 0..rows.len() { let r = rows[i].clone(); t.push(move r) }
@@ -184,7 +184,7 @@ fn lay(e: nib.Entry, tools: Tools, at: u64) -> Vec<Row> needs { nib.Mac } {
         .Nib => lay_reply(e.text, at, mut out)
     }
     if out.len() == 0 { return out }
-    out[0].says = if e.who == .Nib { "Nib" } else { "" }
+    out[0].says = if e.who == .Nib { "Nubbin" } else { "" }
     if tools != .None { out.push(Row { kind: .Tools(tools), h: 32.0, entry: at }) }
     out
 }

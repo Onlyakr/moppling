@@ -58,7 +58,7 @@ pub struct State {
     pub day_ms: u64 = 0
     /// What the owner is typing as the next task.
     pub draft: ui.TextField = ui.TextField {}
-    /// What the owner is typing to Nib, and the rows it takes. macOS keeps the text itself.
+    /// What the owner is typing to Nubbin, and the rows it takes. macOS keeps the text itself.
     pub request: str = ""
     pub request_rows: u64 = 1
     /// The field over the island is there. Pictures of the app are drawn without it.
@@ -136,7 +136,7 @@ pub enum Act {
     /// Starts or ends the recording of a shortcut.
     Record
     Dress(Step)
-    /// Opens or closes the choice of what Nib may do without asking.
+    /// Opens or closes the choice of what Nubbin may do without asking.
     Trusting(bool)
     /// The pointer is on this icon, or on none.
     Point(u64)

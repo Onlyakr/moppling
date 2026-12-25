@@ -24,7 +24,7 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
         // A command allowed in this folder could replace the very programs that ask for permission.
         for own in [places.program.clone(), places.helper.clone(), places.itself.clone()] {
             let real = nib.Mac.real_path(own) ?? own
-            if real.starts_with("$f/") { fail NoRun { why: "This folder holds Nib or Claude Code itself, so Nib does not let Claude change it. Move Nib.app elsewhere, such as Applications." } }
+            if real.starts_with("$f/") { fail NoRun { why: "This folder holds Nubbin or Claude Code itself, so Nubbin does not let Claude change it. Move Nubbin.app elsewhere, such as Applications." } }
         }
         Gate.close(std.mem.replace(mut gate, prepare(f, places)?))
         cmd.cwd = f.clone()
@@ -45,7 +45,7 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
     live
 }
 
-/// Ends the run of a Nib that crashed.
+/// Ends the run of a Nubbin that crashed.
 pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
     let text = std.sys.Fs.read_text(file) ?? ""
     let parts = text.split(" ")
@@ -59,7 +59,7 @@ pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
 /// Makes the run's private folder anew, with a new token, and opens the gate.
 fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
     let socket = "${places.run}/s"
-    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Nib's data folder is too long for macOS." } }
+    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Nubbin's data folder is too long for macOS." } }
     try {
         if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
         let tmp = "${places.run}/tmp"
@@ -71,7 +71,7 @@ fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix
         std.sys.write_text("${places.run}/servers.json", servers_for(places.helper, socket, secret))?
         Gate.open(socket, secret, folder)?
     } catch {
-        std.sys.IoError { .. } => fail NoRun { why: "Nib could not prepare approvals, so it did not start." }
-        std.os.Errno { .. } => fail NoRun { why: "Nib could not prepare approvals, so it did not start." }
+        std.sys.IoError { .. } => fail NoRun { why: "Nubbin could not prepare approvals, so it did not start." }
+        std.os.Errno { .. } => fail NoRun { why: "Nubbin could not prepare approvals, so it did not start." }
     }
 }

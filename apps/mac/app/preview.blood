@@ -95,7 +95,7 @@ pub fn main() -> u8 {
     }
 }
 
-/// The app icon: Nib on a black tile.
+/// The app icon: Nubbin on a black tile.
 fn draw_icon(s: nib.app.State, mut v: ui.View<nib.app.Act>) {
     let tile = v.style(ui.Style { bg: nib.app.ink(0u32), radius: 92.0, corners: .Squircle })
     v.col("root", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>

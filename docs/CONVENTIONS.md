@@ -1,4 +1,4 @@
-# Nib: Conventions
+# Nubbin: Conventions
 
 ## Git
 

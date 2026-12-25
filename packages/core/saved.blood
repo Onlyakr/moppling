@@ -1,4 +1,4 @@
-/// The files Nib keeps, as text. Each carries a version, and one Nib cannot read is set aside, never overwritten.
+/// The files Nubbin keeps, as text. Each carries a version, and one Nubbin cannot read is set aside, never overwritten.
 namespace nib
 
 /// The timer and the sessions share a file, so one write saves both or neither.
