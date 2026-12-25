@@ -1,0 +1,15 @@
+/// `nib.mac`: the only native code. Each function does one AppKit thing and decides nothing.
+Package {
+    name: "nib.mac"
+    caps: []
+    deps: [Dep { name: "nib" }]
+    ffi: Ffi {
+        symbols: ["nib_*"]
+        macos: Link {
+            c_sources: ["island.m", "wake.m"]
+            include_dirs: ["."]
+            c_flags: ["-std=c23", "-fobjc-arc", "-Wall", "-Wextra", "-Werror"]
+            frameworks: ["AppKit"]
+        }
+    }
+}

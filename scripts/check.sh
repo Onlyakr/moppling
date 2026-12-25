@@ -26,7 +26,9 @@ secrets() {
 	git log HEAD --branches --tags --remotes -p --no-ext-diff --no-textconv \
 		--format='commit %H%n%an <%ae>%n%cn <%ce>%n%B' >"$out/history"
 	leaks stdin <"$out/history" || status=1
-	# What is staged, then what is on disk. The .txt suffix keeps gitleaks from skipping by file type.
+	# The same history by path, for the rules that look at file names.
+	leaks git --log-opts="HEAD --branches --tags --remotes" . || status=1
+	# What is staged, and what is on disk.
 	git checkout-index -a --prefix="$out/files/staged/"
 	git ls-files -z --cached --others --exclude-standard >"$out/list"
 	while IFS= read -r -d '' f; do
@@ -34,8 +36,16 @@ secrets() {
 		mkdir -p "$out/files/disk/$(dirname "$f")"
 		cp "$f" "$out/files/disk/$f"
 	done <"$out/list"
-	find "$out/files" -type f -exec sh -c 'for f; do mv "$f" "$f.txt"; done' sh {} +
 	leaks dir "$out/files" || status=1
+	# gitleaks skips some file types by name, so scan again as numbered text files. No name can collide.
+	mkdir "$out/text"
+	local n=0
+	find "$out/files" -type f -print0 >"$out/copies"
+	while IFS= read -r -d '' f; do
+		n=$((n + 1))
+		cp "$f" "$out/text/$n-$(basename "$f").txt"
+	done <"$out/copies"
+	leaks dir "$out/text" || status=1
 	rm -rf "$out"
 	return "$status"
 }

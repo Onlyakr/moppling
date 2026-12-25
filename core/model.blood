@@ -1,0 +1,68 @@
+/// The one state machine. What the island shows, how Nib looks and what is announced all follow from `Model`.
+namespace nib
+
+@derive(Copy, Eq, Show) pub enum Page { Focus, Look }
+
+@derive(Copy, Eq, Show)
+pub struct Model {
+    pub open: bool = false
+    pub page: Page = .Focus
+    pub look: Look = Look {}
+    /// When the last thing the owner did happened, in milliseconds.
+    pub touched_ms: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Open
+    Close
+    Toggle
+    Show(Page)
+    Wear(Look)
+    /// Any random number picks a look.
+    Surprise(u64)
+}
+
+/// Work for the outside world, in order.
+@derive(Copy, Eq, Show)
+pub enum Order { TakeKeys, GiveKeys }
+
+const SLEEP_AFTER_MS: u64 = 300_000
+
+pub fn Model.mood(m: Model, now_ms: u64) -> Mood {
+    if !m.open && now_ms - std.num.min(now_ms, m.touched_ms) >= SLEEP_AFTER_MS { return .Sleeping }
+    .Idle
+}
+
+pub fn Model.on(mut m: Model, msg: Msg, now_ms: u64) -> Vec<Order> {
+    m.touched_ms = now_ms
+    match msg {
+        .Open => open(mut m)
+        .Close => close(mut m)
+        .Toggle => if m.open { close(mut m) } else { open(mut m) }
+        .Show(p) => { m.page = p; [] }
+        .Wear(k) => { m.look = k; [] }
+        .Surprise(n) => { m.look = Look.pick(n); [] }
+    }
+}
+
+fn open(mut m: Model) -> Vec<Order> { if m.open { [] } else { m.open = true; [.TakeKeys] } }
+
+fn close(mut m: Model) -> Vec<Order> { if m.open { m.open = false; [.GiveKeys] } else { [] } }
+
+pub fn Look.pick(n: u64) -> Look {
+    Look {
+        shape: SHAPES[n % SHAPES.len()]
+        eyes: EYES[n / 7 % EYES.len()]
+        ink: INKS[n / 41 % INKS.len()]
+        extra: EXTRAS[n / 251 % EXTRAS.len()]
+    }
+}
+
+/// Where idle eyes look, for a pointer `dx`, `dy` points away from the character.
+pub fn gaze(dx: f32, dy: f32) -> Pt {
+    let away = std.f32.sqrt(dx * dx + dy * dy)
+    if away < 1.0 { return Pt { x: 0.0, y: 0.0 } }
+    let k = std.num.min(away / 160.0, 1.0)
+    Pt { x: dx / away * 10.0 * k, y: dy / away * 7.0 * k }
+}

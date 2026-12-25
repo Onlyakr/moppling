@@ -1,0 +1,120 @@
+/// Turns a sheet path into triangles: flatten the curves, then clip ears.
+namespace nib
+
+@derive(Copy, Eq, Show) pub struct Pt { pub x: f32, pub y: f32 }
+
+/// `a`, `b`, `c` index `Mesh.points`. An edge is outer when it lies on the outline, so only outer
+/// edges are smoothed.
+@derive(Copy, Eq, Show)
+pub struct Face {
+    pub a: u64
+    pub b: u64
+    pub c: u64
+    pub outer_ab: bool
+    pub outer_bc: bool
+    pub outer_ca: bool
+}
+
+pub struct Mesh { pub points: Vec<Pt> = [], pub faces: Vec<Face> = [] }
+
+/// Short enough that no facet shows at the island's size, long enough that a body with its extras
+/// stays under the 128 triangles one canvas draws.
+const FACET: f32 = 4.2
+
+fn span(a: Pt, b: Pt) -> f32 { std.f32.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)) }
+
+pub fn cross(a: Pt, b: Pt, c: Pt) -> f32 { (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) }
+
+fn cubic(p: Pt, q: Pt, r: Pt, s: Pt, t: f32) -> Pt {
+    let u = 1.0 - t
+    let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+    Pt { x: a * p.x + b * q.x + c * r.x + d * s.x, y: a * p.y + b * q.y + c * r.y + d * s.y }
+}
+
+fn push_point(mut out: Vec<Pt>, p: Pt) {
+    if out.len() > 0 {
+        let q = out[out.len() - 1]
+        if std.f32.abs(q.x - p.x) < 0.01 && std.f32.abs(q.y - p.y) < 0.01 { return }
+    }
+    out.push(p)
+}
+
+/// The outline of a closed path made of absolute `M`, `C`, `H`, `V` and `Z`, the commands the
+/// character sheet uses. The last point never repeats the first.
+pub fn outline(path: str) -> Vec<Pt> {
+    let out: Vec<Pt> = []
+    let nums: Vec<f32> = []
+    let pen = Pt { x: 0.0, y: 0.0 }
+    let command: u32 = 'M'
+    let i: u64 = 0
+    while i <= path.len() {
+        let ch = if i < path.len() { path.byte(i).to_u32() } else { 'Z' }
+        let digit = (ch >= '0' && ch <= '9') || ch == '-' || ch == '.'
+        if digit {
+            let from = i
+            i += 1
+            while i < path.len() && ((path.byte(i) >= '0' && path.byte(i) <= '9') || path.byte(i) == '.') { i += 1 }
+            nums.push((std.num.parse_f64(path[from..i]) ?? 0.0).to_f32())
+            continue
+        }
+        if ch >= 'A' && ch <= 'Z' {
+            let n = nums.len()
+            if command == 'M' && n == 2 { pen = Pt { x: nums[0], y: nums[1] }; push_point(mut out, pen) }
+            if command == 'H' && n == 1 { pen = Pt { x: nums[0], y: pen.y }; push_point(mut out, pen) }
+            if command == 'V' && n == 1 { pen = Pt { x: pen.x, y: nums[0] }; push_point(mut out, pen) }
+            if command == 'C' && n == 6 {
+                let (q, r, s) = (Pt { x: nums[0], y: nums[1] }, Pt { x: nums[2], y: nums[3] }, Pt { x: nums[4], y: nums[5] })
+                let steps = ((span(pen, q) + span(q, r) + span(r, s)) / FACET).to_u64() + 1
+                for k in 1..=steps { push_point(mut out, cubic(pen, q, r, s, k.to_f32() / steps.to_f32())) }
+                pen = s
+            }
+            nums.clear()
+            command = ch
+        }
+        i += 1
+    }
+    if out.len() > 1 {
+        let (a, b) = (out[0], out[out.len() - 1])
+        if std.f32.abs(a.x - b.x) < 0.01 && std.f32.abs(a.y - b.y) < 0.01 { let _ = out.pop() ?? a }
+    }
+    out
+}
+
+pub fn area(points: Vec<Pt>) -> f32 {
+    let sum: f32 = 0.0
+    for i in 0..points.len() {
+        let (p, q) = (points[i], points[(i + 1) % points.len()])
+        sum += p.x * q.y - q.x * p.y
+    }
+    sum / 2.0
+}
+
+fn inside(a: Pt, b: Pt, c: Pt, p: Pt) -> bool { cross(a, b, p) >= 0.0 && cross(b, c, p) >= 0.0 && cross(c, a, p) >= 0.0 }
+
+/// Triangles covering a simple polygon exactly once. `n` points give `n - 2` faces.
+pub fn Mesh.from_outline(move points: Vec<Pt>) -> Mesh {
+    let n = points.len()
+    let faces: Vec<Face> = []
+    let ring: Vec<u64> = [i for i in 0..n]
+    if area(points) < 0.0 { ring = [n - 1 - i for i in 0..n] }
+    while ring.len() > 2 {
+        let m = ring.len()
+        let ear: Option<u64> = .None
+        for i in 0..m {
+            let (ia, ib, ic) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m])
+            let (a, b, c) = (points[ia], points[ib], points[ic])
+            if cross(a, b, c) <= 0.0 && m > 3 { continue }
+            let clear = for j in ring { if j != ia && j != ib && j != ic && inside(a, b, c, points[j]) { break false } } else { true }
+            if clear { ear = .Some(i); break }
+        }
+        let i = ear ?? 0
+        let (a, b, c) = (ring[(i + m - 1) % m], ring[i], ring[(i + 1) % m])
+        faces.push(Face { a, b, c, outer_ab: adjacent(a, b, n), outer_bc: adjacent(b, c, n), outer_ca: adjacent(c, a, n) })
+        let _ = ring.remove(i) ?? 0
+    }
+    Mesh { points: move points, faces }
+}
+
+fn adjacent(a: u64, b: u64, n: u64) -> bool { (a + 1) % n == b || (b + 1) % n == a }
+
+pub fn Look.mesh(k: Look) -> Mesh { Mesh.from_outline(outline(k.shape.body().path)) }

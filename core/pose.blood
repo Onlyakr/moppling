@@ -1,0 +1,106 @@
+/// How a character holds itself in each state, and how that moves with time.
+namespace nib
+
+@derive(Copy, Eq, Show) pub enum Mood { Idle, Focus, Thinking, Working, NeedsYou, Done, Oops, Sleeping }
+
+pub const MOODS: [Mood; 8] = [.Idle, .Focus, .Thinking, .Working, .NeedsYou, .Done, .Oops, .Sleeping]
+
+pub fn Mood.name(m: Mood) -> str {
+    match m {
+        .Idle => "Idle", .Focus => "Focus", .Thinking => "Thinking", .Working => "Working"
+        .NeedsYou => "Needs you", .Done => "Done", .Oops => "Oops", .Sleeping => "Sleeping"
+    }
+}
+
+/// The body turns and scales about its feet, `(60, 104)`. The eyes then move inside it.
+@derive(Copy, Eq, Show)
+pub struct Pose {
+    pub dx: f32 = 0.0
+    pub dy: f32 = 0.0
+    pub degrees: f32 = 0.0
+    pub sx: f32 = 1.0
+    pub sy: f32 = 1.0
+    pub eye_dx: f32 = 0.0
+    pub eye_dy: f32 = 0.0
+    pub blink: f32 = 1.0
+}
+
+/// The pose that reads on its own: the first frame, and the only one with Reduce Motion.
+pub fn Mood.still(m: Mood) -> Pose {
+    match m {
+        .Idle | .Focus | .Oops => Pose {}
+        .Thinking => Pose { degrees: 4.0, eye_dx: 7.0, eye_dy: -9.0 }
+        .Working => Pose { eye_dx: -7.0, eye_dy: 4.0 }
+        .NeedsYou => Pose { dy: -7.0, degrees: 5.0, sy: 1.04 }
+        .Done => Pose { dy: -8.0, sx: 0.97, sy: 1.04 }
+        .Sleeping => Pose { sx: 1.06, sy: 0.84 }
+    }
+}
+
+@derive(Copy) struct Key { at: f32, v: f32 }
+
+fn ease(t: f32) -> f32 { t * t * (3.0 - 2.0 * t) }
+
+/// Samples eased keyframes at `t` in `0..1`.
+fn track(keys: [Key], t: f32) -> f32 {
+    for i in 1..keys.len() {
+        if t <= keys[i].at {
+            let (a, b) = (keys[i - 1], keys[i])
+            let span = b.at - a.at
+            return if span <= 0.0 { b.v } else { a.v + (b.v - a.v) * ease((t - a.at) / span) }
+        }
+    }
+    keys[keys.len() - 1].v
+}
+
+fn cycle(ms: u64, period: u64) -> f32 { (ms % period).to_f32() / period.to_f32() }
+
+/// Moves from 0 to 1 and back once per period.
+fn swing(ms: u64, period: u64) -> f32 { track([Key { at: 0.0, v: 0.0 }, Key { at: 0.5, v: 1.0 }, Key { at: 1.0, v: 0.0 }], cycle(ms, period)) }
+
+pub const BLINK_EVERY_MS: u64 = 5000
+pub const BLINK_MS: u64 = 250
+
+/// A blink opens each five seconds, so a caller that restarts the clock decides when Nib blinks.
+pub fn blink_at(ms: u64) -> f32 {
+    let into = ms % BLINK_EVERY_MS
+    if into >= BLINK_MS { return 1.0 }
+    1.0 - 0.92 * swing(into, BLINK_MS)
+}
+
+/// The pose `ms` milliseconds after the state began.
+pub fn Mood.pose(m: Mood, ms: u64) -> Pose {
+    let still = m.still()
+    match m {
+        .Idle => Pose { blink: blink_at(ms), ..still }
+        .Focus => still
+        .Thinking => Pose { degrees: -4.0 + 8.0 * swing(ms + 1500, 3000), blink: blink_at(ms), ..still }
+        .Working => Pose { eye_dx: -7.0 + 14.0 * swing(ms, 3000), dy: -2.5 * swing(ms, 1000), ..still }
+        .NeedsYou => {
+            let t = cycle(ms, 1600)
+            Pose {
+                dy: track([Key { at: 0.0, v: 0.0 }, Key { at: 0.15, v: -7.0 }, Key { at: 0.3, v: 0.0 }, Key { at: 0.45, v: -7.0 }, Key { at: 0.6, v: 0.0 }], t)
+                degrees: track([Key { at: 0.0, v: 0.0 }, Key { at: 0.15, v: 5.0 }, Key { at: 0.45, v: 5.0 }, Key { at: 0.6, v: 0.0 }], t)
+                blink: blink_at(ms)
+                ..still
+            }
+        }
+        .Done => {
+            let t = cycle(ms, 1500)
+            Pose {
+                dy: track([Key { at: 0.08, v: 0.0 }, Key { at: 0.24, v: -16.0 }, Key { at: 0.38, v: 0.0 }], std.num.max(t, 0.08))
+                sx: track([Key { at: 0.0, v: 1.0 }, Key { at: 0.08, v: 1.1 }, Key { at: 0.24, v: 0.94 }, Key { at: 0.38, v: 1.06 }, Key { at: 0.5, v: 1.0 }], t)
+                sy: track([Key { at: 0.0, v: 1.0 }, Key { at: 0.08, v: 0.86 }, Key { at: 0.24, v: 1.07 }, Key { at: 0.38, v: 0.93 }, Key { at: 0.5, v: 1.0 }], t)
+                ..still
+            }
+        }
+        .Oops => {
+            let t = cycle(ms, 2200)
+            Pose { dx: track([Key { at: 0.0, v: 0.0 }, Key { at: 0.08, v: -4.0 }, Key { at: 0.16, v: 4.0 }, Key { at: 0.24, v: -4.0 }, Key { at: 0.32, v: 4.0 }, Key { at: 0.4, v: 0.0 }], t), ..still }
+        }
+        .Sleeping => {
+            let s = swing(ms, 5000)
+            Pose { sx: 1.06 - 0.03 * s, sy: 0.84 + 0.06 * s, ..still }
+        }
+    }
+}

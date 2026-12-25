@@ -1,0 +1,20 @@
+/// What Nib needs from the Mac. Tests provide fakes.
+namespace nib
+
+/// The camera housing at the top of the display. Zeros mean there is none.
+@derive(Copy, Eq, Show) pub struct Notch { pub width: f32 = 0.0, pub height: f32 = 0.0 }
+
+pub service Mac {
+    /// Takes over the island window once it exists.
+    fn adopt_island() -> bool
+    /// Lets the island take the keyboard, or gives the keyboard back to the front app.
+    fn take_keys(on: bool)
+    fn notch() -> Notch
+    /// The pointer, right and down from the top centre of the display.
+    fn pointer() -> Pt
+    fn reduce_motion() -> bool
+    /// A descriptor that becomes readable when the pointer moves, or -1.
+    fn wake_fd() -> i32
+    /// Empties `wake_fd`, so it can fire again.
+    fn drain()
+}

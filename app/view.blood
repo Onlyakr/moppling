@@ -1,0 +1,100 @@
+/// Draws the island.
+namespace nib.app
+
+pub fn character(mut v: ui.View<Act>, key: str, s: State, size: f32) {
+    let look = s.model.look
+    let pose = if s.reduced { s.mood.still() } else { s.mood.pose(s.now_ms - s.mood_since) }
+    let eyes = if s.mood == .Idle { s.gaze } else { nib.Pt { x: 0.0, y: 0.0 } }
+    let f = nib.Figure.of(look, s.mesh, s.mood, pose, eyes)
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c => paint_figure(mut c, f, size, look.ink.rgb()) }
+    v.decorative()
+}
+
+pub fn draw_island(s: State, mut v: ui.View<Act>) {
+    let (cw, ch) = s.closed_size()
+    let (tw, th) = if s.model.open { (WIDTH, s.open_height()) } else { (cw, ch) }
+    v.col("root", ui.Box { h: .Fill, align: .Center }) { mut v =>
+        let w = v.spring("w", tw, ui.motion.SETTLE)
+        let h = v.spring("h", th, ui.motion.SETTLE)
+        let grown = ui.clamp01((h - ch) / std.num.max(th - ch, 1.0))
+        let round = 12.0 + 22.0 * ui.clamp01((h - ch) / 100.0)
+        let shell = v.style(ui.Style { bg: ink(0u32), radii: .Some(ui.CornerRadii { bl: round, br: round }), clip_children: true })
+        v.col("island", ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center, style: shell }) { mut v =>
+            if s.model.open {
+                v.key(.Escape, ui.Mods {}, .Core(.Close))
+                draw_tabs(mut v, s)
+                let fade = v.style(ui.Style { opacity: grown, pad: ui.Insets { left: 14.0, top: 6.0, right: 24.0, bottom: 14.0 } })
+                v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fill, style: fade }) { mut v =>
+                    match s.model.page {
+                        .Focus => draw_focus(mut v, s)
+                        .Look => draw_look(mut v, s)
+                    }
+                }
+            } else {
+                draw_closed(mut v, s, cw, ch)
+            }
+        }
+    }
+}
+
+fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
+    let st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 0.0), ..type_style(12.0, ui.FACE_MEDIUM, 0u32) })
+    v.stack("closed", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+        v.button_box("open", "Open Nib. ${s.mood.name()}", .Fill, .Fill, v.style(ui.Style { bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0x1a1a1au32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Open))
+        v.row("ears", ui.Box { h: .Fill, align: .Center, style: st }) { mut v =>
+            character(mut v, "nib", s, h - 6.0)
+        }
+    }
+}
+
+fn draw_tabs(mut v: ui.View<Act>, s: State) {
+    let (_, row) = s.closed_size()
+    v.row("tabs", ui.Box { w: .Fixed(WIDTH), h: .Fixed(row), align: .Center, justify: .SpaceBetween, style: v.style(ui.Style { pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+        tab(mut v, "focus", "Focus", s.model.page == .Focus, .Core(.Show(.Focus)))
+        tab(mut v, "look", "Look", s.model.page == .Look, .Core(.Show(.Look)))
+    }
+}
+
+fn draw_focus(mut v: ui.View<Act>, s: State) {
+    v.row("ready", ui.Box { gap: 12.0, align: .Center, h: .Fill }) { mut v =>
+        character(mut v, "nib", s, 140.0)
+        v.col("words", ui.Box {}) { mut v =>
+            title(mut v, "title", "Ready")
+            note(mut v, "sub", "What are we doing today?")
+        }
+    }
+}
+
+fn draw_look(mut v: ui.View<Act>, s: State) {
+    let k = s.model.look
+    v.col("maker", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
+        v.row("top", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            character(mut v, "nib", s, 100.0)
+            v.grid("presets", ui.Box { gap: 6.0 }, [.Fr(1.0), .Fr(1.0), .Fr(1.0)]) { mut v =>
+                for p in nib.PRESETS { chip(mut v, p.name, p.name, k == p.look, .Core(.Wear(p.look))) }
+            }
+        }
+        part(mut v, "Shape") { mut v => for x in nib.SHAPES { chip(mut v, x.name(), x.name(), k.shape == x, .Core(.Wear(nib.Look { shape: x, ..k }))) } }
+        part(mut v, "Eyes") { mut v => for x in nib.EYES { chip(mut v, x.name(), x.name(), k.eyes == x, .Core(.Wear(nib.Look { eyes: x, ..k }))) } }
+        part(mut v, "Color") { mut v => for x in nib.INKS { swatch(mut v, x, k.ink == x, .Core(.Wear(nib.Look { ink: x, ..k }))) } }
+        part(mut v, "Extra") { mut v => for x in nib.EXTRAS { chip(mut v, x.name(), x.name(), k.extra == x, .Core(.Wear(nib.Look { extra: x, ..k }))) } }
+        part(mut v, "") { mut v => chip(mut v, "surprise", "Surprise me", false, .Core(.Surprise(s.now_ms))) }
+    }
+}
+
+@inline
+fn part(mut v: ui.View<Act>, name: str, body: |mut ui.View<Act>| -> ()) {
+    v.row("part $name", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        v.text_box("name", name, .Fixed(44.0), .Hug, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED)))
+        body(mut v)
+    }
+}
+
+/// A round colour button. Its name is drawn in its own colour, so only a screen reader sees it.
+fn swatch(mut v: ui.View<Act>, c: nib.Ink, on: bool, move act: Act) {
+    let ring = v.style(ui.Style { radius: 14.0, border_w: 2.0, border: ink(if on { TEXT } else { 0u32 }), pad: ui.Insets.all(4.0) })
+    v.row(c.name(), ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), style: ring }) { mut v =>
+        v.button_box("pick", c.name(), .Fill, .Fill, v.style(ui.Style { bg: ink(c.rgb()), radius: 10.0, ..type_style(1.0, ui.FACE_REGULAR, c.rgb()) }), move act)
+        if on { v.describe(ui.SELECTED, "") }
+    }
+}

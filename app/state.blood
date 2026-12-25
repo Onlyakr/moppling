@@ -1,0 +1,48 @@
+namespace nib.app
+
+/// Everything a frame is drawn from.
+pub struct State {
+    pub model: nib.Model = nib.Model {}
+    pub mesh: nib.Mesh = nib.Mesh {}
+    pub mesh_of: Option<nib.Shape> = .None
+    pub notch: nib.Notch = nib.Notch {}
+    pub gaze: nib.Pt = nib.Pt { x: 0.0, y: 0.0 }
+    pub reduced: bool = false
+    pub ready: bool = false
+    /// Readable when something outside the window happened.
+    pub wake_fd: i32 = -1
+    /// The window stays large until the collapse has been drawn.
+    pub large: bool = false
+    pub now_ms: u64 = 0
+    pub mood: nib.Mood = .Idle
+    pub mood_since: u64 = 0
+}
+
+/// What a control or a timer sends.
+pub enum Act { Core(nib.Msg), Tick, Woken, Shrink }
+
+pub const WIDTH: f32 = 470.0
+const EAR: f32 = 46.0
+
+pub fn State.closed_size(s: State) -> (f32, f32) {
+    if s.notch.height > 0.0 { (s.notch.width + 2.0 * EAR, std.f32.ceil(s.notch.height)) } else { (150.0, 32.0) }
+}
+
+pub fn State.open_height(s: State) -> f32 {
+    let (_, row) = s.closed_size()
+    row + (match s.model.page { .Focus => 160.0, .Look => 306.0 })
+}
+
+/// Keeps what is derived from the model in step with it.
+pub fn State.settle(mut s: State, now_ms: u64) {
+    s.now_ms = now_ms
+    let shape = s.model.look.shape
+    if s.mesh_of != .Some(shape) {
+        s.mesh = s.model.look.mesh()
+        s.mesh_of = .Some(shape)
+    }
+    let mood = s.model.mood(now_ms)
+    let blink_due = mood == .Idle && now_ms - s.mood_since >= nib.BLINK_EVERY_MS
+    if mood != s.mood || blink_due { s.mood = mood; s.mood_since = now_ms }
+    if s.model.open { s.large = true }
+}

@@ -1,0 +1,123 @@
+/// A posed character as triangles and round-capped lines, ready to paint.
+namespace nib
+
+@derive(Copy, Eq, Show) pub enum Paint { Body, Eye, White, Gear, Trim }
+
+@derive(Copy, Eq, Show)
+pub struct Tri { pub a: Pt, pub b: Pt, pub c: Pt, pub outer_ab: bool, pub outer_bc: bool, pub outer_ca: bool, pub paint: Paint }
+
+/// A quadratic curve with round ends. A dot is a line of no length. `below` hides what lies above that height.
+@derive(Copy, Eq, Show)
+pub struct Line { pub a: Pt, pub ctrl: Pt, pub b: Pt, pub width: f32, pub paint: Paint, pub below: Option<f32> = .None }
+
+pub struct Figure { pub tris: Vec<Tri> = [], pub back: Vec<Line> = [], pub lines: Vec<Line> = [], pub top: Vec<Tri> = [], pub top_lines: Vec<Line> = [] }
+
+@derive(Copy) struct Place { pose: Pose, sin: f32, cos: f32 }
+
+fn Place.at(p: Place, x: f32, y: f32) -> Pt {
+    let (u, v) = ((x - 60.0) * p.pose.sx, (y - 104.0) * p.pose.sy)
+    Pt { x: 60.0 + u * p.cos - v * p.sin + p.pose.dx, y: 104.0 + u * p.sin + v * p.cos + p.pose.dy }
+}
+
+fn Place.line(p: Place, x0: f32, y0: f32, x1: f32, y1: f32, width: f32, paint: Paint) -> Line {
+    let (a, b) = (p.at(x0, y0), p.at(x1, y1))
+    Line { a, ctrl: Pt { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0 }, b, width, paint }
+}
+
+fn push_mesh(mut out: Vec<Tri>, m: Mesh, p: Place, paint: Paint) {
+    let at: Vec<Pt> = [p.at(q.x, q.y) for q in m.points]
+    for f in m.faces {
+        out.push(Tri { a: at[f.a], b: at[f.b], c: at[f.c], outer_ab: f.outer_ab, outer_bc: f.outer_bc, outer_ca: f.outer_ca, paint })
+    }
+}
+
+/// `gaze` adds to the pose's own eye offset, for eyes that follow the pointer.
+pub fn Figure.of(k: Look, mesh: Mesh, m: Mood, pose: Pose, gaze: Pt) -> Figure {
+    let body = k.shape.body()
+    let r = pose.degrees * 0.017453293
+    let p = Place { pose, sin: std.f32.sin(r), cos: std.f32.cos(r) }
+    let f = Figure {}
+    push_mesh(mut f.tris, mesh, p, .Body)
+    match k.extra {
+        .None => {}
+        .Antenna => {
+            f.back.push(p.line(body.mid, body.top + 3.0, body.mid, body.top - 13.0, 5.0, .Body))
+            f.back.push(p.line(body.mid, body.top - 17.0, body.mid, body.top - 17.0, 13.0, .Body))
+        }
+        .Headphones => push_headphones(mut f, body, p)
+        .Beanie => push_beanie(mut f, body, p)
+    }
+    push_eyes(mut f, k, body, m, p, Pt { x: pose.eye_dx + gaze.x, y: pose.eye_dy + gaze.y })
+    f
+}
+
+fn push_headphones(mut f: Figure, b: Body, p: Place) {
+    let (l, r, top) = (b.mid - b.half, b.mid + b.half, b.top - 14.0)
+    // The band is one cubic on the sheet. Two quadratics match it to under a unit.
+    let q = Pt { x: b.mid, y: b.eye_y + (top - b.eye_y) * 0.75 }
+    for side in [l, r] {
+        let (a, c, e) = (p.at(side, b.eye_y), p.at(side + (b.mid - side) * 0.08, q.y), p.at(q.x, q.y))
+        f.lines.push(Line { a, ctrl: c, b: e, width: 6.0, paint: .Gear })
+        f.lines.push(p.line(side - 0.5 + (if side == l { 0.0 } else { 1.0 }), b.eye_y - 5.5, side - 0.5 + (if side == l { 0.0 } else { 1.0 }), b.eye_y + 6.5, 15.0, .Gear))
+    }
+}
+
+fn push_beanie(mut f: Figure, b: Body, p: Place) {
+    let (s, c): (f32, f32) = (-0.121869, 0.992546)
+    let dome = outline("M-25 6C-25 -26 25 -26 25 6Z")
+    let on: Vec<Pt> = [Pt { x: b.mid + q.x * c - q.y * s, y: b.top + q.x * s + q.y * c } for q in dome]
+    push_mesh(mut f.top, Mesh.from_outline(move on), p, .Gear)
+    let brim: Vec<Pt> = [Pt { x: b.mid + q.x * c - q.y * s, y: b.top + q.x * s + q.y * c } for q in [Pt { x: -23.5, y: 6.5 }, Pt { x: 23.5, y: 6.5 }, Pt { x: 0.0, y: -21.0 }]]
+    let (l, r, dot) = (brim[0], brim[1], brim[2])
+    f.top_lines.push(p.line(l.x, l.y, r.x, r.y, 11.0, .Trim))
+    f.top_lines.push(p.line(dot.x, dot.y, dot.x, dot.y, 12.0, .Trim))
+}
+
+fn push_eyes(mut f: Figure, k: Look, b: Body, m: Mood, p: Place, look: Pt) {
+    let one = k.eyes == .One
+    let gap: f32 = if k.eyes == .Wide { 22.0 } else { 11.0 }
+    let xs: Vec<f32> = if one { [b.mid] } else { [b.mid - gap, b.mid + gap] }
+    let r: f32 = if one { 11.0 } else { 6.0 }
+    let stroke: f32 = 4.4
+    for i in 0..xs.len() {
+        let (x, y) = (xs[i] + look.x, b.eye_y + look.y)
+        if m == .Done {
+            let (a, c, e) = (p.at(x - r, y + 3.0), p.at(x, y - r - 2.0), p.at(x + r, y + 3.0))
+            f.lines.push(Line { a, ctrl: c, b: e, width: stroke, paint: .Eye })
+        } else if m == .Sleeping {
+            f.lines.push(p.line(x - r, y + 4.0, x + r, y + 4.0, stroke, .Eye))
+        } else if m == .Oops {
+            if one {
+                f.lines.push(p.line(x - 8.0, y - 8.0, x + 8.0, y + 8.0, stroke, .Eye))
+                f.lines.push(p.line(x + 8.0, y - 8.0, x - 8.0, y + 8.0, stroke, .Eye))
+            } else {
+                let d: f32 = if i == 0 { 5.0 } else { -5.0 }
+                f.lines.push(p.line(x - d, y - 6.0, x + d, y, stroke, .Eye))
+                f.lines.push(p.line(x + d, y, x - d, y + 6.0, stroke, .Eye))
+            }
+        } else {
+            push_open_eye(mut f, k.eyes, m, p, x, y)
+        }
+    }
+}
+
+fn push_open_eye(mut f: Figure, eyes: Eyes, m: Mood, p: Place, x: f32, y: f32) {
+    let grow: f32 = if m == .NeedsYou { 1.2 } else { 1.0 }
+    let half = m == .Focus
+    if eyes == .Big || eyes == .One {
+        let (white, pupil): (f32, f32) = if eyes == .One { (17.0, 8.5) } else { (10.5, 5.5) }
+        let lid = std.num.max(p.pose.blink, 0.08)
+        for ring in [(white * grow, Paint.White), (pupil * grow, Paint.Eye)] {
+            let (size, paint) = ring
+            let dot = p.line(x, y, x, y, 2.0 * size, paint)
+            // A blink narrows the circle to a flat line of the same width.
+            let shut = p.line(x - size * (1.0 - lid), y, x + size * (1.0 - lid), y, 2.0 * size * lid, paint)
+            f.lines.push(Line { below: if half { .Some(p.at(x, y).y) } else { .None }, ..(if lid < 1.0 { shut } else { dot }) })
+        }
+        return
+    }
+    let (w0, h0): (f32, f32) = if eyes == .Pill { (4.3, 9.5) } else { (4.9, 4.9) }
+    let (w, h) = (w0 * grow, h0 * grow * (if half { 0.42 } else { 1.0 }) * p.pose.blink)
+    // A rounded bar is a round-capped line along its longer side.
+    f.lines.push(if h >= w { p.line(x, y - (h - w), x, y + (h - w), 2.0 * w, .Eye) } else { p.line(x - (w - h), y, x + (w - h), y, 2.0 * h, .Eye) })
+}

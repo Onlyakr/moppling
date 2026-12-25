@@ -3,7 +3,7 @@
 Each milestone ends with its pull request merged and its evidence linked here.
 
 - [x] **0. Prove the risky parts.** [Evidence](evidence/m0.md). Install the pinned Blood. Set up the check command and secret scan. Then, with throwaway code: a window over the notch, Thai in a text field, one streamed `claude` run, and one Allow and one Deny from outside the terminal.
-- [ ] **1. Island and character.** Criteria 1, 2.
+- [x] **1. Island and character.** [Evidence](evidence/m1.md). Criteria 1, 2.
 - [ ] **2. Timer and Today.** Criterion 3.
 - [ ] **3. Chat, history, stop, global shortcut.** Criterion 4.
 - [ ] **4. Actions and approvals.** Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
@@ -39,3 +39,5 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **The child's environment is a short allow list** (`HOME`, `USER`, `LOGNAME`, `PATH`, `TMPDIR`, `LANG`), so no `ANTHROPIC_*` variable can reach it.
 - **The secret scan also blocks home folder paths and email addresses.** In a new clone, run `git config core.hooksPath .githooks` and set `user.email` to the GitHub noreply address.
 - **Merge on this Mac, not on GitHub.** GitHub writes merge commits with the account's own email address. Run `git merge --no-ff <branch>` on `main` and push it, which also closes the pull request. The scan rejects any other address.
+- **Native callbacks share one pipe.** The shim writes a byte, the event loop wakes and reads what changed. Nothing polls faster than once a second while Nib is still.
+- **Sleeping holds still while collapsed**, so a sleeping Nib draws no frames. It breathes only when the island is open.

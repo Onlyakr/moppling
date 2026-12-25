@@ -1,0 +1,78 @@
+/// The app: one overlay window at the top of the display, driven by `nib.Model`.
+namespace nib.app
+
+@derive(Copy, Eq) pub enum Win { Island }
+
+const FRAME_MS: i64 = 33
+const SENSE_MS: i64 = 1000
+
+/// Whether the character moves on its own at this moment. Focus never does, and nothing does with Reduce Motion.
+pub fn State.moving(s: State) -> bool {
+    if s.reduced || s.mood == .Focus { return false }
+    if s.mood == .Idle { return s.now_ms - s.mood_since <= nib.BLINK_MS }
+    s.mood != .Sleeping || s.model.open
+}
+
+pub fn declare(s: State, mut sh: ui.app.Shell<Win, Act>) {
+    let (cw, ch) = s.closed_size()
+    let size = if s.large { ui.app.Size.new(WIDTH, s.open_height()) } else { ui.app.Size.new(cw, ch) }
+    sh.window_with(.Island, "Nib", ui.app.WindowSpec {
+        kind: .OverlayHud { size, visible: s.ready }
+        motion: if s.reduced { .Instant } else { .Full }
+        capacity: 1024
+    })
+    if s.moving() { sh.every("move", std.time.millis(FRAME_MS), .Tick) }
+    else { sh.every("sense", std.time.millis(SENSE_MS), .Tick) }
+    if s.wake_fd >= 0 { sh.fd(s.wake_fd, .Woken) }
+}
+
+pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, std.sys.Clock } {
+    let now = std.sys.Clock.now() / 1_000_000
+    match move a {
+        .Core(m) => {
+            for o in s.model.on(m, now) { obey(mut s, o, mut cmds) }
+        }
+        .Tick => sense(mut s)
+        .Woken => { nib.Mac.drain(); sense(mut s) }
+        .Shrink => if !s.model.open { s.large = false }
+    }
+    s.settle(now)
+}
+
+fn obey(mut _s: State, o: nib.Order, mut cmds: ui.Cmds<Act>) needs { nib.Mac } {
+    match o {
+        .TakeKeys => nib.Mac.take_keys(true)
+        .GiveKeys => { nib.Mac.take_keys(false); cmds.after(std.time.millis(400), .Shrink) }
+    }
+}
+
+/// Reads what can change without a message: the display, the pointer and Reduce Motion.
+fn sense(mut s: State) needs { nib.Mac } {
+    s.reduced = nib.Mac.reduce_motion()
+    s.notch = nib.Mac.notch()
+    if s.mood != .Idle || s.reduced { return }
+    let p = nib.Mac.pointer()
+    let (cw, ch) = s.closed_size()
+    let (x, y) = if s.model.open { (85.0 - WIDTH / 2.0, ch + 80.0) } else { (26.0 - cw / 2.0, ch / 2.0) }
+    s.gaze = nib.gaze(p.x - x, p.y - y)
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, nib.mac.Native, nib.mac.Live, std.sys.Clock.Live } {
+        let r = ui.app.Runner.open<Win, Act>()
+        defer r.close()
+        let s = State { notch: nib.Mac.notch(), reduced: nib.Mac.reduce_motion() }
+        s.model.touched_ms = std.sys.Clock.now() / 1_000_000
+        s.settle(s.model.touched_ms)
+        r.wake_now()
+        while r.next(mut s, declare, { _w, s, mut v => draw_island(s, mut v) }, { mut s, move a, mut c => act(mut s, move a, mut c) }) {
+            if s.ready { continue }
+            if r.open_error_count() > 0 { return 2 }
+            let _ = r.with_window(.Island) { mut w => let _ = w.set_dock_icon_visible(false) }
+            s.ready = nib.Mac.adopt_island()
+            s.wake_fd = nib.Mac.wake_fd()
+            r.wake_now()
+        }
+        0
+    }
+}

@@ -1,0 +1,40 @@
+/// The island's few controls and type styles. Greyscale: the character is the only colour.
+namespace nib.app
+
+pub const TEXT: u32 = 0xffffffu32
+pub const MUTED: u32 = 0xa5a5a5u32
+pub const FIELD: u32 = 0x1d1d1du32
+pub const CHIP: u32 = 0x262626u32
+pub const CHIP_HOVER: u32 = 0x363636u32
+
+pub fn ink(c: u32) -> Option<ui.Color> { .Some(rgb(c)) }
+
+/// Thai stacks marks above and below the line, so every line gets this much room per point of size.
+const LINE: f32 = 1.55
+
+pub fn type_style(size: f32, face: u8, color: u32) -> ui.Style {
+    ui.Style { color: ink(color), font: ui.Font { size_pt: size, face, explicit_face: true, line_height: size * LINE, trim_line_height: false } }
+}
+
+pub fn title(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(22.0, ui.FACE_SEMIBOLD, TEXT))) }
+pub fn body(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(14.0, ui.FACE_REGULAR, TEXT))) }
+pub fn note(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED))) }
+
+/// A button. `on` marks the chosen one of a set, and is what a screen reader calls selected.
+pub fn chip(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
+    let (bg, fg) = if on { (TEXT, 0u32) } else { (CHIP, TEXT) }
+    let st = v.style(ui.Style {
+        bg: ink(bg), hover_bg: ink(if on { 0xe2e2e2u32 } else { CHIP_HOVER }), pressed_bg: ink(if on { 0xc8c8c8u32 } else { 0x4a4a4au32 })
+        radius: 14.0, pad: ui.Insets.xy(12.0, 0.0)
+        ..type_style(13.0, ui.FACE_MEDIUM, fg)
+    })
+    v.button_box(key, label, .Hug, .Fixed(28.0), st, move act)
+    if on { v.describe(ui.SELECTED, "") }
+}
+
+/// A plain text button for the row beside the notch.
+pub fn tab(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
+    let st = v.style(ui.Style { radius: 10.0, pad: ui.Insets.xy(8.0, 0.0), bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), ..type_style(13.0, ui.FACE_MEDIUM, if on { TEXT } else { MUTED }) })
+    v.button_box(key, label, .Hug, .Fixed(24.0), st, move act)
+    if on { v.describe(ui.SELECTED, "") }
+}
