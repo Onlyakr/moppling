@@ -67,6 +67,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         }
         .Talk(down) => talk(mut s, down)
         .TalkHint => nib.Mac.announce("Hold the button, or F5 in the text field, and speak")
+        // The run, if there is one, ends with the loop.
+        .Quit => cmds.quit()
         .Request(c) => { s.before_words = .None; let _ = s.request.apply_change(c) }
         .Send => if s.held_ms.is_none() && !s.model.busy() && s.request.value.trim() != "" {
             tell(mut s, .Ask(s.request.value.clone()), wall)

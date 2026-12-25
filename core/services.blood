@@ -78,9 +78,9 @@ pub service Mac {
     fn quitting() -> bool
     /// Ends the run that a Nib that crashed left behind, if it is still the same process.
     fn end_leftover(pid: u64, started: u64)
-    /// Ends every process that macOS holds Nib number `nib` responsible for, wherever it went. Works for
+    /// Ends every process that macOS holds the Nib with this number and start responsible for, wherever it went. Works for
     /// a Nib opened as an app. One started from a terminal answers to the terminal.
-    fn end_strays(nib: u64)
+    fn end_strays(nib: u64, started: u64)
     /// When process `pid` started, or 0.
     fn started(pid: u64) -> u64
     /// Whether pointer movement is worth waking for.

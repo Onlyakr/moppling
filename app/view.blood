@@ -328,5 +328,6 @@ fn draw_settings(mut v: ui.View<Act>, s: State) {
             .Unavailable => "Only for Nib.app"
             _ => ""
         }) { Act.Core(.SetLogin(m.login == .Off)) }
+        v.row("quit", ui.Box {}) { mut v => chip(mut v, "quit", "Quit Nib", false, .Quit) }
     }
 }

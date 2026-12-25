@@ -69,6 +69,7 @@ pub enum Act {
     Talk(bool)
     /// Someone pressed the talk button without holding it.
     TalkHint
+    Quit
 }
 
 pub const WIDTH: f32 = 470.0
@@ -81,7 +82,7 @@ pub fn State.closed_size(s: State) -> (f32, f32) {
 pub fn State.open_height(s: State) -> f32 {
     let (_, row) = s.closed_size()
     if s.model.ask.is_some() { return row + 356.0 }
-    row + (match s.model.page { .Focus => 150.0 + (if s.music.here { 34.0 } else { 0.0 }) + TODAY_ROW * std.num.min(s.today().len(), TODAY_ROWS).to_f32() + (if s.today().len() > 0 { 30.0 } else { 0.0 }), .Chat => 390.0 + (if s.model.files.len() > 0 { 36.0 } else { 0.0 }) + (if s.voice.trouble(s.model.language) != "" { 28.0 } else { 0.0 }), .Chats => 306.0, .Look => 306.0, .Settings => 298.0 })
+    row + (match s.model.page { .Focus => 150.0 + (if s.music.here { 34.0 } else { 0.0 }) + TODAY_ROW * std.num.min(s.today().len(), TODAY_ROWS).to_f32() + (if s.today().len() > 0 { 30.0 } else { 0.0 }), .Chat => 390.0 + (if s.model.files.len() > 0 { 36.0 } else { 0.0 }) + (if s.voice.trouble(s.model.language) != "" { 28.0 } else { 0.0 }), .Chats => 306.0, .Look => 306.0, .Settings => 334.0 })
 }
 
 pub const TODAY_ROW: f32 = 22.0

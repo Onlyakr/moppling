@@ -12,7 +12,7 @@ layer QuietMac: nib.Mac {
     fn follow_pointer(_on: bool) {}
     fn drain() {}
     fn worked_ns() -> u64 { 0 }
-    fn end_strays(_nib: u64) {}
+    fn end_strays(_nib: u64, _started: u64) {}
     fn listen(_l: nib.Language) {}
     fn stop_listening() {}
     fn voice() -> nib.Voice { .Quiet }

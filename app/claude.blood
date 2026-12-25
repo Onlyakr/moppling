@@ -37,7 +37,8 @@ pub fn Slot.end(move s: Slot) needs { std.sys.Process, std.sys.Net, nib.Mac } {
             gate.close()
             child.abort()
             // A command can leave its group. macOS still knows who it came from.
-            nib.Mac.end_strays(std.sys.Process.pid().to_u64())
+            let me = std.sys.Process.pid().to_u64()
+            nib.Mac.end_strays(me, nib.Mac.started(me))
         }
     }
 }
