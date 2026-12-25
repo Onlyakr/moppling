@@ -56,4 +56,6 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
 - **`scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
 - **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
+- **A dropped text file goes along as text**, up to 200 KB. Claude Code gets no access to where it came from. Any other file must be in the folder.
+- **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
 - **Files that usually hold keys are off limits to the file tools** even inside the folder. An approved command can still read them.

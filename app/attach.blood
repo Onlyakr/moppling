@@ -1,0 +1,17 @@
+/// Reads a dropped file into something that can go with a request.
+namespace nib.app
+
+/// Dropping a file is the owner's own act, so it may come from anywhere. A copy of its text goes along,
+/// and Claude Code gets no access to where it came from.
+pub fn attach(path: str, folder: Option<str>) -> nib.Msg needs { std.sys.Fs, nib.Mac } {
+    let .Some(real) = nib.Mac.real_path(path) else { return .CannotAttach { why: "The dropped file is gone." } }
+    let name = nib.base_name(real)
+    let text: Option<str> = try { .Some(std.sys.Fs.read_regular_bounded_nofollow(real, nib.ATTACHED_BYTES)?.to_str()?) } catch {
+        std.sys.IoError { .. } => .None
+        std.Malformed { .. } => .None
+    }
+    if text is .Some(t) && t.contains("\u{0}") { text = .None }
+    if text.is_some() { return .Attach(nib.Attached { name, path: real, text }) }
+    if folder is .Some(f) && real.starts_with("$f/") { return .Attach(nib.Attached { name, path: real }) }
+    .CannotAttach { why: "${nib.visible(name)} is not a text file under 200 KB. Put it in the folder Claude works in, and drop it again." }
+}

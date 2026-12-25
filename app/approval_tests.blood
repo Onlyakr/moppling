@@ -150,7 +150,7 @@ test "a write outside the folder is refused without asking, through dots and lin
         std.sys.write_text("$outside/there.txt", "before")?
         let paths: Vec<str> = [
             "$outside/a", "${r.folder}/../outside/b", "${r.folder}/link/c", "${r.folder}/broken", "${r.folder}/file", "${r.folder}/new/../../outside/d"
-            "${r.folder}x/e", "${r.folder}", "relative.txt", "", "/etc/nib-test", "${r.folder}/ok\u{0}/../../outside/f"
+            "${r.folder}/broken/", "${r.folder}/file/", "${r.folder}/link/", "${r.folder}//a", "${r.folder}x/e", "${r.folder}", "relative.txt", "", "/etc/nib-test", "${r.folder}/ok\u{0}/../../outside/f"
         ]
         let calls = std.text.join([write(p, "bad") for p in paths], ",")
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
@@ -234,6 +234,36 @@ test "a folder that moved or was never allowed does not start a run" {
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } { assert nib.Agent.start(nib.Job { prompt: "args", folder: .Some(f.clone()) }).is_some() }
             nib.app.Slot.end(slot.into_inner())
+        }
+    }
+}
+
+test "an Allow does not count once the file or its folder has changed" {
+    provide { Real } {
+        for how in 0..3u64 {
+            let r = rig()?
+            assert nib.Mac.private_dir("${r.folder}/sub")
+            if how == 0 { std.sys.write_text("${r.folder}/sub/x", "old")? }
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            provide { nib.app.Claude(slot, r.places) } {
+                let m = begin("act", r, write("${r.folder}/sub/x", "bad"))
+                assert drive(mut m, { m => m.ask.is_some() })
+                // While the owner reads, something else changes what the answer is about.
+                if how == 0 { assert (try std.sys.write_text("${r.folder}/sub/x", "newer")).is_ok() }
+                if how == 1 { assert (try std.sys.write_text("${r.folder}/sub/x", "appeared")).is_ok() }
+                if how == 2 {
+                    assert (try std.sys.Fs.rename("${r.folder}/sub", "${r.folder}/moved")).is_ok()
+                    let ln = std.sys.command("/bin/ln")
+                    ln.args = ["-s", "${r.base}/outside", "${r.folder}/sub"]
+                    let linked = try { std.sys.Process.run(ln)?; true } catch { std.sys.IoError { .. } => false, std.sys.Nonzero { .. } => false }
+                    assert linked
+                }
+                send(mut m, .Answer { id: asked(m).id, allow: true }, T0 + 1000)
+                assert drive(mut m, { m => !m.busy() })
+                assert last(m).ends_with("done=0")
+            }
+            nib.app.Slot.end(slot.into_inner())
+            assert text_at("${r.base}/outside/x") == "(none)"
         }
     }
 }

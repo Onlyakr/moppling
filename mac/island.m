@@ -42,6 +42,7 @@ int32_t nib_island_adopt(void) {
     pointer = [NibPointer new];
     [g_island.contentView addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
         options:NSTrackingMouseMoved | NSTrackingActiveAlways | NSTrackingInVisibleRect owner:pointer userInfo:nil]];
+    nib_accept_drops(g_island.contentView);
     place();
     return 1;
 }

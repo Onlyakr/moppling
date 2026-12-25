@@ -197,6 +197,13 @@ fn draw_chat(mut v: ui.View<Act>, s: State) {
             v.on_key(.Enter, ui.Mods {}, .Send)
             if m.busy() { chip(mut v, "send", "Send", false, .Send); v.describe(ui.DISABLED, "") } else { primary(mut v, "send", "Send", .Send) }
         }
+        if m.files.len() > 0 {
+            v.row("files", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                note(mut v, "with", "With")
+                for i in 0..std.num.min(m.files.len(), 3) { chip(mut v, "file $i", "${nib.clip(nib.visible(m.files[i].name), 60)}  ×", false, .Core(.Detach(m.files[i].path.clone()))); v.describe(0u8, "Press to remove") }
+                if m.files.len() > 3 { note(mut v, "more", "and ${m.files.len() - 3} more") }
+            }
+        }
         v.row("where", ui.Box { gap: 6.0, align: .Center }) { mut v =>
             if m.folder is .Some(f) {
                 note(mut v, "in", "Works in")

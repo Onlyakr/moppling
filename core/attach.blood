@@ -1,0 +1,20 @@
+/// Files the owner drops on Nib to go with a request.
+namespace nib
+
+/// `text` is the file's content. Without it the file is inside the folder, and Claude Code reads it there.
+@derive(Eq, Show) pub struct Attached { pub name: str, pub path: str, pub text: Option<str> = .None }
+
+pub const ATTACHED_MAX: u64 = 8
+/// The largest text file that goes into a request.
+pub const ATTACHED_BYTES: u64 = 200_000
+
+/// The request with its files, in the form Claude reads best: the files first, each in its own marks.
+pub fn with_files(request: str, files: Vec<Attached>) -> str {
+    let out: str = ""
+    for f in files {
+        // The marks are JSON strings, so no file name can end them early.
+        if f.text is .Some(t) { out.push("<file name=${std.json.encode(f.name)}>\n$t\n</file>\n\n") } else { out.push("Attached file: ${f.path}\n\n") }
+    }
+    out.push(request)
+    out
+}
