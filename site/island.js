@@ -33,6 +33,10 @@ class Island {
     if (!live) { el.setAttribute("aria-hidden", "true"); el.inert = true; }
     el.addEventListener("click", e => { const t = e.target.closest("[data-act]"); if (t) this.act(t.dataset.act); });
     el.addEventListener("submit", e => { e.preventDefault(); this.act(e.target.dataset.act); });
+    // A visitor's hand always wins over a scene that plays.
+    this.page.addEventListener("input", () => this.take());
+    this.page.addEventListener("pointerdown", e => { if (e.target.closest("input")) this.take(); });
+    this.said = document.createElement("div"); this.said.className = "sr"; this.said.setAttribute("aria-live", "polite"); el.append(this.said);
     el.addEventListener("keydown", e => { if (e.key === "Escape" && this.s.open) { this.set({ open: false }); el.querySelector(".opener").focus(); } });
     new ResizeObserver(() => this.fit()).observe(this.page);
     if (live) setInterval(() => this.tick(), 250);
@@ -52,18 +56,29 @@ class Island {
     } else this.set({ timer: null, mood: "idle" });
   }
 
+  /** Ends the scene that plays, and leaves everything where the visitor found it. */
+  take() {
+    this.used = true;
+    if (!this.playing) return;
+    this.playing = false; this.token++; this.reply = null;
+    if (this.s.timer) this.s.timer.fast = 0;
+    if (this.s.doing || this.s.ask) this.set({ doing: "", ask: null, mood: this.s.timer ? "focus" : "idle" });
+    this.tell("taken");
+  }
+
   act(a) {
     if (!this.live) return;
     const s = this.s, [verb, arg] = a.split(":");
-    const field = this.page.querySelector("input");
-    if (verb !== "toggle") this.used = true;
+    const field = this.page.querySelector("input"), typed = field ? field.value.trim() : "";
+    if (verb !== "allow" && verb !== "deny") this.take();
     switch (verb) {
       case "toggle": this.set({ open: !s.open }); break;
-      case "page": this.set({ page: arg, step: 0 }); break;
-      case "start": this.start((field && field.value.trim()) || "Focus"); break;
-      case "pause": s.timer.paused = !s.timer.paused; this.set({ mood: s.timer.paused ? "idle" : "focus" }); break;
-      case "finish": s.timer.left = 0; this.tick(); break;
-      case "send": { const said = (field && field.value.trim()) || s.draft; if (said && !s.doing) { s.draft = ""; this.answer(said); } break; }
+      case "page": this.set({ page: arg, step: 0, ask: null }); break;
+      case "mac": s.chat.push({ who: "note", text: arg === "files" ? "On your Mac this opens a panel for files, pictures or a folder." : "On your Mac you hold this and talk." }); this.render(); break;
+      case "start": this.start(typed || "Focus"); break;
+      case "pause": if (s.timer) { s.timer.paused = !s.timer.paused; this.set({ mood: s.timer.paused || s.timer.kind === "break" ? "idle" : "focus" }); } break;
+      case "finish": if (s.timer) { s.timer.paused = false; s.timer.left = 0; this.tick(); } break;
+      case "send": if (typed && !s.doing) { s.draft = ""; field.value = ""; this.answer(typed); } break;
       case "begin": s.draft = { explain: "Explain in simple words: ", write: "Help me write ", plan: "Help me plan " }[arg]; this.render(); { const f = this.page.querySelector("input"); f.value = s.draft; f.focus({ preventScroll: true }); } break;
       case "stop": this.token++; s.chat.push({ who: "note", text: "Stopped." }); this.set({ doing: "", mood: "idle" }); break;
       case "allow": case "deny": this.reply && this.reply(verb === "allow"); break;
@@ -88,8 +103,10 @@ class Island {
   async say(text, mine) {
     const e = { who: "nib", text: "" }; this.s.chat.push(e);
     this.set({ doing: "Replying", mood: "think" });
-    if (still.matches) { e.text = text; this.render(); return; }
-    for (const w of text.match(/\S+\s*/g)) { if (mine !== this.token) return; e.text += w; this.render(); await wait(38); }
+    if (still.matches) { e.text = text; this.render(); }
+    else for (const w of text.match(/\S+\s*/g)) { if (mine !== this.token) return; e.text += w; this.render(); await wait(38); }
+    // Once, whole: a screen reader should not hear it a word at a time.
+    this.said.textContent = `Nib: ${text.replace(/\*\*/g, "")}`;
   }
   rest() { this.set({ doing: "", mood: "done" }); setTimeout(() => { if (!this.s.doing && this.s.mood === "done") this.set({ mood: this.s.timer ? "focus" : "idle" }); }, 2200); }
   question(ask) { return new Promise(done => { this.reply = yes => { this.reply = null; this.set({ ask: null }); done(yes); }; this.set({ open: true, ask, mood: "ask" }); }); }
@@ -97,8 +114,10 @@ class Island {
   reset(change = {}) { this.token++; this.reply = null; this.set({ page: "focus", mood: "idle", timer: null, task: "", chat: [], doing: "", ask: null, step: 0, draft: "", ...change }); }
 
   // ---- drawing
-  part(name, html) { const at = this.parts[name] ?? this.page.querySelector(`[data-part="${name}"]`); if (at && this.html[name] !== html) { this.html[name] = html; at.innerHTML = html; } this.parts[name] = at; }
-  frame(key, html) { if (this.key === key) return; this.key = key; this.parts = {}; this.html = {}; this.page.innerHTML = html; this.page.classList.remove("in"); void this.page.offsetWidth; this.page.classList.add("in"); }
+  part(name, html) { const at = this.parts[name] ?? this.page.querySelector(`[data-part="${name}"]`); if (at && this.html[name] !== html) { this.html[name] = html; this.keep(() => { at.innerHTML = html; }); } this.parts[name] = at; }
+  frame(key, html) { if (this.key === key) return; this.key = key; this.parts = {}; this.html = {}; this.lost = this.lost || this.page.contains(document.activeElement); this.page.innerHTML = html; this.page.classList.remove("in"); void this.page.offsetWidth; this.page.classList.add("in"); }
+  /** Draws again without taking the keyboard's place away. */
+  keep(draw) { const was = this.page.contains(document.activeElement) ? document.activeElement.dataset.act : null; draw(); if (was) { const now = this.page.querySelector(`[data-act="${was}"]`); if (now) now.focus({ preventScroll: true }); else this.lost = true; } }
 
   render() {
     const s = this.s, el = this.el;
@@ -110,6 +129,7 @@ class Island {
     if (s.ask) this.drawAsk(); else ({ focus: () => this.drawFocus(), chat: () => this.drawChat(), look: () => this.drawLook() })[s.page]();
     const nib = this.page.querySelector(".nib"); if (nib) wear(nib, s.look, s.mood);
     this.words(); this.fit();
+    if (this.lost) { this.lost = false; const next = this.page.querySelector("input, button"); if (next && s.open) next.focus({ preventScroll: true }); }
   }
   words() {
     const s = this.s, left = s.timer ? clock(Math.max(s.timer.left, 0)) : "";
@@ -128,7 +148,7 @@ class Island {
   }
   drawChat() {
     const s = this.s;
-    this.frame("chat", `<div class="head"><span class="nib small"></span><h5 data-part="doing"></h5></div><div data-part="thread" class="thread" role="log"></div><form class="composer" data-act="send"><input aria-label="Ask anything" placeholder="Ask anything" maxlength="400"><div class="row"><span class="fake">${icon.plus}Files or folder</span><i></i><span class="fake">${icon.mic}</span><span data-part="send"></span></div></form>`);
+    this.frame("chat", `<div class="head"><span class="nib small"></span><h5 data-part="doing"></h5></div><div data-part="thread" class="thread"></div><form class="composer" data-act="send"><input aria-label="Ask anything" placeholder="Ask anything" maxlength="400"><div class="row">${b("mac:files", "fake", "Files or folder", icon.plus + "Files or folder")}<i></i>${b("mac:mic", "ib", "Hold to talk", icon.mic)}<span data-part="send"></span></div></form>`);
     this.part("doing", s.doing || (s.mood === "done" ? "Done" : "Ready"));
     this.part("send", s.doing ? b("stop", "ib solid", "Stop", icon.stop) : b("send", "ib solid", "Send", icon.up));
     const last = s.chat[s.chat.length - 1];
@@ -138,7 +158,7 @@ class Island {
   }
   drawAsk() {
     const a = this.s.ask;
-    this.frame("ask" + a.title + a.lines.join(), `<div class="head"><span class="nib small"></span><h5>${esc(a.title)}</h5></div><div class="card what">${a.lines.map((l, i) => `<div><u>${i + 1} │</u> ${esc(l)}</div>`).join("")}<div class="says">Claude says: ${esc(a.says)}</div></div><div class="row answers"><i></i>${b("deny", "pill soft", "Deny", "Deny")}${b("allow", "pill solid", "Allow", "Allow")}</div>`);
+    this.frame("ask" + a.title + a.lines.join(), `<div class="head"><span class="nib small"></span><h5>${esc(a.title)}</h5></div><div class="card what">${a.lines.map((l, i) => `<div><u>${a.added ? "+" : `${i + 1} │`}</u> ${esc(l)}</div>`).join("")}${a.says ? `<div class="says">Claude says: ${esc(a.says)}</div>` : ""}</div><div class="row answers"><i></i>${b("deny", "pill soft", "Deny", "Deny")}${b("allow", "pill solid", "Allow", "Allow")}</div>`);
   }
   drawLook() {
     const s = this.s, k = s.look, n = s.step;

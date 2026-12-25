@@ -23,8 +23,8 @@ Sources: [Claude Code, legal and compliance](https://code.claude.com/docs/en/leg
 
 | Way in | Reaches | Can Nib enforce "ask first"? | Notes |
 |---|---|---|---|
-| **Codex app-server** | Codex, with a ChatGPT plan or a key | Largely. It has its own macOS sandbox, and asks the client about commands and file changes | Fine for a local or open source app. OpenAI does not permit its sign-in for commercial apps, which must use Sign in with ChatGPT |
-| **Agent Client Protocol** | Gemini CLI, Copilot CLI, Cursor, OpenCode and about 40 more, through one adapter | Not by itself. The protocol says an agent *may* ask, so a careless one can act first | Good for chat without a folder. With a folder, Nib would need a sandbox of its own |
+| **Codex app-server** | Codex, with a ChatGPT plan or a key | Largely. It has its own macOS sandbox, and asks the client about commands and file changes | OpenAI lets local and open source apps that already use its sign-in go on, and recommends Sign in with ChatGPT for the rest. It has never been allowed in commercial apps. A Codex that the person signed in to themselves, as Nib does with Claude Code, is not mentioned, so ask before giving it out |
+| **Agent Client Protocol** | Gemini CLI, Copilot CLI, Cursor, OpenCode and dozens more, through one adapter | Not by itself. The protocol says an agent *may* ask, so a careless one can act first | Good for chat without a folder. With a folder, Nib would need a sandbox of its own |
 | **Ollama** | Models on the Mac | Yes, by giving them no tools | Free and private. Chat only, and weaker answers |
 
 Recommended order:
