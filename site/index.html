@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nib, the monster in your Mac's notch</title>
+<meta name="description" content="Nib lives in the notch of your Mac. It keeps your focus time, hands work to Claude Code, and asks before it touches anything.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="menubar">
+  <nav aria-label="Main">
+    <a class="brand" href="#top">Nib</a>
+    <a href="#try">Try me</a>
+    <a href="#day">My day</a>
+    <a href="#tricks">Tricks</a>
+  </nav>
+  <div class="notch"><div id="nav-island"></div></div>
+  <div class="right"><a href="#get" class="get">Get Nib</a><time id="clock" aria-hidden="true">Mon 8:58 AM</time></div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="hero-words">
+      <h1 id="headline" aria-label="I live in your notch."></h1>
+      <p>Hi, I'm Nib. I keep your focus time and pass the boring work to Claude Code. I always ask first.</p>
+      <div class="go"><a class="btn" href="#try">Try me right here</a><a class="btn quiet" href="#get">Get me for Mac</a></div>
+    </div>
+    <button type="button" class="hero-nib" id="hero-nib" aria-label="Nib. Press to make it jump"></button>
+    <p class="hint" id="hint" aria-hidden="true">Pick me up and throw me</p>
+  </section>
+
+  <section class="try" id="try">
+    <h2>Go on, press something.</h2>
+    <div class="scenes" role="group" aria-label="Things to try">
+      <button type="button" data-scene="focus">Start a focus</button>
+      <button type="button" data-scene="talk">Talk to me</button>
+      <button type="button" data-scene="job">Give me a job</button>
+      <button type="button" data-scene="dress">Dress me up</button>
+    </div>
+    <div class="mac">
+      <div class="screen" id="screen">
+        <div class="bar-left" aria-hidden="true"><b>Finder</b><span>File</span><span>Edit</span><span>View</span></div>
+        <div class="bar-right" aria-hidden="true">Mon 10:24 AM</div>
+        <div class="window" id="files" aria-label="A folder named Downloads with nine files">
+          <div class="title"><i></i><i></i><i></i><span>Downloads</span></div>
+          <div class="desk" id="desk"></div>
+        </div>
+        <div class="notch"><div id="demo-island"></div></div>
+      </div>
+      <div class="hinge"></div>
+    </div>
+    <p class="caption" id="caption" aria-live="polite">Everything in the black part works. Click it, type in it, or pick a button above.</p>
+  </section>
+
+  <section class="day" id="day" aria-label="A day with Nib">
+    <div class="sky">
+      <div class="sun" aria-hidden="true"></div>
+      <div class="moments" id="moments">
+        <article><time>8:58 AM</time><h2>Morning. What are we doing first?</h2><p>I stay beside the camera until you need me. Click the notch or press your own shortcut from any app.</p></article>
+        <article><time>9:00 AM</time><h2>You do one thing. I watch the clock.</h2><p>25 minutes, one task. I lower my eyes and keep still, so there is nothing to look at but your work.</p></article>
+        <article><time>9:25 AM</time><h2>That's it. Go and stretch.</h2><p>The five minute break starts by itself. Close the lid if you like, I count while the Mac sleeps too.</p></article>
+        <article><time>11:30 AM</time><h2>Give me the boring part.</h2><p>Drop in files, pictures or a folder, and write it in any language. I hand it to Claude Code and show each step.</p></article>
+        <article><time>11:31 AM</time><h2>I ask before I touch anything.</h2><p>Every command and every edit waits for you. No answer for five minutes counts as a no.</p></article>
+        <article><time>5:40 PM</time><h2>Look what you did today.</h2><p>I add it up by task. The list stays on your Mac.</p></article>
+      </div>
+      <div class="pips" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="tricks" id="tricks">
+    <h2>Eight notches. Open them all.</h2>
+    <div class="wall" id="wall"></div>
+  </section>
+
+  <section class="nots">
+    <h2>Things I don't do</h2>
+    <ul>
+      <li><b>I don't go online.</b> Claude Code does that, with your own account.</li>
+      <li><b>I don't see your password.</b> You sign in to Claude Code yourself, and I never read it.</li>
+      <li><b>I don't keep your chats.</b> I remember their titles, so you can go back to them.</li>
+      <li><b>I don't send your voice away.</b> If your Mac can't understand a language by itself, I say so.</li>
+    </ul>
+  </section>
+
+  <section class="get-me" id="get">
+    <div class="shy" id="shy" aria-hidden="true"></div>
+    <h2>I'm almost ready to move in.</h2>
+    <p>You will need a Mac and <a href="https://code.claude.com/docs/en/setup">Claude Code</a> with your own account. A notch is nice, but I can sit at the top of any screen.</p>
+    <p class="soon">There is no download yet. It opens here first.</p>
+  </section>
+</main>
+
+<div id="footer"></div>
+
+<script src="monster.js"></script>
+<script src="island.js"></script>
+<script src="footers.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

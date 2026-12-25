@@ -12,6 +12,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **7. Polish.** [Evidence](evidence/m7.md). Asked for by the owner after milestone 6: icons, grouping, space and motion.
 - [x] **8. After the owner's first look.** [Evidence](evidence/m8.md). The maker in steps, files and pictures, a recorded shortcut.
 - [x] **9. A chat that is easy to follow.** [Evidence](evidence/m9.md). Who said what, many-line requests, and a turn that flows into the next.
+- [ ] **10. A page for Nib.** In `site/`, not published. Waits for the owner to choose a footer. Research on giving Nib to others and on other agents is in [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## Security audit skill
 

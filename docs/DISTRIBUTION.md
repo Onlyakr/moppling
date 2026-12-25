@@ -1,0 +1,36 @@
+# Giving Nib to others, and working with other agents
+
+Research from 2026-12-26. Nothing here is built. This is a reading of public documents, not legal advice.
+
+## Giving Nib to others
+
+| What | Why | State |
+|---|---|---|
+| Let people use an API key with Claude Code | Anthropic says a product that runs Claude Code may not remove, disable or restrict any way of signing in. Nib removes `ANTHROPIC_API_KEY` and stops a run that uses a key. That protects the owner from a bill, so it should become a setting that is off until someone turns it on | To do, and SECURITY.md must change with it |
+| Accept Anthropic's Commercial Terms | They are required to run Claude Code in a product | Owner |
+| Sign and notarize | Without it macOS blocks the download, and people must find **Open Anyway** in System Settings. It needs the paid Apple Developer Program | Owner, then a script |
+| Say it is independent | "Runs Claude Code" in plain text is fine. The name or logo may not be part of Nib's, or suggest a partnership | On the site |
+| Say what happens to data | Nib stores titles, times and settings on the Mac. Requests go to Anthropic through the person's own Claude Code | A short privacy page |
+| Updates, and a minimum macOS | There is no updater, and Nib was only run on macOS 27 | To do |
+
+What already fits: Nib starts the official program unchanged, never sees a password, offers no Claude login, and each person pays for their own use.
+
+Sources: [Claude Code, legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview), [Apple, opening apps safely](https://support.apple.com/en-us/102445).
+
+## Other agents
+
+`Agent` is already a service with one real implementation, so a second one fits. The hard part is the promise that Nib asks first. Each candidate was judged on whether Nib can enforce that.
+
+| Way in | Reaches | Can Nib enforce "ask first"? | Notes |
+|---|---|---|---|
+| **Codex app-server** | Codex, with a ChatGPT plan or a key | Largely. It has its own macOS sandbox, and asks the client about commands and file changes | Fine for a local or open source app. OpenAI does not permit its sign-in for commercial apps, which must use Sign in with ChatGPT |
+| **Agent Client Protocol** | Gemini CLI, Copilot CLI, Cursor, OpenCode and about 40 more, through one adapter | Not by itself. The protocol says an agent *may* ask, so a careless one can act first | Good for chat without a folder. With a folder, Nib would need a sandbox of its own |
+| **Ollama** | Models on the Mac | Yes, by giving them no tools | Free and private. Chat only, and weaker answers |
+
+Recommended order:
+
+1. Codex through its app-server, chat and folder. Before it ships, repeat the outside-the-folder and denied-command tests of milestone 4 against it.
+2. Agent Client Protocol, chat without a folder.
+3. Folders for those agents only after Nib has its own sandbox, tested the same way.
+
+Sources: [Codex app-server](https://developers.openai.com/codex/app-server), [ACP tool calls](https://agentclientprotocol.com/protocol/tool-calls), [ACP agents](https://agentclientprotocol.com/get-started/agents), [Gemini CLI ACP mode](https://geminicli.com/docs/cli/acp-mode).

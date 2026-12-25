@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Nib, three footers to choose from</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+<style>.pick{position:fixed;z-index:90;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:4px;background:#000;border:2px solid #fff;border-radius:20px;padding:5px;color:#fff}.pick button{padding:8px 16px;border-radius:14px;font-weight:600;white-space:nowrap}.pick [aria-pressed=true]{background:#fff;color:#000}.pick :focus-visible{outline-color:#fff}</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="pick" role="group" aria-label="Footer"><button data-f="night">A. Lights off</button><button data-f="pile">B. Pile</button><button data-f="giant">C. Sleeper</button></div>
+<script src="monster.js"></script><script src="footers.js"></script>
+<script>
+const stage = document.querySelector("#stage"), buttons = [...document.querySelectorAll("[data-f]")];
+const show = f => { stage.replaceChildren(Nib.footers[f]()); buttons.forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f)); history.replaceState(null, "", "#" + f); };
+buttons.forEach(b => b.onclick = () => show(b.dataset.f));
+show(Nib.footers[location.hash.slice(1)] ? location.hash.slice(1) : "night");
+</script>
+</body>
+</html>
