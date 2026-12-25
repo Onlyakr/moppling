@@ -8,7 +8,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **3. Chat, history, stop, global shortcut.** [Evidence](evidence/m3.md). Criterion 4.
 - [x] **4. Actions and approvals.** [Evidence](evidence/m4.md). Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
 - [x] **5. Extras.** [Evidence](evidence/m5.md). Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
-- [ ] **6. Hardening.** Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
+- [x] **6. Hardening.** [Evidence](evidence/m6.md). Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
 
 ## Security audit skill
 
@@ -29,7 +29,16 @@ If an extra cannot be done safely, leave it out, write down why, and continue.
 
 ## For the owner at the end
 
-List what only a person can check, with steps: macOS permission dialogs, speaking to Nib, hearing the sounds, and using it with VoiceOver.
+Only a person can check these. Open `build/Nib.app` from Finder first, so that macOS asks on behalf of Nib.
+
+1. **Folder.** In Chat, press **Choose a folder**. The macOS panel should open above the island, and the folder's name should appear after you choose.
+2. **File drop.** Drag a text file from Finder onto the notch. Chat should open with the file's name under the field.
+3. **Sounds.** Turn **Sounds** off and on in Settings. You should hear a short chime. Listen to the failure sound too: ask something with Wi-Fi off.
+4. **Spotify.** With Spotify open, press **Play music** in Focus. macOS asks once to let Nib control Spotify. Try **Next** and **Previous**. Then try it after you refuse, in System Settings, Privacy, Automation.
+5. **Voice.** Choose **English** in Settings. In Chat, hold **Hold to talk**, or F5 in the field, and speak. macOS asks for speech recognition and the microphone the first time. The orange microphone dot must go out as soon as you let go. With **Thai** chosen, Nib should say that this Mac cannot understand Thai by itself.
+6. **Open at login.** Turn it on in Settings, log out and log in.
+7. **VoiceOver.** Press Command F5, open Nib with Control Option N, and move with Control Option and the arrow keys. Each control should say its name, and starting or finishing a focus should be spoken.
+8. **A second display.** Unplug and plug one in. The island should stay at the top centre of the display with the notch.
 
 ## Decisions
 

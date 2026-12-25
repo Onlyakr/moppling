@@ -51,7 +51,7 @@ pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agen
             .Err(e) => .Some(e.why)
         }
     }
-    fn pump() -> nib.Pumped { slot.with { mut s => pump_slot(mut s) } }
+    fn pump() -> nib.Pumped { slot.with { mut s => pump_slot(mut s, places) } }
     fn stop(how: nib.Stop) {
         slot.with { mut s =>
             if how == .Kill { Slot.end(std.mem.replace(mut s, .Empty)) } else if s is .Busy { live } {
@@ -79,7 +79,7 @@ const READS_A_PUMP: u64 = 64
 const ERRORS_KEPT: u64 = 8192
 
 /// Everything the run has printed, without waiting. The run is gone once its output has ended.
-fn pump_slot(mut s: Slot) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, nib.Mac } {
+fn pump_slot(mut s: Slot, places: Places) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, nib.Mac } {
     match std.mem.replace(mut s, .Empty) {
         .Empty => nib.Pumped { gone: .Some("") }
         .Busy { live } => {
@@ -90,6 +90,8 @@ fn pump_slot(mut s: Slot) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std
             if ended {
                 let why = last_line(live.errors.to_str() ?? "")
                 Slot.end(.Busy { live: move live })
+                // Nothing is left behind, so a later Nib has nothing to end.
+                let _ = (try std.sys.Fs.remove(places.leftover)).is_ok()
                 out.gone = .Some(why)
             } else {
                 Slot.end(std.mem.replace(mut s, .Busy { live: move live }))

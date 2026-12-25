@@ -79,3 +79,20 @@ test "a run that fails takes its question with it" {
     let _ = m.on(.Asked(question()), T0)
     assert m.on(.Hear(.Over { ok: false, note: "x" }), T0).contains(.Reply { id: 7, allow: false }) && m.ask.is_none()
 }
+
+test "a new chat, another chat and another folder need not wait for an answered run to close" {
+    let m = started("a")
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
+    let _ = m.on(.NewChat, T0)
+    assert m.chat.len() == 0 && m.thread.is_none()
+    let _ = m.on(.Continue("s"), T0)
+    assert m.thread == .Some("s")
+    let _ = m.on(.Gone { why: "" }, T0)
+    assert !m.busy() && m.thread == .Some("s") && m.chat.len() == 1
+}
+
+test "long names keep both ends" {
+    assert nib.middle("quarterly-report-2026-final.txt", 15) == "quarter…nal.txt"
+    assert nib.middle("ผู้ใหญ่ที่ปั๊มน้ำ", 40) == "ผู้ใหญ่ที่ปั๊มน้ำ"
+}

@@ -141,6 +141,9 @@ const CHAT_BYTES: u64 = 400_000
 const TASK_BYTES: u64 = 200
 pub const UNNAMED: str = "Focus"
 
+/// Whether the owner may turn to another chat or folder. A run that has answered is only saving.
+pub fn Model.settled(m: Model) -> bool { m.run is .None | .Closing { .. } }
+
 pub fn Model.busy(m: Model) -> bool { !(m.run is .None) }
 
 pub fn Model.mood(m: Model, now: u64) -> Mood {
@@ -204,8 +207,8 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         }
         .Ask(text) => m.ask(text.trim(), now, mut out)
         .Stop => m.stop(now, mut out)
-        .NewChat => if m.run is .None { m.thread = .None; m.chat.clear(); m.chat_round += 1; m.page = .Chat }
-        .Continue(id) => if m.run is .None {
+        .NewChat => if m.settled() { m.thread = .None; m.chat.clear(); m.chat_round += 1; m.page = .Chat }
+        .Continue(id) => if m.settled() {
             m.chat_round += 1
             m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
             for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.keep_text_files() } }
@@ -223,13 +226,13 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         }
         .CannotAttach { why } => { m.page = .Chat; open(mut m, mut out); m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
         .Detach(path) => m.files = [f.clone() for f in m.files if f.path != path]
-        .ChooseFolder => if !m.choosing && m.run is .None { m.choosing = true; out.push(.PickFolder) }
+        .ChooseFolder => if !m.choosing && m.settled() { m.choosing = true; out.push(.PickFolder) }
         .Chose { path, why } => {
             m.choosing = false
             if why != "" { m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
-            else if path != "" && m.run is .None { m.work_in(.Some(path), mut out) }
+            else if path != "" && m.settled() { m.work_in(.Some(path), mut out) }
         }
-        .LeaveFolder => if m.run is .None { m.work_in(.None, mut out) }
+        .LeaveFolder => if m.settled() { m.work_in(.None, mut out) }
         .Asked(a) => if !(m.run is .Thinking | .Replying | .Working { .. }) || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else {
             out.push(.Announce("Nib needs you. ${a.title}"))
             m.play(.NeedsYou, mut out)

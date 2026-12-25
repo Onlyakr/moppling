@@ -6,7 +6,12 @@ Personal project, written in [Blood](https://github.com/anomalyco/blood) 0.0.23,
 
 ## Build and open it
 
-You need Xcode's command line tools, Blood 0.0.23 in `~/.blood`, `gitleaks`, and Claude Code signed in to your own plan.
+You need:
+
+- Xcode's command line tools, which also bring the `python3` the tests use
+- Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`
+- `brew install gitleaks`
+- Claude Code, signed in to your own plan
 
 ```sh
 git config core.hooksPath .githooks
@@ -23,7 +28,7 @@ To keep it, copy `build/Nib.app` to your Applications folder and open it there. 
 - **Focus** starts 25 minutes on a task, then 5 of break, and adds up today.
 - **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny.
 - Escape or **Stop** ends a run.
-- Drop a file on Nib to send it along. Hold **Hold to talk**, or F5, to speak.
+- Drop a file on Nib to send it along. Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nib was built on, so choose English there.
 - **Look** changes the monster. **Settings** holds the shortcut, sounds, language and opening at login.
 
 To quit, open **Settings** and press **Quit Nib**.

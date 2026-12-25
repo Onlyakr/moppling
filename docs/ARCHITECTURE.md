@@ -15,18 +15,19 @@ Decisions that are expensive to reverse. File layout inside a module is the buil
 
 Where Blood has no API, add the smallest possible Objective-C shim in one local package that declares `ffi`. Keep decisions in Blood. Shims are outside Blood's memory checks, so they get the closest review.
 
-Read from Blood's source at `9eba5b0` (2026-12-25), not yet run:
+What Blood 0.0.23 gave, and what needed a shim in `mac`:
 
-| Need | Blood today |
+| Need | How it is met |
 |---|---|
-| Notch size, floating overlay | Present |
-| Global shortcut | Present: `Window.register_hotkey` |
-| Thai input | Input method support is present on macOS, untested with Thai |
-| VoiceOver | Present: `ui/mac/a11y_mac.m` |
-| Headless rendering to PNG | Present |
-| File drop | A `FileDrop` capability is listed. No macOS handler found |
-| Playing sound | `audio` renders and writes WAV. No playback found, needs a shim |
-| Microphone, speech, login item, Spotify | Not found, need shims |
+| Notch size, floating overlay, global shortcut | Blood |
+| Placing the island in the notch row, and giving it the keyboard | Shim: Blood's overlay can do neither |
+| Thai input | Blood. Checked with stacked marks |
+| Thai line breaks | Shim over CoreText. Blood does not wrap text |
+| VoiceOver tree, headless rendering | Blood |
+| Announcements, file drop, folder panel, sound, speech, login item, Spotify | Shims |
+| Where a path really is, private folders, processes that outlive a run | Shims |
+
+The packages: `core` decides and touches nothing, `mac` holds the shims, `app` draws and does the system calls, and `approve` is the program Claude Code asks for permission.
 
 ## App bundle
 

@@ -8,6 +8,20 @@ pub const ATTACHED_MAX: u64 = 8
 /// The largest text file that goes into a request.
 pub const ATTACHED_BYTES: u64 = 200_000
 
+/// `s` with its middle left out when it is longer than `max` characters, so both ends stay readable.
+pub fn middle(s: str, max: u64) -> str {
+    let marks: Vec<str> = []
+    let at: u64 = 0
+    while at < s.len() { let next = s.next_grapheme(at); marks.push(s[at..next].clone()); at = next }
+    if marks.len() <= max { return s.clone() }
+    let keep = (max - 1) / 2
+    let out: str = ""
+    for i in 0..keep { out.push(marks[i]) }
+    out.push("…")
+    for i in marks.len() - keep..marks.len() { out.push(marks[i]) }
+    out
+}
+
 @derive(std.Json) struct FileText { attached: str, text: str }
 @derive(std.Json) struct FilePath { attached: str }
 

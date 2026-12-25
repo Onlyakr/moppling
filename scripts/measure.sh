@@ -1,11 +1,13 @@
 #!/bin/bash
 # Measures criterion 8 on build/Nib.app: three idle runs, then three runs of 12 expansions.
-#   scripts/measure.sh PRESS   PRESS is a program that presses a button by its name: `PRESS press PID NAME`.
-#   scripts/measure.sh PRESS frames   only the expansions
+#   scripts/measure.sh          everything
+#   scripts/measure.sh frames   only the expansions
+# The terminal needs the Accessibility permission, to press Nib's buttons.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-press=$1
-only=${2:-all}
+only=${1:-all}
+press=build/press
+clang -fobjc-arc -framework ApplicationServices -framework Foundation scripts/press.m -o "$press"
 seconds=60
 nib=build/Nib.app/Contents/MacOS/nib
 
@@ -37,9 +39,9 @@ for run in 1 2 3; do
 	sleep 2
 	opened=0
 	for _ in $(seq 12); do
-		"$press" press "$pid" "Open Nib. Idle" >/dev/null && opened=$((opened + 1))
+		"$press" "$pid" "Open Nib. Idle" >/dev/null && opened=$((opened + 1))
 		sleep 0.45
-		"$press" press "$pid" "Close Nib" >/dev/null || true
+		"$press" "$pid" "Close Nib" >/dev/null || true
 		sleep 0.45
 	done
 	kill "$pid"
