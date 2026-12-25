@@ -1,0 +1,62 @@
+---
+import { monster, FACES } from "../lib/monster";
+---
+<section class="faces" data-dark aria-labelledby="faces-title">
+  <h2 id="faces-title">One look is enough.</h2>
+  <ul>
+    {FACES.map((f, i) => <li><button type="button" class="face-name" aria-pressed={i === 0 ? "true" : "false"}>{f.name}</button></li>)}
+  </ul>
+  <span class="monster-box" id="face" set:html={monster(FACES[0]!.look, FACES[0]!.mood)} />
+</section>
+
+<style>
+  .faces { background: #000; color: #fff; padding: 0 max(20px, 7vw); display: grid; grid-template: 1fr auto auto 1fr / 1fr 1fr; column-gap: 40px; }
+  h2 { grid-area: 2 / 1; font-size: clamp(38px, 5.6vw, 80px); max-width: 7em; margin-bottom: clamp(20px, 5svh, 52px); }
+  ul { grid-area: 3 / 1; list-style: none; padding: 0; }
+  .face-name { font-size: clamp(24px, min(3.6vw, 5.2svh), 50px); font-weight: 560; letter-spacing: -.03em; line-height: 1.18; color: #7d7d7d; transition: color .14s; }
+  .face-name:hover, .face-name[aria-pressed="true"] { color: #fff; }
+  #face { grid-area: 1 / 2 / 5; place-self: center; width: min(520px, 100%, 64svh); aspect-ratio: 120 / 108; }
+  @media (max-width: 759px) {
+    .faces { grid-template: auto 1fr auto / 1fr; padding-block: 88px 48px; justify-items: center; text-align: center; }
+    h2 { grid-area: 1 / 1; margin: 0; }
+    #face { grid-area: 2 / 1; width: min(70vw, 38svh); }
+    ul { grid-area: 3 / 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; }
+    .face-name { font-size: 24px; min-height: 44px; }
+  }
+</style>
+
+<script>
+  import { animate } from "motion";
+  import { monster, FACES } from "../lib/monster";
+  import { paused } from "../lib/film";
+  import { still } from "../lib/alive";
+  import { gaze } from "../lib/gaze";
+
+  const STAY_MS = 2200;
+  const face = document.querySelector<HTMLElement>("#face")!;
+  const names = [...document.querySelectorAll<HTMLButtonElement>(".face-name")];
+  let now = 0;
+  let timer = 0;
+
+  function show(i: number) {
+    if (i === now) return;
+    now = i;
+    names.forEach((n, k) => n.setAttribute("aria-pressed", String(k === i)));
+    face.innerHTML = monster(FACES[i]!.look, FACES[i]!.mood);
+    gaze();
+    if (!still()) animate(face, { scaleY: [.86, 1], scaleX: [1.07, 1] }, { type: "spring", visualDuration: .22, bounce: .35 });
+  }
+  face.style.transformOrigin = "50% 96%";
+
+  // They take turns until the visitor picks one.
+  names.forEach((n, i) => {
+    const pick = () => { clearInterval(timer); turns.disconnect(); show(i); };
+    n.addEventListener("click", pick);
+    n.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") pick(); });
+  });
+  const turns = new IntersectionObserver(([e]) => {
+    clearInterval(timer);
+    if (e!.isIntersecting) timer = window.setInterval(() => { if (!paused()) show((now + 1) % FACES.length); }, STAY_MS);
+  }, { threshold: .5 });
+  turns.observe(face);
+</script>

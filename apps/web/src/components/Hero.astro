@@ -1,72 +1,93 @@
 ---
 import { getImage } from "astro:assets";
-import shut from "../assets/hero.png";
 import opened from "../assets/hero-open.png";
 import Monster from "./Monster.astro";
-const poster = await getImage({ src: shut, format: "webp" });
+import { PRESETS } from "../lib/monster";
 const still = await getImage({ src: opened, format: "webp" });
+const films = PRESETS.map((p) => `/clips/hero-${p.name.toLowerCase()}.mp4`);
 ---
 <section class="hero" aria-labelledby="title">
-  <div class="film" data-still={still.src}>
-    <video src="/clips/hero.mp4" poster={poster.src} width="500" height="380" muted loop playsinline preload="auto"
-      aria-label="Film of the real app. Nib opens from the notch, a 25 minute focus on “Write the report” starts, and Nib closes again with the time beside it."></video>
+  <div class="film" data-still={still.src} data-films={JSON.stringify(films)}>
+    <video src={films[0]} width="500" height="340" muted playsinline preload="auto"
+      aria-label="Film of the real app. A monster opens the notch, a 25 minute timer starts, and the notch closes again with the time beside it."></video>
     <div class="empty" aria-hidden="true"></div>
     <div class="jumper" aria-hidden="true"><Monster /></div>
   </div>
   <h1 id="title">Finally, a use for the notch.</h1>
-  <p>Nib is a small monster that lives in it. It times your focus, hands the boring work to Claude Code, and asks before it changes anything.</p>
-  <p class="state"><a href="#demo">See what it does</a> <span>Not out yet. Coming to Macs with Apple silicon.</span></p>
+  <p>A small monster that times your focus and runs errands with Claude Code.</p>
+  <a class="get" href="/download">Download for Mac</a>
 </section>
 
 <style>
   .hero { min-height: min(100svh, 1000px); padding: 0 20px 56px; display: flex; flex-direction: column; align-items: center; text-align: center; overflow-x: clip; }
-  /* The film's own top edge is the page's top edge. Its last 40 points are always empty. */
-  .film { position: relative; z-index: 11; flex: none; width: min(500px, 100vw); height: calc(min(500px, 100vw) * .68); pointer-events: none; }
-  video { display: block; width: 100%; height: auto; clip-path: inset(0 0 10.5% 0); }
+  /* The film's own top edge is the page's top edge. Nobody shows below its lower edge. */
+  .film { position: relative; z-index: 11; flex: none; width: min(500px, 100vw); aspect-ratio: 500 / 340; pointer-events: none; clip-path: inset(-100px -100vw 0); }
+  video { display: block; width: 100%; height: auto; }
   .empty { position: absolute; top: 0; left: 20%; width: 60%; height: 11.2%; background: #000; border-radius: 0 0 12px 12px; }
   .jumper { position: absolute; left: 50%; bottom: 0; width: 46%; margin-left: -23%; aspect-ratio: 120 / 108; }
   .jumper :global(.monster-box) { height: 100%; }
   .landed .empty, .landed .jumper { display: none; }
   h1 { font-size: clamp(50px, min(9.6vw, 15svh), 148px); max-width: 9.2em; margin-top: clamp(4px, 2svh, 20px); }
-  p { max-width: 34em; margin-top: 24px; font-size: clamp(18px, 1.5vw, 21px); color: var(--quiet); }
-  .state { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: center; align-items: center; font-size: 15px; }
-  .state a { background: #0a0a0a; color: #fff; font-weight: 550; text-decoration: none; padding: 11px 20px; border-radius: 22px; transition: scale .14s var(--out), background .14s; }
-  .state a:hover { background: #2a2a2a; }
-  .state a:active { scale: .97; }
+  p { margin-top: 22px; font-size: clamp(18px, 1.5vw, 21px); color: var(--quiet); }
+  .get { margin-top: 26px; background: #0a0a0a; color: #fff; font-weight: 550; text-decoration: none; padding: 13px 26px; border-radius: 26px; transition: scale .14s var(--out), background .14s; }
+  .get:hover { background: #2a2a2a; }
+  .get:active { scale: .97; }
 </style>
 
 <script>
   import { animate } from "motion";
-  import { film, paused } from "../lib/film";
+  import { film, loaded, ready, rest } from "../lib/film";
+  import { still } from "../lib/alive";
+  import { monster, PRESETS } from "../lib/monster";
 
+  const LOOK_AROUND_MS = 1300;
   const stage = document.querySelector<HTMLElement>(".hero .film")!;
+  const films: string[] = JSON.parse(stage.dataset.films!);
   const video = stage.querySelector("video")!;
   const jumper = stage.querySelector<HTMLElement>(".jumper")!;
+  const body = jumper.querySelector<HTMLElement>(".monster-box")!;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  // Where Nib sits beside the notch in the film: a 32 point figure, 124 from the left and 19 from the top, of 500.
+  // Where the character sits beside the notch in the film: 34 points wide, 124 from the left and 19 from the top, of 500.
   async function jump() {
     await animate(jumper, { scaleY: [1, .84], scaleX: [1, 1.08] }, { duration: .26, ease: "easeOut" });
     const from = stage.getBoundingClientRect();
     const unit = from.width / 500;
-    const x = 124 * unit - from.width / 2;
-    const y = 19 * unit - (from.height - jumper.offsetHeight / 2);
     const scale = (34 * unit) / jumper.offsetWidth;
-    animate(jumper, { x }, { duration: .52, ease: "linear" });
+    animate(jumper, { x: 124 * unit - from.width / 2 }, { duration: .52, ease: "linear" });
     animate(jumper, { scaleX: scale, scaleY: scale }, { duration: .52, ease: "easeInOut" });
-    await animate(jumper, { y }, { duration: .52, ease: [.2, .8, .4, 1] });
-    stage.classList.add("landed");
+    await animate(jumper, { y: 19 * unit - (from.height - jumper.offsetHeight / 2) }, { duration: .52, ease: [.2, .8, .4, 1] });
   }
 
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  /** One character after another climbs out from behind the headline, moves in, and works. */
+  async function visits() {
+    for (let i = 0; ; i = (i + 1) % PRESETS.length) {
+      if (i > 0 || body.dataset.seen) {
+        await ready(video);
+        video.src = films[i]!;
+        body.innerHTML = monster(PRESETS[i]!);
+        stage.classList.remove("landed");
+        await animate(jumper, { x: [0, 0], y: ["100%", "0%"], scaleX: [1, 1], scaleY: [1, 1] }, { type: "spring", visualDuration: .45, bounce: .28 });
+      }
+      body.dataset.seen = "yes";
+      await wait(LOOK_AROUND_MS);
+      await ready(video);
+      // Without its film, the character stays outside, and the next one gets a turn.
+      if (!(await loaded(video))) { await wait(LOOK_AROUND_MS); continue; }
+      await jump();
+      const over = new Promise((r) => { video.addEventListener("ended", r, { once: true }); video.addEventListener("error", r, { once: true }); });
+      stage.classList.add("landed");
+      film(video);
+      await over;
+      rest(video);
+    }
+  }
+
+  jumper.style.transformOrigin = "50% 50%";
+  if (still()) {
     stage.classList.add("landed");
     video.poster = stage.dataset.still!;
+    video.loop = true;
     film(video);
-  } else {
-    jumper.style.transformOrigin = "50% 50%";
-    setTimeout(async () => {
-      if (paused()) stage.classList.add("landed");
-      else await jump();
-      film(video);
-    }, 1500);
-  }
+  } else visits();
 </script>

@@ -1,0 +1,12 @@
+---
+import Monster from "./Monster.astro";
+import type { Look } from "../lib/monster";
+type Props = { look: Look; class?: string };
+const { look, class: name } = Astro.props;
+---
+<button type="button" class:list={["poke", name]} data-name={look.name} aria-label={`Poke ${look.name}`}><Monster look={look} /></button>
+
+<style>
+  .poke { display: block; transform-origin: 50% 100%; touch-action: manipulation; }
+  .poke:focus-visible { outline-offset: -6px; border-radius: 30%; }
+</style>

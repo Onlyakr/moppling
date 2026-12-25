@@ -43,10 +43,12 @@ With Reduce Motion on, each state must still be readable from its still pose.
 
 ## Website
 
-- **The page is the Mac.** Its top edge has the notch, and the app opens out of it. At the end, the monster comes up from below the last edge.
-- **The same greys as the app**, on white, and black at the end. The characters are the only color.
-- **The app is shown only as it is:** films of the real one at its real size, never a drawing of it.
-- **No labels above headings, no dates, no numbers** that a visitor has no use for.
+- **The page is the Mac.** Its top edge has the notch, and the app opens out of it. Every feature hangs from the top edge of its own screen, so no bar has to stay there.
+- **One feature, one screen, one color, one character.** The ground is the ink of another character, so the one on it stands out. The first screen is white, and the faces and the end are black.
+- **All six take part.** Each moves into the notch at the start in turn, and all come up at the end when one is poked.
+- **As few words as the picture needs.** A heading, and at most one line. No labels, no dates.
+- **The app is shown only as it is:** films and pictures of the real one, never a drawing of it.
+- **The bar** is frosted without an edge, leaves on the way down and comes back on the way up.
 
 ## Motion
 

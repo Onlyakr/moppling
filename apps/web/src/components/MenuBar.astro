@@ -1,94 +1,62 @@
 ---
 import Pause from "@phosphor-icons/core/assets/fill/pause-fill.svg";
 import Play from "@phosphor-icons/core/assets/fill/play-fill.svg";
-import Monster from "./Monster.astro";
 type Props = { home: boolean };
 const { home } = Astro.props;
 ---
 <header class:list={["bar", { home }]}>
+  <a class="brand" href="/">Nib</a>
   <nav aria-label="Main">
-    <a class="brand" href="/">Nib</a>
-    <a href="/#demo">What it does</a>
-    <a href="/#safe">How it asks</a>
-    <a href="/privacy">Privacy</a>
-  </nav>
-  <div class="right">
     {home && (
       <button id="motion" type="button" aria-pressed="false" aria-label="Pause all motion">
         <Pause class="when-on" aria-hidden="true" />
         <Play class="when-off" aria-hidden="true" />
       </button>
     )}
-  </div>
-  <div class="island" id="island">
-    <button type="button" class="ears" aria-expanded="false" aria-controls="menu" aria-label="Menu"><Monster /></button>
-    <div id="menu" inert>
-      <a href="/">Top</a>
-      <a href="/#demo">What it does</a>
-    <a href="/#safe">How it asks</a>
-      <a href="/privacy">Privacy</a>
-    </div>
-  </div>
+    <a class="get" href="/download">Download</a>
+  </nav>
 </header>
 
 <style>
-  .bar { position: fixed; inset: 0 0 auto; z-index: 10; height: var(--bar); display: flex; justify-content: space-between; align-items: center; padding: 0 12px; font-size: 14px; background: var(--page); transition: background .2s, color .2s; }
-  nav { display: flex; }
-  nav a { padding: 7px 10px; text-decoration: none; border-radius: 8px; }
-  nav a:not(.brand) { color: var(--quiet); }
-  nav a:hover { color: inherit; }
-  .brand { font-weight: 650; }
-  #motion { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; }
+  .bar { position: fixed; inset: 0 0 auto; z-index: 10; height: 56px; display: flex; justify-content: space-between; align-items: center; padding: 0 max(20px, 2vw); color: #0a0a0a; pointer-events: none; transition: translate .32s var(--out), color .25s; }
+  /* Frosted, and gone before its lower edge, so it never cuts what passes under it. */
+  .bar::before { content: ""; position: absolute; inset: 0 0 -20px; z-index: -1; backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); mask-image: linear-gradient(#000 45%, transparent); -webkit-mask-image: linear-gradient(#000 45%, transparent); transition: opacity .25s; }
+  .bar.top::before { opacity: 0; }
+  .bar.away:not(:focus-within) { translate: 0 -110%; }
+  .bar.dark { color: #fff; }
+  .bar > * { pointer-events: auto; }
+  .brand { font-size: 19px; font-weight: 650; letter-spacing: -.02em; text-decoration: none; padding: 8px 0; }
+  nav { display: flex; align-items: center; gap: 6px; }
+  #motion { width: 40px; height: 40px; display: grid; place-items: center; }
   #motion :global(svg) { width: 14px; height: 14px; fill: currentColor; }
   :global(.paused) .when-on, :global(html:not(.paused)) .when-off { display: none; }
-
-  /* The size and pace of the app's own island. */
-  .island { position: absolute; top: 0; left: 50%; width: 300px; height: var(--bar); margin-left: -150px; background: #000; color: #fff; border-radius: 0 0 12px 12px; overflow: hidden; transition: width .24s var(--out), height .24s var(--out), margin .24s var(--out), border-radius .24s, translate .32s var(--out); }
-  .ears { position: absolute; inset: 0 0 auto; height: var(--bar); padding: 3px 8px; text-align: left; }
-  .ears:focus-visible { outline-offset: -4px; }
-  .ears :global(.monster-box) { width: 32px; height: 32px; }
-  #menu { position: absolute; inset: var(--bar) 0 auto; padding: 4px 12px 16px; opacity: 0; transition: opacity .12s; }
-  #menu a { display: block; padding: 8px 12px; border-radius: 12px; font-size: 22px; font-weight: 550; text-decoration: none; }
-  #menu a:hover { background: #262626; }
-  .island.open { width: 340px; margin-left: -170px; height: 254px; border-radius: 0 0 32px 32px; transition-duration: .32s; }
-  .open #menu { opacity: 1; transition: opacity .18s .12s; }
-
-  /* The film at the top of the first page has the island in it. */
-  .home:not(.scrolled) .island { translate: 0 -100%; visibility: hidden; transition: translate .2s, visibility 0s .2s; }
-  .bar.dark { background: #000; color: #fff; }
-  .bar.dark nav a:not(.brand) { color: #a5a5a5; }
-  @media (max-width: 959px) {
-    nav a:not(.brand) { display: none; }
-    .bar.home.scrolled nav, .bar:not(.home) nav { visibility: hidden; }
-    .island { width: 230px; margin-left: -115px; }
-    .island.open { width: min(340px, 100vw - 16px); margin-left: calc(min(340px, 100vw - 16px) / -2); }
+  .get { font-size: 15px; font-weight: 550; text-decoration: none; padding: 7px 15px; border-radius: 18px; background: #0a0a0a; color: #fff; transition: background .25s, color .25s, scale .14s var(--out); }
+  .dark .get { background: #fff; color: #0a0a0a; }
+  .get:active { scale: .97; }
+  /* On a phone the film fills the whole top edge, so only the pause button is there, at the bottom. */
+  @media (max-width: 759px) {
+    .bar.home.top { inset: auto 0 0; translate: none; transition: none; }
+    .bar.home.top .brand, .bar.home.top .get { display: none; }
+    .bar.home.top nav { margin-left: auto; }
   }
-  @media (prefers-reduced-motion: reduce) { .island, #menu { transition-duration: 0s !important; } }
+  @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
 </style>
 
 <script>
   const bar = document.querySelector<HTMLElement>(".bar")!;
-  const island = document.querySelector<HTMLElement>("#island")!;
-  const button = island.querySelector("button")!;
-  const menu = island.querySelector<HTMLElement>("#menu")!;
-
-  function open(on: boolean) {
-    island.classList.toggle("open", on);
-    button.setAttribute("aria-expanded", String(on));
-    menu.inert = !on;
+  const darks = [...document.querySelectorAll<HTMLElement>("[data-dark]")];
+  let last = scrollY;
+  let due = false;
+  /** Away on the way down, back on the way up, and the color of what is under it. */
+  function settle() {
+    due = false;
+    const y = scrollY;
+    if (Math.abs(y - last) > 6) { bar.classList.toggle("away", y > last && y > 80); last = y; }
+    bar.classList.toggle("top", y < 60);
+    // The last section over the bar is the one on show, because later ones slide over earlier ones.
+    const under = [...document.querySelectorAll<HTMLElement>("main > section, footer.end")].filter((s) => s.getBoundingClientRect().top <= 28).at(-1);
+    bar.classList.toggle("dark", !!under && darks.includes(under));
   }
-  button.addEventListener("click", () => open(!island.classList.contains("open")));
-  menu.addEventListener("click", () => open(false));
-  island.addEventListener("focusout", (e) => { if (e.relatedTarget && !island.contains(e.relatedTarget as Node)) open(false); });
-  document.addEventListener("pointerdown", (e) => { if (!island.contains(e.target as Node)) open(false); });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !island.classList.contains("open")) return;
-    open(false);
-    button.focus();
-  });
-
-  const film = document.querySelector(".hero .film");
-  if (film) new IntersectionObserver(([e]) => { bar.classList.toggle("scrolled", !e!.isIntersecting); if (e!.isIntersecting) open(false); }, { rootMargin: "-38px 0px 0px" }).observe(film);
-  const end = document.querySelector("footer.end");
-  if (end) new IntersectionObserver(([e]) => bar.classList.toggle("dark", e!.isIntersecting), { rootMargin: "-10px 0px -95% 0px" }).observe(end);
+  addEventListener("scroll", () => { if (!due) { due = true; requestAnimationFrame(settle); } }, { passive: true });
+  settle();
 </script>

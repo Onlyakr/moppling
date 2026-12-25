@@ -2,16 +2,44 @@
 import Page from "../layouts/Page.astro";
 import Hero from "../components/Hero.astro";
 import Demo from "../components/Demo.astro";
-import Moods from "../components/Moods.astro";
-import Safe from "../components/Safe.astro";
-import Also from "../components/Also.astro";
+import Faces from "../components/Faces.astro";
+import Stage from "../components/Stage.astro";
 import End from "../components/End.astro";
+import { CAST } from "../lib/monster";
+import ask from "../assets/ask.png";
+import music from "../assets/music.png";
+import thai from "../assets/thai.png";
+import settings from "../assets/settings.png";
 ---
-<Page home title="Nib, a small monster for your Mac's notch" description="Nib is a small monster that lives in your Mac's notch. It times your focus, hands the boring work to Claude Code, and asks before it changes anything.">
+<Page home title="Nib, a small monster for your Mac's notch" description="Nib is a small monster that lives in your Mac's notch. It times your focus, runs errands with Claude Code, and asks before it changes anything.">
   <Hero />
   <Demo />
-  <Moods />
-  <Safe />
-  <Also />
+  <Faces />
+  <Stage title="It asks first." line="No answer means no." ground="#3f7bff" look={CAST.REX} shot={ask} alt="Nib asks “Create summary.md?”, shows the lines it will write, and offers Deny and Allow." />
+  <Stage title="Skip the bad song." ground="#ffc93c" look={CAST.OTTO} shot={music} alt="The timer at 18:42 with a Spotify song under it, and today's tasks." />
+  <Stage title="Ask in any language." ground="#b4e033" look={CAST.FIG} shot={thai} alt="A request for three easy lunches in Thai, and Claude's answer in Thai." />
+  <Stage title="Call it from any app." ground="#b79cff" look={CAST.MOSS} shot={settings} alt="Settings, with the shortcut Control Option N, the language, sounds and opening at login." />
   <End slot="after" />
 </Page>
+
+<style is:global>
+  /* Each feature slides over the one before it. */
+  .faces, .stage { position: relative; height: 100svh; min-height: 560px; overflow: clip; }
+  /* In a shorter window the foot of a screen would never come into view. */
+  @media (min-height: 560px) { .faces, .stage { position: sticky; top: 0; } }
+  .hero, .demo { position: relative; }
+</style>
+
+<script>
+  import { alive } from "../lib/alive";
+  import { PRESETS } from "../lib/monster";
+  // The next screen may lie over what the keyboard reaches, and the browser does not see that. Go to where its own screen is on top.
+  const screens = [...document.querySelectorAll<HTMLElement>("main > section")];
+  for (const s of document.querySelectorAll<HTMLElement>(".faces, .stage")) s.addEventListener("focusin", (e) => {
+    if (!(e.target as Element).matches(":focus-visible")) return;
+    const start = screens.slice(0, screens.indexOf(s)).reduce((y, x) => y + x.offsetHeight, 0);
+    if (s.offsetHeight <= innerHeight) scrollTo({ top: start, behavior: "instant" });
+  });
+
+  for (const b of document.querySelectorAll<HTMLElement>(".stage .poke")) alive(b, PRESETS.find((p) => p.name === b.dataset.name)!);
+</script>
