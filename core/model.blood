@@ -57,6 +57,7 @@ pub struct Model {
     pub choosing: bool = false
     pub login: Login = .Off
     pub sounds: bool = true
+    pub language: Language = .Thai
     pub shortcut: Shortcut = Shortcut {}
     /// Whether macOS accepted the shortcut.
     pub shortcut_ok: bool = true
@@ -76,6 +77,7 @@ pub enum Msg {
     /// Any random number picks a look.
     Surprise(u64)
     SetSounds(bool)
+    Speak(Language)
     /// Turns opening at login on or off.
     SetLogin(bool)
     /// What macOS says about it now.
@@ -165,6 +167,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Wear(k) => { m.look = k; out.push(.SaveState) }
         .Surprise(n) => { m.look = Look.pick(n); out.push(.SaveState) }
         .SetSounds(on) => { m.sounds = on; out.push(.SaveState); m.play(.Done, mut out) }
+        .Speak(l) => { m.language = l; out.push(.SaveState) }
         .SetLogin(on) => out.push(.SetLogin(on))
         .LoginIs(l) => m.login = l
         .Bind(k) => { m.shortcut = k; out.push(.BindShortcut(k)); out.push(.SaveState) }

@@ -7,7 +7,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **2. Timer and Today.** [Evidence](evidence/m2.md). Criterion 3.
 - [x] **3. Chat, history, stop, global shortcut.** [Evidence](evidence/m3.md). Criterion 4.
 - [x] **4. Actions and approvals.** [Evidence](evidence/m4.md). Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
-- [ ] **5. Extras.** Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
+- [x] **5. Extras.** [Evidence](evidence/m5.md). Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
 - [ ] **6. Hardening.** Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
 
 ## Security audit skill
@@ -60,4 +60,5 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
 - **Sounds are made from notes in `core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
 - **Spotify tells every app what it plays**, so showing the track needs no permission. macOS asks only when a button is first pressed.
+- **Voice starts with a held button or a held F5**, and the words wait in the field to be edited. Losing the keyboard, or a minute, closes the microphone.
 - **Files that usually hold keys are off limits to the file tools** even inside the folder. An approved command can still read them.
