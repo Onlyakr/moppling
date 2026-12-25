@@ -35,6 +35,7 @@ With Reduce Motion on, each state must still be readable from its still pose.
 - **One thing leads on each page:** the time, the reply, the question, or Nib in the maker. It is the largest or the whitest. Everything around it is quieter.
 - **Groups are cards** of `#161616` with 16 point corners. The next request is one card: its words, files, folder, voice and send button.
 - **Space comes in steps of four.** Pages have 20 points at the sides and 12 between groups. Things in a group sit 4 to 8 apart.
+- **One question at a time.** The maker asks who, then shape, eyes, colour and extra. The tabs jump between parts, and the white button leads on from the same place each time.
 - **Send and Stop share a place**, because only one of them ever makes sense.
 
 ## Motion

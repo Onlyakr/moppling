@@ -1,4 +1,4 @@
-// Files dropped on the island.
+// Files dropped on the island, or picked in the panel.
 #import <AppKit/AppKit.h>
 #include "wake.h"
 
@@ -12,14 +12,18 @@ static NSMutableArray<NSString *> *g_dropped;
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info { (void)info; return NSDragOperationCopy; }
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)info {
     NSArray<NSURL *> *urls = [info.draggingPasteboard readObjectsForClasses:@[ NSURL.class ] options:@{ NSPasteboardURLReadingFileURLsOnlyKey: @YES }];
-    for (NSURL *u in urls) if (u.path) [g_dropped addObject:u.path];
+    for (NSURL *u in urls) nib_add_file(u.path);
     nib_wake();
     return urls.count > 0;
 }
 @end
 
+void nib_add_file(NSString *path) {
+    if (!g_dropped) g_dropped = [NSMutableArray new];
+    if (path) [g_dropped addObject:path];
+}
+
 void nib_accept_drops(NSView *content) {
-    g_dropped = [NSMutableArray new];
     NibDrop *d = [[NibDrop alloc] initWithFrame:content.bounds];
     d.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [d registerForDraggedTypes:@[ NSPasteboardTypeFileURL ]];

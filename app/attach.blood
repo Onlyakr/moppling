@@ -1,17 +1,40 @@
-/// Reads a dropped file into something that can go with a request.
+/// Reads a file the owner dropped or picked into something that can go with a request.
 namespace nib.app
 
-/// Dropping a file is the owner's own act, so it may come from anywhere. A copy of its text goes along,
-/// and Claude Code gets no access to where it came from.
+/// Dropping or picking a file is the owner's own act, so it may come from anywhere. A copy of its content goes
+/// along, and Claude Code gets no access to where it came from.
 pub fn attach(path: str, folder: Option<str>) -> nib.Msg needs { std.sys.Fs, nib.Mac } {
-    let .Some(real) = nib.Mac.real_path(path) else { return .CannotAttach { why: "The dropped file is gone." } }
+    let .Some(real) = nib.Mac.real_path(path) else { return .CannotAttach { why: "The file is gone." } }
+    let folder_itself = try { std.sys.Fs.stat(real)?.kind == .Dir } catch { std.sys.IoError { .. } => false }
+    if folder_itself { return .CannotAttach { why: "Nib cannot send folders, apps or packages. The plus button picks the one folder Claude works in." } }
     let name = nib.base_name(real)
-    let text: Option<str> = try { .Some(std.sys.Fs.read_regular_bounded_nofollow(real, nib.ATTACHED_BYTES)?.to_str()?) } catch {
-        std.sys.IoError { .. } => .None
-        std.Malformed { .. } => .None
+    let all = read(real, nib.PICTURE_BYTES)
+    if all is .Some(bytes) {
+        // A PDF first: some are plain text all through.
+        if is_pdf(bytes.view_of()) {
+            if bytes.len() <= nib.PDF_BYTES { return .Attach(nib.Attached { name, path: real, media: .Some(nib.Media { kind: .Pdf, base64: base64(bytes.view_of()) }) }) }
+        } else {
+            if bytes.len() <= nib.ATTACHED_BYTES {
+                let text: Option<str> = try { .Some(bytes.to_str()?) } catch { std.Malformed { .. } => .None }
+                if text is .Some(t) && !t.contains("\u{0}") { return .Attach(nib.Attached { name, path: real, text }) }
+            }
+            let jpeg = nib.Mac.picture(bytes.view_of())
+            if jpeg.len() > 0 { return .Attach(nib.Attached { name, path: real, media: .Some(nib.Media { kind: .Picture, base64: base64(jpeg.view_of()) }) }) }
+        }
     }
-    if text is .Some(t) && t.contains("\u{0}") { text = .None }
-    if text.is_some() { return .Attach(nib.Attached { name, path: real, text }) }
     if folder is .Some(f) && real.starts_with("$f/") { return .Attach(nib.Attached { name, path: real }) }
-    .CannotAttach { why: "${nib.visible(name)} is not a text file under 200 KB. Put it in the folder Claude works in, and drop it again." }
+    .CannotAttach { why: "${nib.visible(name)} cannot go along. Nib takes text up to 200 KB, pictures, and PDFs up to 10 MB. For anything else, choose the folder it is in." }
+}
+
+fn read(path: str, max: u64) -> Option<std.bytes.Bytes> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_regular_bounded_nofollow(path, max)?) } catch { std.sys.IoError { .. } => .None }
+}
+
+fn is_pdf(bytes: [u8]) -> bool { bytes.len > 4 && bytes[0..5] == b"%PDF-" }
+
+fn base64(bytes: [u8]) -> str {
+    let n = std.enc.base64_encoded_len(bytes.len, .Standard)
+    let out = Vec.filled<u8>(n, 0u8)
+    let _ = std.enc.base64_encode_into(bytes, .Standard, mut out.items.slice_mut(0, n))
+    out.to_str() ?? ""
 }

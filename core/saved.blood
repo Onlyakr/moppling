@@ -47,7 +47,8 @@ pub fn Model.load_state(mut m: Model, text: str) -> bool {
     m.task = move task
     m.timer = timer
     m.stretches = move sessions
-    m.shortcut = shortcut
+    // A file from another hand could name keys every app needs.
+    m.shortcut = if shortcut.refused().is_none() { shortcut } else { Shortcut {} }
     m.folder = move folder
     m.sounds = sounds
     m.language = language

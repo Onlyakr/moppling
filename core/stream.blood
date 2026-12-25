@@ -5,6 +5,7 @@ namespace nib
 @derive(Eq, Show)
 pub struct Job {
     pub prompt: str
+    pub media: Vec<Media> = []
     /// The conversation to continue.
     pub resume: Option<str> = .None
     pub folder: Option<str> = .None

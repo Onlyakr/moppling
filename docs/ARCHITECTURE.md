@@ -24,7 +24,7 @@ What Blood 0.0.23 gave, and what needed a shim in `mac`:
 | Thai input | Blood. Checked with stacked marks |
 | Thai line breaks | Shim over CoreText. Blood does not wrap text |
 | VoiceOver tree, headless rendering | Blood |
-| Announcements, file drop, folder panel, sound, speech, login item, Spotify | Shims |
+| Announcements, file drop, file and folder panel, smaller pictures, recording a shortcut, sound, speech, login item, Spotify | Shims |
 | Where a path really is, private folders, processes that outlive a run | Shims |
 
 The packages: `core` decides and touches nothing, `mac` holds the shims, `app` draws and does the system calls, and `approve` is the program Claude Code asks for permission.

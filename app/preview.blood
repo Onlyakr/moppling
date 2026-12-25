@@ -11,7 +11,7 @@ const LONG: str = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
 pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
     let s = nib.app.State { notch: nib.Notch { width: 208.0, height: 37.5 }, ready: true }
     if name != "closed" && name != "icon" { s.model.open = true }
-    if name == "look" { s.model.page = .Look }
+    for x in nib.app.STEPS { if name == "look ${x.name()}" { s.model.page = .Look; s.step = x } }
     let now: u64 = 40_000_000
     s.model.touched_ms = now
     if name == "focus" || name == "paused" || name == "closed" {
@@ -32,6 +32,7 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
     if name == "files" {
         let _ = s.model.on(.Attach(nib.Attached { name: "บันทึกประชุม.txt", path: "/a", text: .Some("x") }), now)
         let _ = s.model.on(.Attach(nib.Attached { name: "budget.csv", path: "/b", text: .Some("x") }), now)
+        let _ = s.model.on(.Attach(nib.Attached { name: "sketch.png", path: "/c", media: .Some(nib.Media { kind: .Picture, base64: "x" }) }), now)
     }
     if name == "music" { s.model.page = .Focus; s.music = nib.Music { here: true, playing: true, track: "ผู้ใหญ่ที่ปั๊มน้ำ", artist: "Example Band" } }
     if name == "ask" {
@@ -46,7 +47,9 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
         s.model.threads = [nib.Thread { id: "a", title: "ช่วยสรุปเรื่องปั๊มน้ำ", at: now }, nib.Thread { id: "b", title: "Plan a week of lunches", at: now }]
         s.model.page = .Chats
     }
-    if name == "settings" { s.model.page = .Settings; s.model.shortcut_ok = false }
+    if name == "settings" { s.model.page = .Settings }
+    if name == "recording" { s.model.page = .Settings; s.recording = true; s.held = "⌃⌥" }
+    if name == "folder" { s.model.page = .Chat; s.model.folder = .Some("/w/งานออกแบบ ปี 2026") }
     s.pane.show(s.model.chat, 0)
     s.settle(1000, now)
     s

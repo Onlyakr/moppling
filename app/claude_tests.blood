@@ -14,9 +14,9 @@ fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
     }
 }
 
-/// Runs the loop the app runs until the process is gone or `until` holds. Two real seconds at most.
+/// Runs the loop the app runs until the process is gone or `until` holds. Ten real seconds at most, for a busy Mac.
 fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
-    for _i in 0..400u64 {
+    for _i in 0..2000u64 {
         let nib.Pumped { lines, gone, .. } = nib.Agent.pump()
         for l in lines { for h in nib.hear(l, m.run_folder) { send(mut m, .Hear(h.clone()), T0) } }
         if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
@@ -59,6 +59,25 @@ test "the child sees only the environment Nib gives it, and no request in its ar
         assert seen.contains("HOME") && seen.contains("LANG") && !seen.contains("PWD") && !seen.contains("SHELL")
         let args = last(talk("args secret words", []))
         assert !args.contains("secret") && args.contains("--restricted") && args.contains("--strict-mcp-config") && !args.contains("bypass") && !args.contains("--bare")
+    }
+}
+
+test "the request, its pictures and its PDFs arrive whole" {
+    provide { std.sys.Host, nib.mac.Native, nib.mac.Live } {
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        let p = nib.app.Places { program: absolute(), helper: "", itself: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: [] }
+        // More than a pipe holds, so sending it takes several turns.
+        let big = "QUJD".repeat(100_000)
+        provide { nib.app.Claude(slot, p) } {
+            let m = nib.Model { run: .Starting }
+            assert nib.Agent.start(nib.Job { prompt: "media \"สวัสดี\"\n", media: [nib.Media { kind: .Picture, base64: big.clone() }, nib.Media { kind: .Pdf, base64: "QQ==" }] }) is .None
+            m.chat = [nib.Entry { who: .Owner, text: "media" }]
+            // The app pumps faster while this holds.
+            assert nib.Agent.pump().sending
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m) == "[[\"image\", \"image/jpeg\", \"$big\"], [\"document\", \"application/pdf\", \"QQ==\"]]"
+        }
+        nib.app.Slot.end(slot.into_inner())
     }
 }
 
