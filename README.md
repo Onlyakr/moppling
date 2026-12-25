@@ -11,6 +11,7 @@ You need:
 - Xcode's command line tools, which also bring the `python3` the tests use
 - Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`
 - `brew install gitleaks`
+- Node 22 or newer and pnpm, for the website
 - Claude Code, signed in to your own plan
 
 ```sh
@@ -40,6 +41,8 @@ To quit, open **Settings** and press **Quit Nib**, or press Command Q while Nib 
 ## Work on it
 
 `scripts/check.sh` runs every check. `apps/mac/scripts/measure.sh` measures its cost. `build/preview OUT.png NAME` renders a screen without opening the app.
+
+The website is in [apps/web](apps/web/README.md).
 
 - What it is for: [docs/BRIEF.md](docs/BRIEF.md)
 - How it looks: [DESIGN.md](DESIGN.md)

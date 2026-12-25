@@ -1,0 +1,37 @@
+---
+import Page from "../layouts/Page.astro";
+---
+<Page title="Privacy. Nib" description="What Nib keeps on your Mac, and what leaves it.">
+  <article>
+    <h1>Privacy</h1>
+    <p class="lead">Nib has no account, no server and no tracking. It never uses the network itself. Claude Code does, when you ask it for something.</p>
+
+    <h2>What stays on your Mac</h2>
+    <p>Nib keeps your tasks and focus times, the titles of your chats, the folder you picked and your settings. They are in <code>~/Library/Application Support/Nib</code>, in files that only your user account can read. A chat's title is the beginning of your first message in it. Delete that folder and they are gone.</p>
+    <p>Claude Code keeps the messages of your chats itself, in its own folder.</p>
+
+    <h2>What leaves it</h2>
+    <p>When you send a request, Claude Code on your Mac sends it to Anthropic with your own account. That includes the files you attach, and what Claude reads in the folder you picked. <a href="https://www.anthropic.com/legal/privacy">Anthropic's privacy policy</a> covers it from there.</p>
+    <p>Without a folder, Claude can only talk. With one, every edit and every command waits for you to press Allow.</p>
+
+    <h2>What macOS may ask you</h2>
+    <ul>
+      <li><strong>Microphone and speech.</strong> Nib listens only while you hold the button, and your Mac turns the words into text without sending them anywhere.</li>
+      <li><strong>Spotify.</strong> Nib controls the Spotify app on your Mac, and never sees your Spotify account.</li>
+    </ul>
+    <p>Each is asked for the first time you use it. Nib keeps working if you say no.</p>
+
+    <h2>This website</h2>
+    <p>It sets no cookies, counts no visits, and loads nothing from other companies.</p>
+  </article>
+</Page>
+
+<style>
+  article { max-width: 40em; margin: 0 auto; padding: clamp(110px, 18vh, 180px) 20px 140px; }
+  h1 { font-size: clamp(52px, 8vw, 104px); }
+  h2 { font-size: 26px; letter-spacing: -.02em; line-height: 1.2; margin: 52px 0 12px; }
+  p + p, ul + p { margin-top: 14px; }
+  .lead { font-size: 22px; line-height: 1.45; margin-top: 28px; }
+  ul { padding-left: 20px; display: grid; gap: 10px; }
+  code { font-size: .86em; overflow-wrap: anywhere; }
+</style>

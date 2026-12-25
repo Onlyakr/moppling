@@ -41,6 +41,13 @@ With Reduce Motion on, each state must still be readable from its still pose.
 - **The field grows with its words** to five rows, then scrolls. Return sends, and Shift Return starts a line.
 - **Send and Stop share a place.** It is Stop while Nib works and the field is empty, and Send once there are words.
 
+## Website
+
+- **The page is the Mac.** Its top edge has the notch, and the app opens out of it. At the end, the monster comes up from below the last edge.
+- **The same greys as the app**, on white, and black at the end. The characters are the only color.
+- **The app is shown only as it is:** films of the real one at its real size, never a drawing of it.
+- **No labels above headings, no dates, no numbers** that a visitor has no use for.
+
 ## Motion
 
 - **Everything moves on springs that can be turned around** at any moment, from where they are.

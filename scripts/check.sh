@@ -65,6 +65,11 @@ PATH="$HOME/.blood/bin:$PATH"
 identity
 secrets &
 scan=$!
+web() {
+	local log=build/web.log
+	mkdir -p build
+	if pnpm --dir apps/web install --frozen-lockfile >"$log" 2>&1 && pnpm --dir apps/web build >>"$log" 2>&1; then echo "ok: website"; else cat "$log" >&2; return 1; fi
+}
 failed=0
 if [ -f workspace.blood ]; then
 	blood check || failed=1
@@ -72,6 +77,8 @@ if [ -f workspace.blood ]; then
 	[ "$failed" = 1 ] || blood build nib.approve.main -o build/nib-approve || failed=1
 	[ "$failed" = 1 ] || { blood lint && blood test; } || failed=1
 fi
+# After the tests, because some of them measure time.
+web || failed=1
 wait "$scan" || failed=1
 [ "$failed" = 0 ] && echo "ok: all checks"
 exit "$failed"

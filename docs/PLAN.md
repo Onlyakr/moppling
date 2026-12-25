@@ -12,7 +12,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **7. Polish.** [Evidence](evidence/m7.md). Asked for by the owner after milestone 6: icons, grouping, space and motion.
 - [x] **8. After the owner's first look.** [Evidence](evidence/m8.md). The maker in steps, files and pictures, a recorded shortcut.
 - [x] **9. A chat that is easy to follow.** [Evidence](evidence/m9.md). Who said what, many-line requests, and a turn that flows into the next.
-- [ ] **10. A website.** One repository for the app and the site, then a page that shows recordings of the real app, with a privacy page beside it. Publishing it waits for the owner.
+- [x] **10. A website.** [Evidence](evidence/m10.md). One repository for the app and the site, then a page that shows recordings of the real app, with a privacy page beside it. Publishing it waits for the owner.
 - [ ] **11. Codex as a second agent.** What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## Security audit skill

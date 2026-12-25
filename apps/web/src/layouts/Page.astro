@@ -1,0 +1,30 @@
+---
+import { Font } from "astro:assets";
+import MenuBar from "../components/MenuBar.astro";
+import "../styles/global.css";
+type Props = { title: string; description: string; home?: boolean };
+const { title, description, home = false } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <Font cssVariable="--font-hanken" preload />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <MenuBar home={home} />
+    <main id="main"><slot /></main>
+    <slot name="after" />
+    <script>
+      import "../lib/gaze";
+    </script>
+  </body>
+</html>
