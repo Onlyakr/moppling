@@ -36,7 +36,18 @@ layer QuietMac: nib.Mac {
     fn is_link(_path: str) -> bool { false }
     fn real_path(path: str) -> Option<str> { .Some(path.clone()) }
     fn steady_ms() -> u64 { 0 }
-    fn wrap(text: str, _width: f32, _size: f32, _bold: bool) -> Vec<str> { text.split("\n") }
+    fn wrap(text: str, _width: f32, _size: f32) -> Vec<str> { text.split("\n") }
+    fn wrap_marked(line: str, _marks: Vec<nib.Styled>, _width: f32, _size: f32) -> Vec<u64> { [line.len()] }
+    fn width(text: str, size: f32) -> f32 { text.len().to_f32() * size / 2.0 }
+    fn show_field(_x: f32, _y: f32, _w: f32, _h: f32, _seen: bool) {}
+    fn hide_field() {}
+    fn focus_field(_on: bool) {}
+    fn typed() -> Option<nib.Typed> { .None }
+    fn field_rows() -> u64 { 1 }
+    fn field_text() -> str { "from the field" }
+    fn write_field(_text: str) {}
+    fn pasted() -> Option<Vec<u8>> { .None }
+    fn copy(_text: str) {}
 }
 
 layer NoAgent: nib.Agent {

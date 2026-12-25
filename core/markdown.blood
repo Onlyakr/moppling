@@ -1,0 +1,109 @@
+/// The few signs of Markdown that Claude's replies use, turned into lines with their meaning. What it does not
+/// know stays as it was written, so nothing a reply says is ever lost.
+namespace nib
+
+@derive(Copy, Eq, Show) pub enum Block { Text, Heading, Item, Code, Space }
+
+@derive(Copy, Eq, Show) pub enum Lettering { Bold, Mono }
+
+/// Bytes `from..to` of a line, in another face.
+@derive(Copy, Eq, Show) pub struct Styled { pub from: u64, pub to: u64, pub face: Lettering }
+
+/// `lead` stands before the first row, such as a bullet, and `depth` counts how far the line is set in.
+@derive(Eq, Show) pub struct Passage { pub block: Block, pub text: str, pub marks: Vec<Styled> = [], pub lead: str = "", pub depth: u64 = 0 }
+
+pub fn read_markdown(text: str) -> Vec<Passage> {
+    let out: Vec<Passage> = []
+    let fence: Option<str> = .None
+    for raw in text.split("\n") {
+        let bare = raw.trim()
+        if fence is .Some(f) {
+            if bare == f { fence = .None } else { out.push(Passage { block: .Code, text: raw.trim_end() }) }
+            continue
+        }
+        if bare.starts_with("```") { fence = .Some("```"); continue }
+        if bare == "" {
+            if out.len() > 0 && out[out.len() - 1].block != .Space { out.push(Passage { block: .Space, text: "" }) }
+            continue
+        }
+        out.push(read_line(raw))
+    }
+    while out.len() > 0 && out[out.len() - 1].block == .Space { let _ = out.pop() ?? Passage { block: .Space, text: "" } }
+    out
+}
+
+fn read_line(raw: str) -> Passage {
+    let bare = raw.trim()
+    let hashes: u64 = 0
+    while hashes < bare.len() && bare.byte(hashes) == '#' { hashes += 1 }
+    if hashes > 0 && hashes <= 6 && hashes < bare.len() && bare.byte(hashes) == ' ' { return read_inline(.Heading, bare[hashes..bare.len()].trim()) }
+    let depth = std.num.min(indent(raw) / 2, 3)
+    if bare.len() > 2 && (bare.starts_with("- ") || bare.starts_with("* ") || bare.starts_with("+ ")) {
+        return Passage { lead: "•", depth, ..read_inline(.Item, bare[2..bare.len()].trim()) }
+    }
+    let digits: u64 = 0
+    while digits < bare.len() && bare.byte(digits) >= '0' && bare.byte(digits) <= '9' { digits += 1 }
+    if digits > 0 && digits <= 3 && digits + 2 < bare.len() && bare[digits..digits + 2] == ". " {
+        return Passage { lead: bare[0..digits + 1].clone(), depth, ..read_inline(.Item, bare[digits + 2..bare.len()].trim()) }
+    }
+    read_inline(.Text, bare)
+}
+
+fn indent(raw: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..raw.len() { if raw.byte(i) == ' ' { n += 1 } else if raw.byte(i) == '\t' { n += 4 } else { break } }
+    n
+}
+
+/// Takes out the signs around bold words and code. A sign without its other half is only a sign.
+fn read_inline(block: Block, s: str) -> Passage {
+    let out: str = ""
+    let marks: Vec<Styled> = []
+    let at: u64 = 0
+    while at < s.len() {
+        let (sign, face): (str, Lettering) = if s[at..s.len()].starts_with("**") { ("**", .Bold) } else if s.byte(at) == '`' { ("`", .Mono) } else { ("", .Bold) }
+        if sign != "" {
+            let from = at + sign.len()
+            let n = s[from..s.len()].find(sign) ?? 0
+            if n > 0 {
+                let inner = s[from..from + n]
+                let start = out.len()
+                if face == .Bold {
+                    // Code inside bold words keeps its face and loses its signs.
+                    let nested = read_inline(.Text, inner)
+                    out.push(nested.text)
+                    marks.push(Styled { from: start, to: out.len(), face })
+                    for m in nested.marks { marks.push(Styled { from: start + m.from, to: start + m.to, face: m.face }) }
+                } else {
+                    out.push(inner)
+                    marks.push(Styled { from: start, to: out.len(), face })
+                }
+                at = from + n + sign.len()
+                continue
+            }
+        }
+        let next = s.next_grapheme(at)
+        out.push(s[at..next])
+        at = next
+    }
+    if block == .Heading { marks = [Styled { from: 0, to: out.len(), face: .Bold }] }
+    Passage { block, text: out, marks }
+}
+
+@derive(Eq, Show) pub struct Span { pub text: str, pub bold: bool = false, pub mono: bool = false }
+
+/// Bytes `from..to` of a line, cut where the face changes. The marks cover the whole line.
+pub fn spans(line: str, marks: Vec<Styled>, from: u64, to: u64) -> Vec<Span> {
+    let cuts: Vec<u64> = [from, to]
+    for m in marks { for c in [m.from, m.to] { if c > from && c < to && !cuts.contains(c) { cuts.push(c) } } }
+    cuts.sort()
+    let out: Vec<Span> = []
+    for i in 1..cuts.len() {
+        let (a, b) = (cuts[i - 1], cuts[i])
+        if a == b { continue }
+        let (bold, mono) = (false, false)
+        for m in marks { if m.from <= a && m.to >= b { if m.face == .Bold { bold = true } else { mono = true } } }
+        out.push(Span { text: line[a..b].clone(), bold, mono })
+    }
+    out
+}

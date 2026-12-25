@@ -1,50 +1,18 @@
-/// A tall text shown a few lines at a time. It follows the end until the owner scrolls up.
+/// What a question asks, shown a few lines at a time.
 namespace nib.app
 
-pub const PANE_WIDTH: f32 = 420.0
 pub const PANE_SIZE: f32 = 13.5
 pub const PANE_LINE: f32 = 21.0
 pub const PANE_ROWS: u64 = 11
 
-@derive(Copy, Eq) pub enum Tone { Owner, Nib, Note, Out, In }
+@derive(Copy, Eq) pub enum Tone { Plain, Note, Out, In }
 
 pub struct PaneLine { pub tone: Tone, pub text: str }
 
-fn tone_of(w: nib.Who) -> Tone { match w { .Owner => .Owner, .Nib => .Nib, .Note => .Note } }
-
-@derive(Copy) struct Wrapped { len: u64, count: u64 }
-
 pub struct Pane {
     pub lines: Vec<PaneLine> = []
-    round: u64 = 0
-    /// One per message, to tell which changed.
-    wrapped: Vec<Wrapped> = []
     /// Lines between the last one and the bottom of the view.
     pub up: f32 = 0.0
-}
-
-/// Wraps what changed. Only the last message grows, so earlier ones are left alone.
-/// `round` changes when messages were replaced, not added to.
-pub fn Pane.show(mut p: Pane, chat: Vec<nib.Entry>, round: u64) needs { nib.Mac } {
-    if round != p.round { p = Pane { round } }
-    let same: u64 = 0
-    let kept: u64 = 0
-    while same < p.wrapped.len() && same < chat.len() && p.wrapped[same].len == chat[same].text.len() { kept += p.wrapped[same].count; same += 1 }
-    if same == chat.len() && same == p.wrapped.len() { return }
-    let before = p.lines.len()
-    while p.lines.len() > kept { let _ = p.lines.pop() ?? PaneLine { tone: .Note, text: "" } }
-    while p.wrapped.len() > same { let _ = p.wrapped.pop() ?? Wrapped { len: 0, count: 0 } }
-    for i in same..chat.len() {
-        let e = chat[i]
-        let rows = nib.Mac.wrap(e.text, PANE_WIDTH, PANE_SIZE, e.who == .Owner)
-        let n = rows.len() + 1
-        for r in move rows { p.lines.push(PaneLine { tone: tone_of(e.who), text: r.trim_end() }) }
-        p.lines.push(PaneLine { tone: tone_of(e.who), text: "" })
-        p.wrapped.push(Wrapped { len: e.text.len(), count: n })
-    }
-    // Reading further up stays put while new lines arrive below.
-    if p.up > 0.0 && p.lines.len() > before { p.up += (p.lines.len() - before).to_f32() }
-    p.scroll(0.0)
 }
 
 /// The width inside the card that holds a question. A row wider than this would lose its end.
@@ -60,8 +28,8 @@ pub fn Pane.of_ask(a: nib.Ask) -> Pane needs { nib.Mac } {
     let number: u64 = 0
     for l in a.lines {
         if l.mark == .Plain { number += 1 }
-        let (tone, sign): (Tone, str) = match l.mark { .Plain => (.Nib, "$number │ "), .Out => (.Out, "− "), .In => (.In, "+ "), .Note => (.Note, "") }
-        let rows = nib.Mac.wrap(l.text, ASK_WIDTH, PANE_SIZE, false)
+        let (tone, sign): (Tone, str) = match l.mark { .Plain => (.Plain, "$number │ "), .Out => (.Out, "− "), .In => (.In, "+ "), .Note => (.Note, "") }
+        let rows = nib.Mac.wrap(l.text, ASK_WIDTH, PANE_SIZE)
         for i in 0..rows.len() { p.lines.push(PaneLine { tone, text: "${if i == 0 { sign } else { "↪ " }}${spaces_counted(rows[i])}" }) }
     }
     p.up = nib.since(p.lines.len(), PANE_ROWS).to_f32()

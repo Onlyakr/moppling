@@ -36,7 +36,10 @@ With Reduce Motion on, each state must still be readable from its still pose.
 - **Groups are cards** of `#161616` with 16 point corners. The next request is one card: its words, files, folder, voice and send button.
 - **Space comes in steps of four.** Pages have 20 points at the sides and 12 between groups. Things in a group sit 4 to 8 apart.
 - **One question at a time.** The maker asks who, then shape, eyes, colour and extra. The tabs jump between parts, and the white button leads on from the same place each time.
-- **Send and Stop share a place**, because only one of them ever makes sense.
+- **Place says who speaks.** The owner's words are a bubble on the right, at most three quarters wide. Nib's reply is plain text on the left, across the page. What Nib did on the way is one quiet line with an icon.
+- **What can be done with a reply stands under it**, and only once the turn is over: copy, and try again for the newest.
+- **The field grows with its words** to five rows, then scrolls. Return sends, and Shift Return starts a line.
+- **Send and Stop share a place.** It is Stop while Nib works and the field is empty, and Send once there are words.
 
 ## Motion
 

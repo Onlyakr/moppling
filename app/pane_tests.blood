@@ -8,35 +8,21 @@ test "wrapping loses nothing, whatever the text holds" {
         let long: str = ""
         for _i in 0..400u64 { long.push("ผู้ใหญ่ที่ปั๊มน้ำมีน้ำใจ ") }
         for text in ["", "a", "\u{feff}ราคา 5 บาท!", "\u{feff}สวัสดี hello", "👩‍👩‍👧 family 🇹🇭 x", "e\u{301}e\u{301}", "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", long.clone()] {
-            for bold in [false, true] { assert joined(nib.Mac.wrap(text, 420.0, 13.5, bold)) == text }
+            assert joined(nib.Mac.wrap(text, 420.0, 13.5)) == text
+            // Faces change where a row ends, and still lose nothing.
+            let marks: Vec<nib.Styled> = [nib.Styled { from: 0, to: text.floor_char_boundary(text.len() / 2), face: .Bold }, nib.Styled { from: text.floor_char_boundary(text.len() / 2), to: text.len(), face: .Mono }]
+            let ends = nib.Mac.wrap_marked(text, marks, 420.0, 13.5)
+            assert ends[ends.len() - 1] == text.len()
+            for i in 1..ends.len() { assert ends[i] > ends[i - 1] && text.floor_char_boundary(ends[i]) == ends[i] }
         }
-        assert nib.Mac.wrap("one\n\ntwo\n", 420.0, 13.5, false) == ["one", "", "two", ""]
-        assert nib.Mac.wrap(long, 420.0, 13.5, false).len() > 20
+        assert nib.Mac.wrap("one\n\ntwo\n", 420.0, 13.5) == ["one", "", "two", ""]
+        assert nib.Mac.wrap(long, 420.0, 13.5).len() > 20
         // Half a megabyte on one line takes a moment, not many seconds.
         let huge: str = ""
         while huge.len() < 500_000 { huge.push("word น้ำ ") }
         let before = std.sys.Clock.now()
-        assert joined(nib.Mac.wrap(huge, 420.0, 13.5, false)) == huge
+        assert joined(nib.Mac.wrap(huge, 420.0, 13.5)) == huge
         assert std.sys.Clock.now() - before < 3_000_000_000
-    }
-}
-
-test "the pane follows the end, holds its place when scrolled up, and drops replaced messages" {
-    provide { nib.mac.Native, nib.mac.Live } {
-        let p = nib.app.Pane {}
-        let chat: Vec<nib.Entry> = [nib.Entry { who: .Nib, text: "" }]
-        for i in 0..40u64 { chat[0].text.push("line $i\n"); p.show(chat, 0) }
-        let (_, end) = p.view()
-        assert end == p.lines.len()
-        p.scroll(-5.0)
-        let (first, _) = p.view()
-        chat[0].text.push("more\n")
-        p.show(chat, 0)
-        assert p.view().0 == first
-        p.scroll(1000.0)
-        assert p.view().1 == p.lines.len()
-        p.show([nib.Entry { who: .Nib, text: chat[0].text.replace("line", "LINE") }], 1)
-        assert p.lines[0].text == "LINE 0"
     }
 }
 
@@ -72,7 +58,7 @@ test "wrapped text and a new line never look the same, and every row fits" {
         assert nib.app.ASK_ROOM == nib.app.WIDTH - 2.0 * nib.app.EDGE - 2.0 * nib.app.CARD_SIDE
         for c in [move lines, long.clone(), "x$wide; rm y", "ผู้ใหญ่ที่ปั๊มน้ำ$long", "$words$wide"] {
             // One line when wrapped again at the width of the pane: it is drawn as one line.
-            for r in shown(c) { assert nib.Mac.wrap(r, nib.app.ASK_ROOM, nib.app.PANE_SIZE, false).len() == 1 }
+            for r in shown(c) { assert nib.Mac.wrap(r, nib.app.ASK_ROOM, nib.app.PANE_SIZE).len() == 1 }
         }
         assert shown("x$wide; rm y")[0].contains("spaces⟩")
     }

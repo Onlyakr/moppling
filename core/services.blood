@@ -30,6 +30,9 @@ pub fn Voice.trouble(v: Voice, l: Language) -> str {
     }
 }
 
+/// What the owner does in the field for requests.
+@derive(Copy, Eq, Show) pub enum Typed { Changed, Send, Escape, PageUp, PageDown, Talk, Hush, Leave, LeaveBack, Recall, NewChat, Here }
+
 pub service Mac {
     /// Takes over the island window once it exists.
     fn adopt_island() -> bool
@@ -61,8 +64,26 @@ pub service Mac {
     fn worked_ns() -> u64
     /// Milliseconds that nobody can set, counting time asleep.
     fn steady_ms() -> u64
-    /// Breaks `text` into lines no wider than `width` points, between words in any language.
-    fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> from {}
+    /// Breaks `text` into rows no wider than `width` points, between words in any language.
+    fn wrap(text: str, width: f32, size: f32) -> Vec<str> from {}
+    /// The same for one line in several faces. Returns where each row ends, in bytes.
+    fn wrap_marked(line: str, marks: Vec<Styled>, width: f32, size: f32) -> Vec<u64> from {}
+    fn width(text: str, size: f32) -> f32
+    /// Shows the field for requests at `x`, `y` from the island's top left. Not `seen` means it has its place, and shows later.
+    fn show_field(x: f32, y: f32, w: f32, h: f32, seen: bool)
+    fn hide_field()
+    /// Gives the keyboard to the field, or to the rest of the island.
+    fn focus_field(on: bool)
+    /// What happened in the field since the last call, one at a time.
+    fn typed() -> Option<Typed> from {}
+    /// How many rows the text in the field takes.
+    fn field_rows() -> u64
+    fn field_text() -> str from {}
+    fn write_field(text: str)
+    /// The next picture pasted into the field, as `picture` makes it.
+    fn pasted() -> Option<Vec<u8>> from {}
+    /// Puts `text` on the clipboard.
+    fn copy(text: str)
     fn login() -> Login
     /// Listens until `stop_listening`, on this Mac only.
     fn listen(l: Language)

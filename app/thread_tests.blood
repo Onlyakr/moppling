@@ -1,0 +1,103 @@
+/// The conversation on screen, laid out with the real CoreText.
+namespace nib.app.thread_tests
+
+fn total(t: nib.app.Thread) -> f32 { let sum: f32 = 0.0; for r in t.rows { sum += r.h }; sum }
+
+fn talk(n: u64) -> nib.Model {
+    let m = nib.Model { asked: "x" }
+    for i in 0..n { m.chat.push(nib.Entry { who: .Owner, text: "question $i" }); m.chat.push(nib.Entry { who: .Nib, text: "**answer** $i" }) }
+    m
+}
+
+test "rows laid out piece by piece are the rows laid out at once" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let whole = "# Plan\nซื้อ **ปั๊มน้ำ** แล้วรอ `ls -la` สักครู่ ผู้ใหญ่ที่อยู่ใกล้ปั๊มน้ำมันนั้นมีน้ำใจ\n\n- one\n- two\n```\ncode here\n```\nend"
+        let m = talk(2)
+        m.run = .Replying
+        m.chat.push(nib.Entry { who: .Nib, text: "" })
+        let grown = nib.app.Thread {}
+        let at: u64 = 0
+        while at < whole.len() {
+            let next = whole.next_grapheme(at)
+            m.chat[m.chat.len() - 1].text.push(whole[at..next])
+            at = next
+            grown.show(m)
+            assert std.f32.abs(total(grown) - grown.height) < 0.1
+        }
+        m.run = .None
+        grown.show(m)
+        let once = nib.app.Thread {}
+        once.show(m)
+        assert grown.rows.len() == once.rows.len() && std.f32.abs(grown.height - once.height) < 0.1
+        for i in 0..once.rows.len() { assert grown.rows[i].spans == once.rows[i].spans && grown.rows[i].kind == once.rows[i].kind }
+    }
+}
+
+test "the view follows the end, and holds its place for a reader further up" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let m = talk(30)
+        let t = nib.app.Thread {}
+        t.show(m)
+        let parts = t.view(nib.app.THREAD_H)
+        assert parts[parts.len() - 1].row == t.rows.len() - 1
+        t.scroll(-200.0)
+        let first = t.view(nib.app.THREAD_H)[0].row
+        m.chat.push(nib.Entry { who: .Owner, text: "one more" })
+        t.show(m)
+        assert t.view(nib.app.THREAD_H)[0].row == first
+        t.scroll(-100_000.0)
+        assert t.view(nib.app.THREAD_H)[0].row == 0
+        t.scroll(100_000.0)
+        assert t.up == 0.0
+        m.chat = [nib.Entry { who: .Owner, text: "new" }]
+        m.chat_round += 1
+        t.show(m)
+        assert t.view(nib.app.THREAD_H)[0].row == 0 && std.f32.abs(total(t) - t.height) < 0.1
+    }
+}
+
+test "what is in view fills the view exactly, wherever it is" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let t = nib.app.Thread {}
+        t.show(talk(20))
+        for i in 0..200u64 {
+            t.up = i.to_f32() * 3.7
+            t.scroll(0.0)
+            let sum: f32 = 0.0
+            for p in t.view(nib.app.THREAD_H) { sum += p.h }
+            assert std.f32.abs(sum - nib.app.THREAD_H) < 0.1
+        }
+    }
+}
+
+test "only a finished turn can be copied, and only the last one tried again" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let m = talk(2)
+        let t = nib.app.Thread {}
+        t.show(m)
+        let seen = [r.kind for r in t.rows if r.kind is .Tools(_)]
+        assert seen == [nib.app.RowKind.Tools(.Copy), .Tools(.Both)]
+        m.run = .Replying
+        t.show(m)
+        assert [r.kind for r in t.rows if r.kind is .Tools(_)] == [nib.app.RowKind.Tools(.Copy)]
+        m.run = .None
+        m.chat.push(nib.Entry { who: .Note, text: "It broke." })
+        t.show(m)
+        assert t.rows[t.rows.len() - 1].kind == .Tools(.Again)
+    }
+}
+
+test "no row is wider than its place" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let long: str = ""
+        for _i in 0..300u64 { long.push("ผู้ใหญ่ W ") }
+        let m = nib.Model { chat: [nib.Entry { who: .Owner, text: long.clone(), files: [long.clone()] }, nib.Entry { who: .Nib, text: "- $long" }] }
+        let t = nib.app.Thread {}
+        t.show(m)
+        for r in t.rows {
+            if r.spans.len() == 0 { continue }
+            let room = if r.kind == .Owner { r.w - 26.0 - (if r.lead != "" { 20.0 } else { 0.0 }) } else { nib.app.THREAD_W - r.x }
+            assert nib.Mac.width(r.spans[0].text.trim_end(), 13.5) <= room + 1.0 && r.w <= 331.5
+        }
+    }
+}

@@ -108,3 +108,43 @@ test "long names keep both ends" {
     assert nib.middle("quarterly-report-2026-final.txt", 15) == "quarter…nal.txt"
     assert nib.middle("ผู้ใหญ่ที่ปั๊มน้ำ", 40) == "ผู้ใหญ่ที่ปั๊มน้ำ"
 }
+
+test "a request sent during a run waits its turn, and can be taken back" {
+    let m = started("a")
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    assert !m.on(.Ask(" b "), T0).contains(.StartRun(nib.Job { prompt: "b" })) && m.next == .Some("b")
+    let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
+    let went = m.on(.Gone { why: "" }, T0)
+    assert went.contains(.StartRun(nib.Job { prompt: "b", resume: .Some("s") })) && m.next is .None && m.asked == "b"
+    let _ = m.on(.Ask("c"), T0)
+    let _ = m.on(.TakeBack, T0)
+    let _ = m.on(.Stop, T0)
+    let _ = m.on(.Gone { why: "" }, T0)
+    assert !m.busy() && m.asked == "b"
+}
+
+test "another conversation drops what waited for the last one" {
+    for leave in [nib.Msg.NewChat, nib.Msg.Chose { path: "/v", why: "" }] {
+        let m = started("a")
+        let _ = m.on(.Hear(.Began { session: "s" }), T0)
+        let _ = m.on(.Ask("b"), T0)
+        let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
+        let _ = m.on(leave.clone(), T0)
+        let _ = m.on(.Gone { why: "" }, T0)
+        assert !m.busy() && m.chat.len() == 0
+    }
+}
+
+test "trying again sends the same words and files" {
+    let m = nib.Model {}
+    let _ = m.on(.Attach(nib.Attached { name: "f", path: "/f", text: .Some("x") }), T0)
+    let first = m.on(.Ask("a"), T0)
+    let _ = m.on(.Gone { why: "no luck" }, T0)
+    assert m.on(.Again, T0) == first
+}
+
+test "what Nib did on the way stands in the chat in plain words" {
+    assert nib.deed("Edit", "/w/a b/note.txt") == nib.Entry { who: .Did(.Write), text: "Writing note.txt" }
+    assert nib.deed("Bash", "ls\nrm") == nib.Entry { who: .Did(.Run), text: "Command: ls" }
+    assert nib.deed("Grep", "น้ำ") == nib.Entry { who: .Did(.Find), text: "Looking for น้ำ" }
+}

@@ -3,9 +3,22 @@ namespace nib
 
 @derive(Copy, Eq, Show) pub enum Page { Focus, Chat, Chats, Look, Settings }
 
-@derive(Copy, Eq, Show) pub enum Who { Owner, Nib, Note }
+/// `Did` is something Nib did on the way to its reply.
+@derive(Copy, Eq, Show) pub enum Who { Owner, Nib, Note, Did(Deed) }
 
-@derive(Eq, Show) pub struct Entry { pub who: Who, pub text: str }
+@derive(Copy, Eq, Show) pub enum Deed { Read, Find, Run, Write }
+
+/// What a tool does, as an entry in the chat.
+pub fn deed(tool: str, what: str) -> Entry {
+    let short = clip(what.split("\n")[0], 120)
+    if tool == "Read" { return Entry { who: .Did(.Read), text: "Reading ${base_name(what)}" } }
+    if tool == "Edit" || tool == "Write" { return Entry { who: .Did(.Write), text: "Writing ${base_name(what)}" } }
+    if tool == "Bash" { return Entry { who: .Did(.Run), text: "Command: $short" } }
+    Entry { who: .Did(.Find), text: "Looking for $short" }
+}
+
+/// `files` are the names of what went along with the owner's words.
+@derive(Eq, Show) pub struct Entry { pub who: Who, pub text: str, pub files: Vec<str> = [] }
 
 /// A conversation. Claude Code keeps what was said in it.
 @derive(Eq, Show, std.Json)
@@ -51,6 +64,10 @@ pub struct Model {
     /// The folder of the current run, and the call that waits for the owner.
     pub run_folder: Option<str> = .None
     pub ask: Option<Ask> = .None
+    /// A request sent while the last run was still busy. It goes as soon as that one is over.
+    pub next: Option<str> = .None
+    /// Files that went with the request before, to try it again.
+    pub asked_files: Vec<Attached> = []
     /// Files that go with the next request.
     pub files: Vec<Attached> = []
     /// The owner is choosing files or a folder in a macOS panel.
@@ -94,6 +111,10 @@ pub enum Msg {
     Finish
     /// Sends a request to Claude Code.
     Ask(str)
+    /// Sends the last request once more, with its files.
+    Again
+    /// Takes back the request that waits.
+    TakeBack
     Stop
     NewChat
     Continue(str)
@@ -203,11 +224,13 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             if kind == .Focus { m.happy_until = now + HAPPY_MS; out.push(.Announce("Focus finished")) }
             else { out.push(.Announce("Break finished")) }
         }
-        .Ask(text) => m.ask(text.trim(), now, mut out)
+        .Ask(text) => if m.run is .None { m.ask(text.trim(), now, mut out) } else if text.trim() != "" { m.next = .Some(if m.next is .Some(before) { "$before\n${text.trim()}" } else { text.trim().clone() }); out.push(.Announce("Nib gets to this next")) }
+        .Again => if m.run is .None && m.asked != "" { m.files = m.asked_files.clone(); m.ask(m.asked.clone(), now, mut out) }
+        .TakeBack => m.next = .None
         .Stop => m.stop(now, mut out)
-        .NewChat => if m.settled() { m.thread = .None; m.chat.clear(); m.chat_round += 1; m.page = .Chat }
+        .NewChat => if m.settled() { m.thread = .None; m.forget(); m.page = .Chat }
         .Continue(id) => if m.settled() {
-            m.chat_round += 1
+            m.forget()
             m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
             for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.keep_whole_files() } }
             m.thread = .Some(id)
@@ -244,9 +267,10 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Gone { why } => if !(m.run is .None) {
             m.ask = .None
             if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else if m.run is .Closing { .. } { m.run = .None } else { m.fail(if why == "" { "Claude Code ended without an answer." } else { why }, now, mut out) }
+            m.go_on(now, mut out)
         }
         .Tick => {
-            if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)) }
+            if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)); m.go_on(now, mut out) }
             if m.ask is .Some(a) && since(now, a.since) >= ASK_MS {
                 m.deny(mut out)
                 m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Nib said no." })
@@ -265,9 +289,7 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     if text == "" || !(m.run is .None) { return }
     m.page = .Chat
     m.asked = text.clone()
-    let shown = text.clone()
-    for f in m.files { shown.push("\n+ ${visible(f.name)}") }
-    m.chat.push(Entry { who: .Owner, text: move shown })
+    m.chat.push(Entry { who: .Owner, text: text.clone(), files: [f.name.clone() for f in m.files] })
     m.trim_chat()
     m.run = .Starting
     m.run_folder = m.folder.clone()
@@ -275,7 +297,22 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     m.happy_until = 0
     let _ = now
     out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone() }))
-    m.files.clear()
+    m.asked_files = std.mem.take(mut m.files)
+}
+
+/// Sends the request that waited for the last run to end.
+fn Model.go_on(mut m: Model, now: u64, mut out: Vec<Order>) {
+    let next = std.mem.replace(mut m.next, .None)
+    if m.run is .None && next is .Some(text) { m.ask(text, now, mut out) }
+}
+
+/// Empties the screen for another conversation.
+fn Model.forget(mut m: Model) {
+    m.chat.clear()
+    m.chat_round += 1
+    m.next = .None
+    m.asked = ""
+    m.asked_files.clear()
 }
 
 /// Another folder means another conversation, because Claude Code keeps them per folder.
@@ -283,8 +320,7 @@ fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
     if m.folder == folder { return }
     m.folder = move folder
     m.thread = .None
-    m.chat.clear()
-    m.chat_round += 1
+    m.forget()
     m.keep_whole_files()
     out.push(.SaveState)
 }
@@ -314,6 +350,7 @@ fn Model.answer(mut m: Model, id: u64, allow: bool, now: u64, mut out: Vec<Order
     // The Mac may have slept past the limit before the clock could say no.
     let in_time = since(now, a.since) < ASK_MS
     m.ask = .None
+    if !allow { m.chat.push(Entry { who: .Note, text: "You said no." }) }
     out.push(.Reply { id, allow: allow && in_time })
 }
 
@@ -358,7 +395,7 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
             m.chat[m.chat.len() - 1].text.push(text)
             m.trim_chat()
         }
-        .Using { tool, what } => m.run = .Working { what: if what == "" { tool } else { "$tool $what" } }
+        .Using { tool, what } => { let d = deed(tool, what); m.run = .Working { what: d.text.clone() }; m.chat.push(move d) }
         .Over { ok, note } => if ok {
             m.deny(mut out)
             if note != "" && (m.chat.len() == 0 || m.chat[m.chat.len() - 1].who != .Nib) { m.chat.push(Entry { who: .Nib, text: note }) }

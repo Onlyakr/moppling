@@ -5,6 +5,8 @@ namespace nib.app.preview
 /// Thai with marks stacked above and below, and no spaces to break at.
 const THAI: str = "ผู้ใหญ่ที่อยู่ใกล้ปั๊มน้ำมันนั้นมีน้ำใจ ช่วยซื้อก๋วยเตี๋ยวให้เด็กที่กำลังร้องไห้อยู่ริมถนน กตัญญูรู้คุณต่อผู้มีพระคุณ ทั้งนี้ทั้งนั้นก็ขึ้นอยู่กับว่าเขาจะเชื่อฟังคำเตือนหรือไม่ ปู่ย่าเคยเล่าว่าเมื่อก่อนหมู่บ้านนี้ไม่มีไฟฟ้า\nMixed: ราคา 1,250 บาท at 10:30 น.\n"
 
+const MARKED: str = "## Biggest costs\nMost went to **food** and **ค่าน้ำมัน**, from `budget.csv`:\n\n- **Food**: 8,200 baht, which is more than last month because of two dinners out\n- **Petrol**: 3,100 baht\n  - half of it in one week\n\n```\nfood    8200\npetrol  3100\n```\nWant me to compare it with last month?\n"
+
 const LONG: str = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
 
 /// Invented states, one per screen worth looking at.
@@ -29,6 +31,23 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
         if name == "long" { for _i in 0..6u64 { let _ = s.model.on(.Hear(.Said { text: THAI }), now) } }
         else { let _ = s.model.on(.Hear(.Over { ok: true, note: "" }), now) }
     }
+    if name == "talk" || name == "waits" {
+        let _ = s.model.on(.Attach(nib.Attached { name: "budget.csv", path: "/b", text: .Some("x") }), now)
+        let _ = s.model.on(.Ask("ช่วยดูงบเดือนนี้ให้หน่อย ว่าผู้ใหญ่ที่บ้านใช้จ่ายเรื่องไหนมากที่สุด แล้วสรุปมาให้สั้นๆ"), now)
+        let _ = s.model.on(.Hear(.Began { session: "example" }), now)
+        let _ = s.model.on(.Hear(.Using { tool: "Read", what: "/w/budget.csv" }), now)
+        let _ = s.model.on(.Hear(.Using { tool: "Bash", what: "Add up the rows" }), now)
+        let _ = s.model.on(.Hear(.Said { text: MARKED }), now)
+        let _ = s.model.on(.Hear(.Over { ok: true, note: "" }), now)
+        if name == "waits" {
+            let _ = s.model.on(.Gone { why: "" }, now)
+            let _ = s.model.on(.Ask("And last month?"), now)
+            let _ = s.model.on(.Hear(.Began { session: "example" }), now)
+            let _ = s.model.on(.Ask("Then draw a chart of both"), now)
+            s.request = "The field grows with what is written in it,\nup to five rows,\nand scrolls after that."
+            s.request_rows = 3
+        }
+    }
     if name == "files" {
         let _ = s.model.on(.Attach(nib.Attached { name: "บันทึกประชุม.txt", path: "/a", text: .Some("x") }), now)
         let _ = s.model.on(.Attach(nib.Attached { name: "budget.csv", path: "/b", text: .Some("x") }), now)
@@ -50,7 +69,7 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
     if name == "settings" { s.model.page = .Settings }
     if name == "recording" { s.model.page = .Settings; s.recording = true; s.held = "⌃⌥" }
     if name == "folder" { s.model.page = .Chat; s.model.folder = .Some("/w/งานออกแบบ ปี 2026") }
-    s.pane.show(s.model.chat, 0)
+    s.thread.show(s.model)
     s.settle(1000, now)
     s
 }

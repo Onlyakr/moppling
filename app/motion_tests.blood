@@ -20,12 +20,12 @@ test "the first message opens the chat with its field on the edge all the way" {
     provide { nib.mac.Native, nib.mac.Live } {
         let s = nib.app.preview.scene("chat")
         s.model.chat = []
-        s.pane = nib.app.Pane {}
+        s.thread = nib.app.Thread {}
         let w = ui.Scene.open<nib.app.Act>(4096, nib.app.WIDTH, 700.0)
         let sh = ui.FakeShell {}
         let ns: u64 = 1_000_000_000
         for i in 0..60u64 {
-            if i == 20 { s.model.chat = [nib.Entry { who: .Owner, text: "hello" }]; s.pane.show(s.model.chat, 9) }
+            if i == 20 { s.model.chat = [nib.Entry { who: .Owner, text: "hello" }]; s.model.chat_round = 9; s.thread.show(s.model) }
             ns += FRAME_NS
             w.input_with(mut s, .Tick { now_ns: ns }, nib.app.draw_island, { mut _s, move _a, move c => move c })
             let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
@@ -42,12 +42,17 @@ test "every page ends inside the island, with trouble with the voice too" {
         for v in [nib.Voice.Quiet, nib.Voice.Refused, nib.Voice.NoModel, nib.Voice.NoBundle] {
             let s = nib.app.preview.scene("files")
             s.voice = v
+            s.request_rows = 3
             let (width, height) = s.wanted_size()
             let w = ui.Scene.open<nib.app.Act>(4096, width, height)
             let sh = ui.FakeShell {}
             let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
             let seen = look(w)
             assert std.f32.abs(seen.shape_end - 20.0 - seen.field_end) < 1.5
+            // macOS puts its field where the page leaves room for it.
+            let .Some(at) = s.field_place() else { assert false; return }
+            let .Some(room) = w.rect_of(nib.app.composer().child("request")) else { assert false; return }
+            assert std.f32.abs(at.y - 7.0 - room.y) < 1.5 && std.f32.abs(at.h + 14.0 - room.h) < 0.5 && std.f32.abs(at.x - 12.0 - room.x) < 0.5 && std.f32.abs(at.w + 24.0 - room.w) < 0.5
         }
     }
 }

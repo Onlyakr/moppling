@@ -50,8 +50,12 @@ int32_t nib_island_adopt(void) {
 
 NSWindow *nib_island(void) { return g_island; }
 
-// Gives the keys to Blood's own view.
+// Gives the keys to the field for requests while it shows, and to Blood's own view otherwise.
 void nib_island_type(void) {
+    if (nib_writing()) [g_island makeFirstResponder:nib_writing()]; else nib_island_type_in_blood();
+}
+
+void nib_island_type_in_blood(void) {
     for (NSView *v in g_island.contentView.subviews) {
         if ([v conformsToProtocol:@protocol(NSTextInputClient)]) [g_island makeFirstResponder:v];
     }

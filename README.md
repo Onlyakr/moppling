@@ -27,6 +27,8 @@ To keep it, copy `build/Nib.app` to your Applications folder and open it there. 
 - Click the notch, or press Control Option N, to open Nib. Escape, a click under the notch, or a click in another app closes it.
 - **Focus** starts 25 minutes on a task, then 5 of break, and adds up today.
 - **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny.
+- Return sends, and Shift Return starts a new line. A request sent while Nib still works waits its turn. In an empty field, the up arrow brings back the last request. Command N starts a new chat.
+- Paste a picture or a file into the field to send it along.
 - Escape or **Stop** ends a run.
 - **Files or folder**, the plus button in Chat, takes text files, pictures and PDFs to send along, or a folder for Claude to work in. Files can also be dropped on Nib.
 - Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nib was built on, so choose English there.

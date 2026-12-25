@@ -11,6 +11,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **6. Hardening.** [Evidence](evidence/m6.md). Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
 - [x] **7. Polish.** [Evidence](evidence/m7.md). Asked for by the owner after milestone 6: icons, grouping, space and motion.
 - [x] **8. After the owner's first look.** [Evidence](evidence/m8.md). The maker in steps, files and pictures, a recorded shortcut.
+- [x] **9. A chat that is easy to follow.** [Evidence](evidence/m9.md). Who said what, many-line requests, and a turn that flows into the next.
 
 ## Security audit skill
 
@@ -72,6 +73,9 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
 - **A dropped or picked file goes along as a copy.** Text up to 200 KB, PDFs up to 10 MB, and pictures, which Nib makes smaller and strips of place and camera. Claude Code gets no access to where it came from. Any other file must be in the folder.
 - **Requests go to Claude Code as one line of JSON on stdin**, because plain text cannot carry a picture.
+- **The field for requests is macOS's `NSTextView`,** laid over the place Blood leaves for it. Blood's own field holds one line, and its editor needs calls the app runner does not offer. The field reports what happened and Blood decides. Pictures of the app are drawn without it.
+- **A request sent during a run waits for its end.** One waits at a time, and a second one joins it. It can be taken back.
+- **Replies show the Markdown Claude uses most:** headings, lists, bold and code. Anything else stays as written, so nothing is lost.
 - **The maker asks one thing at a time:** a character first, then shape, eyes, colour and extra. All at once was too much to choose from.
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
 - **Sounds are made from notes in `core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
