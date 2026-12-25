@@ -121,6 +121,11 @@ const tests = {
     const p = await visit("/#asks");
     await p.waitForTimeout(600);
     check("a link to a part lands there", (await place(p)) === "It asks");
+    await toEnd(p);
+    await p.waitForTimeout(300);
+    await p.evaluate(() => { location.hash = "#faces"; });
+    await p.waitForTimeout(900);
+    check("so does an address typed later", (await place(p)) === "Faces" && (await p.evaluate(() => Math.round(document.getElementById("faces").getBoundingClientRect().top))) === 0);
     await p.focus(".ears");
     await p.keyboard.press("Enter");
     await p.waitForTimeout(300);
@@ -169,7 +174,10 @@ const tests = {
     check("they fall asleep", (await face(p, ".giant")) === "sleep");
   },
 };
-await Promise.all(Object.entries(tests).map(([name, run]) => run().catch((e) => check(name, false, e.message.split("\n")[0]))));
+const run = (name) => tests[name]().catch((e) => check(name, false, e.message.split("\n")[0]));
+// Alone, or it would time the other tests as well.
+await run("speed");
+await Promise.all(Object.keys(tests).filter((name) => name !== "speed").map(run));
 await browser.close();
 server.close();
 if (failed) process.exit(1);

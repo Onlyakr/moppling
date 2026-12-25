@@ -143,6 +143,10 @@ const { home, look } = Astro.props;
     scrollTo({ top: startOf(to) });
     to.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
   });
-  const start = location.hash && document.getElementById(location.hash.slice(1));
-  if (start && all().includes(start)) scrollTo({ top: startOf(start), behavior: "instant" });
+  function land() {
+    const to = location.hash && document.getElementById(location.hash.slice(1));
+    if (to && all().includes(to)) scrollTo({ top: startOf(to), behavior: "instant" });
+  }
+  addEventListener("hashchange", land);
+  land();
 </script>
