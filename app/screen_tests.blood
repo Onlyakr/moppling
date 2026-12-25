@@ -11,6 +11,8 @@ layer QuietMac: nib.Mac {
     fn wake_fd() -> i32 { -1 }
     fn follow_pointer(_on: bool) {}
     fn drain() {}
+    fn music() -> nib.Music { nib.Music {} }
+    fn control_music(_c: nib.Control) {}
     fn play(_wav: Vec<u8>) {}
     fn dropped_file() -> Option<str> { .None }
     fn login() -> nib.Login { .Off }

@@ -68,6 +68,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             s.pane.up = 0.0
         }
         .Scroll(lines) => if s.model.ask.is_some() { s.ask_pane.scroll(lines) } else { s.pane.scroll(lines) }
+        .Music(c) => nib.Mac.control_music(c)
         .Pump => pump(mut s, wall)
         .Shrink(round) => s.shrink(round)
         .Focused(on) => {
@@ -158,6 +159,7 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
 fn sense(mut s: State) needs { nib.Mac, std.sys.Clock } {
     s.day_ms = day_start(wall_ms())
     s.reduced = nib.Mac.reduce_motion()
+    s.music = nib.Mac.music()
     s.notch = nib.Mac.notch()
     if s.mood != .Idle || s.reduced { s.gaze = nib.Pt { x: 0.0, y: 0.0 }; return }
     let p = nib.Mac.pointer()
