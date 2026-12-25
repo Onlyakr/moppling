@@ -1,7 +1,30 @@
 /// The one state machine. What the island shows, how Nib looks and what is announced all follow from `Model`.
 namespace nib
 
-@derive(Copy, Eq, Show) pub enum Page { Focus, Look }
+@derive(Copy, Eq, Show) pub enum Page { Focus, Chat, Chats, Look, Settings }
+
+@derive(Copy, Eq, Show) pub enum Who { Owner, Nib, Note }
+
+@derive(Eq, Show) pub struct Entry { pub who: Who, pub text: str }
+
+/// A conversation. Claude Code keeps what was said in it.
+@derive(Eq, Show, std.Json)
+pub struct Thread { pub id: str, pub title: str, pub folder: Option<str> = .None, pub at: u64 }
+
+/// The one run that may be going on.
+@derive(Eq, Show)
+pub enum Run {
+    None
+    /// Started, but Claude Code has not said how it is set up.
+    Starting
+    Thinking
+    Replying
+    Working { what: str }
+    /// Asked to stop at `asked`, and how firmly.
+    Stopping { asked: u64, step: Stop }
+}
+
+@derive(Copy, Eq, Show) pub enum Stop { Interrupt, Terminate, Kill }
 
 pub struct Model {
     pub open: bool = false
@@ -14,6 +37,18 @@ pub struct Model {
     pub touched_ms: u64 = 0
     /// Nib celebrates until then.
     pub happy_until: u64 = 0
+    /// Nib shows that something failed until then.
+    pub sad_until: u64 = 0
+    pub run: Run = .None
+    pub chat: Vec<Entry> = []
+    pub threads: Vec<Thread> = []
+    /// The conversation the next request continues.
+    pub thread: Option<str> = .None
+    pub shortcut: Shortcut = Shortcut {}
+    /// Whether macOS accepted the shortcut.
+    pub shortcut_ok: bool = true
+    /// The request the current run answers.
+    pub asked: str = ""
 }
 
 @derive(Eq, Show)
@@ -25,26 +60,54 @@ pub enum Msg {
     Wear(Look)
     /// Any random number picks a look.
     Surprise(u64)
+    Bind(Shortcut)
+    Bound(bool)
+    /// Someone set the Mac's clock, by this many milliseconds.
+    ClockMoved { by: i64 }
+    /// Escape stops a run first, and closes the island after that.
+    Escape
     /// Starts 25 minutes on the named task.
     Start(str)
     Pause
     Resume
     /// Ends the focus or the break now.
     Finish
+    /// Sends a request to Claude Code.
+    Ask(str)
+    Stop
+    NewChat
+    Continue(str)
+    /// Lines from the run, understood.
+    Hear(Heard)
+    /// The run's process is gone.
+    Gone { why: str }
     /// Time has passed. Nothing the owner did.
     Tick
 }
 
 /// Work for the outside world, in order.
 @derive(Eq, Show)
-pub enum Order { TakeKeys, GiveKeys, SaveState, SaveStretches, Announce(str) }
+pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut) }
 
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
+const SAD_MS: u64 = 6_000
+/// How long a run may take to obey before Nib gets firmer.
+const STOP_STEP_MS: u64 = 3_000
+const THREADS_KEPT: u64 = 50
+const CHAT_BYTES: u64 = 400_000
 const TASK_BYTES: u64 = 200
 pub const UNNAMED: str = "Focus"
 
+pub fn Model.busy(m: Model) -> bool { !(m.run is .None) }
+
 pub fn Model.mood(m: Model, now: u64) -> Mood {
+    match m.run {
+        .Starting | .Thinking | .Replying | .Stopping { .. } => return .Thinking
+        .Working { .. } => return .Working
+        .None => {}
+    }
+    if now < m.sad_until { return .Oops }
     if now < m.happy_until { return .Done }
     if m.timer is .Running { kind: .Focus, .. } { return .Focus }
     if !m.open && m.timer is .Off && since(now, m.touched_ms) >= SLEEP_AFTER_MS { return .Sleeping }
@@ -52,8 +115,9 @@ pub fn Model.mood(m: Model, now: u64) -> Mood {
 }
 
 pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
+    if msg is .ClockMoved { by } { m.shift(by); return [.SaveState] }
     let out = m.catch_up(now)
-    if msg != .Tick { m.touched_ms = now }
+    if !(msg is .Tick | .Hear(_) | .Gone { .. } | .Bound(_)) { m.touched_ms = now }
     match move msg {
         .Open => open(mut m, mut out)
         .Close => close(mut m, mut out)
@@ -61,6 +125,10 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Show(p) => m.page = p
         .Wear(k) => { m.look = k; out.push(.SaveState) }
         .Surprise(n) => { m.look = Look.pick(n); out.push(.SaveState) }
+        .Bind(k) => { m.shortcut = k; out.push(.BindShortcut(k)); out.push(.SaveState) }
+        .Bound(ok) => m.shortcut_ok = ok
+        .ClockMoved { .. } => {}
+        .Escape => if m.busy() && !(m.run is .Stopping { .. }) { m.stop(now, mut out) } else { close(mut m, mut out) }
         .Start(task) => if m.timer.kind() != .Some(.Focus) {
             let named = clip(task.trim(), TASK_BYTES)
             m.task = if named == "" { UNNAMED.clone() } else { move named }
@@ -70,7 +138,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             out.push(.Announce("Focus started: ${m.task}"))
         }
         .Pause => if m.timer is .Running { kind, .. } {
-            m.bank(now, mut out)
+            m.bank(now)
             m.timer = .Paused { kind, left: m.timer.left(now) }
             out.push(.SaveState)
             out.push(.Announce("Paused"))
@@ -81,24 +149,135 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             out.push(.Announce("Resumed"))
         }
         .Finish => if m.timer.kind() is .Some(kind) {
-            m.bank(now, mut out)
+            m.bank(now)
             m.timer = .Off
             out.push(.SaveState)
             if kind == .Focus { m.happy_until = now + HAPPY_MS; out.push(.Announce("Focus finished")) }
             else { out.push(.Announce("Break finished")) }
         }
-        .Tick => {}
+        .Ask(text) => m.ask(text.trim(), now, mut out)
+        .Stop => m.stop(now, mut out)
+        .NewChat => if m.run is .None { m.thread = .None; m.chat.clear(); m.page = .Chat }
+        .Continue(id) => if m.run is .None {
+            m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
+            m.thread = .Some(id)
+            m.page = .Chat
+        }
+        .Hear(h) => m.hear(move h, now, mut out)
+        .Gone { why } => if !(m.run is .None) {
+            if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else { m.fail(if why == "" { "Claude Code ended without an answer." } else { why }, now, mut out) }
+        }
+        .Tick => if m.run is .Stopping { asked, step } && since(now, asked) >= STOP_STEP_MS {
+            let next: Stop = if step == .Interrupt { .Terminate } else { .Kill }
+            m.run = .Stopping { asked: now, step: next }
+            out.push(.StopRun(next))
+        }
     }
     out
 }
+
+fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
+    if text == "" || !(m.run is .None) { return }
+    m.page = .Chat
+    m.asked = text.clone()
+    m.chat.push(Entry { who: .Owner, text: text.clone() })
+    m.trim_chat()
+    m.run = .Starting
+    m.sad_until = 0
+    m.happy_until = 0
+    let _ = now
+    out.push(.StartRun(Job { prompt: text.clone(), resume: m.thread.clone() }))
+}
+
+fn Model.stop(mut m: Model, now: u64, mut out: Vec<Order>) {
+    if m.run is .None | .Stopping { .. } { return }
+    m.run = .Stopping { asked: now, step: .Interrupt }
+    out.push(.StopRun(.Interrupt))
+    out.push(.Announce("Stopping"))
+}
+
+fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
+    if m.run is .None | .Stopping { .. } { return }
+    if m.run is .Starting && !(h is .Began { .. } | .Trouble { .. } | .Over { .. }) {
+        m.hear(.Trouble { why: "work before its setup report" }, now, mut out)
+        return
+    }
+    match move h {
+        .Began { session } => { m.run = .Thinking; m.remember(move session, now); out.push(.SaveThreads) }
+        .Trouble { why } => {
+            m.fail("Nib stopped this run. It loaded something unexpected: $why.", now, mut out)
+            m.run = .Stopping { asked: now, step: .Kill }
+            out.push(.StopRun(.Kill))
+        }
+        .Thinking => m.run = .Thinking
+        .Passage => { m.run = .Replying; m.chat.push(Entry { who: .Nib, text: "" }) }
+        .Said { text } => {
+            m.run = .Replying
+            if m.chat.len() == 0 || m.chat[m.chat.len() - 1].who != .Nib { m.chat.push(Entry { who: .Nib, text: "" }) }
+            m.chat[m.chat.len() - 1].text.push(text)
+            m.trim_chat()
+        }
+        .Using { tool, what } => m.run = .Working { what: if what == "" { tool } else { "$tool $what" } }
+        .Over { ok, note } => if ok {
+            m.run = .None
+            m.happy_until = now + HAPPY_MS
+            let said = if m.chat.len() > 0 { clip(m.chat[m.chat.len() - 1].text, 300) } else { "" }
+            out.push(.Announce("Nib replied. $said"))
+        } else { m.fail(if note == "" { "Something went wrong." } else { note }, now, mut out) }
+    }
+}
+
+fn Model.over(mut m: Model, who: Who, text: str) {
+    m.run = .None
+    m.chat.push(Entry { who, text: text.clone() })
+}
+
+fn Model.fail(mut m: Model, why: str, now: u64, mut out: Vec<Order>) {
+    m.over(.Note, why)
+    m.sad_until = now + SAD_MS
+    out.push(.Announce("That didn't work. $why"))
+}
+
+/// Puts the conversation at the top of the list, under the words that began it.
+fn Model.remember(mut m: Model, move id: str, now: u64) {
+    let title = clip(m.asked, 150)
+    let kept: Vec<Thread> = []
+    for t in m.threads {
+        if t.id == id || m.thread == .Some(t.id.clone()) { title = t.title.clone() } else if kept.len() + 1 < THREADS_KEPT { kept.push(t.clone()) }
+    }
+    m.threads = [Thread { id: id.clone(), title, at: now }]
+    for t in move kept { m.threads.push(move t) }
+    m.thread = .Some(move id)
+}
+
+/// Forgets the oldest messages on screen once there are too many to draw. Claude Code still has them.
+fn Model.trim_chat(mut m: Model) {
+    let total: u64 = 0
+    for e in m.chat { total += e.text.len() }
+    if total <= CHAT_BYTES { return }
+    let gone: u64 = 0
+    while total > CHAT_BYTES * 3 / 4 && gone + 1 < m.chat.len() { total -= m.chat[gone].text.len(); gone += 1 }
+    m.chat = m.chat.slice(gone, m.chat.len())
+}
+
+/// Moves every instant still in play along with the clock, so what is left stays the same.
+fn Model.shift(mut m: Model, by: i64) {
+    if m.timer is .Running { kind, from, ends } { m.timer = .Running { kind, from: moved(from, by), ends: moved(ends, by) } }
+    if m.run is .Stopping { asked, step } { m.run = .Stopping { asked: moved(asked, by), step } }
+    m.touched_ms = moved(m.touched_ms, by)
+    m.happy_until = moved(m.happy_until, by)
+    m.sad_until = moved(m.sad_until, by)
+}
+
+fn moved(at: u64, by: i64) -> u64 { if by >= 0 { at + by.to_u64() } else { since(at, (0 - by).to_u64()) } }
 
 fn open(mut m: Model, mut out: Vec<Order>) { if !m.open { m.open = true; out.push(.TakeKeys) } }
 
 fn close(mut m: Model, mut out: Vec<Order>) { if m.open { m.open = false; out.push(.GiveKeys) } }
 
-/// Saves the stretch the running timer has covered.
-fn Model.bank(mut m: Model, now: u64, mut out: Vec<Order>) {
-    if m.timer.covered(m.task, now) is .Some(s) { m.stretches.push(s.clone()); out.push(.SaveStretches) }
+/// Keeps the stretch the running timer has covered. The caller saves it together with the timer.
+fn Model.bank(mut m: Model, now: u64) {
+    if m.timer.covered(m.task, now) is .Some(s) { m.stretches.push(s.clone()) }
 }
 
 /// Lets every period that ended before `now` end when it was due, however long the Mac slept.
@@ -106,7 +285,7 @@ fn Model.bank(mut m: Model, now: u64, mut out: Vec<Order>) {
 fn Model.catch_up(mut m: Model, now: u64) -> Vec<Order> {
     let out: Vec<Order> = []
     while m.timer is .Running { kind, ends, .. } && now >= ends {
-        m.bank(now, mut out)
+        m.bank(now)
         if kind == .Focus {
             m.timer = Timer.start(.Break, ends)
             m.happy_until = ends + HAPPY_MS

@@ -1,36 +1,57 @@
 /// The files Nib keeps, as text. Each carries a version, and one Nib cannot read is set aside, never overwritten.
 namespace nib
 
+/// The timer and the sessions share a file, so one write saves both or neither.
 pub const STATE_FILE: str = "state.json"
-pub const STRETCHES_FILE: str = "sessions.json"
+pub const THREADS_FILE: str = "chats.json"
 const VERSION: u64 = 1
 
 @derive(std.Json)
-pub struct SavedState { version: u64 = VERSION, look: Look = Look {}, task: str = "", timer: Timer = .Off }
+pub struct SavedState {
+    version: u64
+    look: Look
+    task: str
+    timer: Timer
+    sessions: Vec<Stretch>
+    shortcut: Shortcut = Shortcut {}
+}
 
 @derive(std.Json)
-pub struct SavedStretches { version: u64 = VERSION, sessions: Vec<Stretch> = [] }
+pub struct SavedThreads { version: u64, chats: Vec<Thread> }
 
-pub fn Model.state_text(m: Model) -> str { std.json.encode(SavedState { look: m.look, task: m.task.clone(), timer: m.timer }) }
+pub fn Model.state_text(m: Model) -> str {
+    std.json.encode(SavedState { version: VERSION, look: m.look, task: m.task.clone(), timer: m.timer, sessions: m.stretches.clone(), shortcut: m.shortcut })
+}
 
-pub fn Model.stretches_text(m: Model) -> str { std.json.encode(SavedStretches { sessions: m.stretches.clone() }) }
+pub fn Model.threads_text(m: Model) -> str { std.json.encode(SavedThreads { version: VERSION, chats: m.threads.clone() }) }
 
-/// Both report whether they understood the text.
+/// A timer that could have been saved. Anything else came from a damaged file.
+fn Timer.sound(t: Timer) -> bool {
+    match t {
+        .Off => true
+        .Running { kind, from, ends } => ends >= from && ends - from <= kind.length()
+        .Paused { kind, left } => left <= kind.length()
+    }
+}
+
+/// Each reports whether it understood the text.
 pub fn Model.load_state(mut m: Model, text: str) -> bool {
     let saved = try { std.json.decode<SavedState>(text)? } catch { std.json.Bad { .. } => return false }
-    if saved.version != VERSION { return false }
-    let SavedState { look, task, timer, .. } = move saved
+    if saved.version != VERSION || !saved.timer.sound() { return false }
+    let SavedState { look, task, timer, sessions, shortcut, .. } = move saved
     m.look = look
     m.task = move task
     m.timer = timer
+    m.stretches = move sessions
+    m.shortcut = shortcut
     true
 }
 
-pub fn Model.load_stretches(mut m: Model, text: str) -> bool {
-    let saved = try { std.json.decode<SavedStretches>(text)? } catch { std.json.Bad { .. } => return false }
+pub fn Model.load_threads(mut m: Model, text: str) -> bool {
+    let saved = try { std.json.decode<SavedThreads>(text)? } catch { std.json.Bad { .. } => return false }
     if saved.version != VERSION { return false }
-    let SavedStretches { sessions, .. } = move saved
-    m.stretches = move sessions
+    let SavedThreads { chats, .. } = move saved
+    m.threads = move chats
     true
 }
 
@@ -38,15 +59,16 @@ pub fn Model.load_stretches(mut m: Model, text: str) -> bool {
 pub fn Model.restore(now: u64) -> Model needs { Store } {
     let m = Model { touched_ms: now }
     if Store.load(STATE_FILE) is .Some(text) && !m.load_state(text) { Store.set_aside(STATE_FILE) }
-    if Store.load(STRETCHES_FILE) is .Some(text) && !m.load_stretches(text) { Store.set_aside(STRETCHES_FILE) }
-    for o in m.on(.Tick, now) { m.save(o) }
+    if Store.load(THREADS_FILE) is .Some(text) && !m.load_threads(text) { Store.set_aside(THREADS_FILE) }
+    if m.on(.Tick, now).contains(.SaveState) { let _ = m.save(.SaveState) }
     // Nobody was there to see it.
     m.happy_until = 0
     m
 }
 
-/// Carries out the orders that save, and ignores the rest.
-pub fn Model.save(m: Model, o: Order) needs { Store } {
-    if o == .SaveState { Store.save(STATE_FILE, m.state_text()) }
-    if o == .SaveStretches { Store.save(STRETCHES_FILE, m.stretches_text()) }
+/// Carries out an order that saves, and ignores the rest. False means it must be tried again.
+pub fn Model.save(m: Model, o: Order) -> bool needs { Store } {
+    if o == .SaveState { return Store.save(STATE_FILE, m.state_text()) }
+    if o == .SaveThreads { return Store.save(THREADS_FILE, m.threads_text()) }
+    true
 }

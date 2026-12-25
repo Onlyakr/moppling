@@ -42,7 +42,7 @@ pub fn tab(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
 /// One line of text that gives way to `tail` when it is too long.
 pub fn line(mut v: ui.View<Act>, key: str, text: str, tail: str) {
     v.row(key, ui.Box {}) { mut v =>
-        v.text("text", text, v.style(type_style(14.0, ui.FACE_REGULAR, MUTED)))
+        v.text_box("text", text, if tail == "" { .Fill } else { .Hug }, .Hug, v.style(type_style(14.0, ui.FACE_REGULAR, MUTED)))
         if tail != "" { v.text("tail", tail, v.style(type_style(14.0, ui.FACE_REGULAR, MUTED))) }
     }
 }
@@ -55,6 +55,13 @@ pub fn bar(mut v: ui.View<Act>, part: f32, color: u32) {
     v.decorative()
 }
 
-pub fn field_spec(mut v: ui.View<Act>) -> ui.FieldSpec {
-    ui.FieldSpec { h: .Fixed(32.0), style: v.style(ui.Style { bg: ink(FIELD), radius: 16.0, pad: ui.Insets.xy(14.0, 0.0), ..type_style(14.0, ui.FACE_REGULAR, TEXT) }) }
+/// An empty field shows its hint, which is quieter than what the owner types.
+pub fn field_spec(mut v: ui.View<Act>, f: ui.TextField) -> ui.FieldSpec {
+    ui.FieldSpec { h: .Fixed(32.0), style: v.style(ui.Style { bg: ink(FIELD), radius: 16.0, pad: ui.Insets.xy(14.0, 0.0), caret_ink: ink(TEXT), ..type_style(14.0, ui.FACE_REGULAR, if f.value == "" { MUTED } else { TEXT }) }) }
+}
+
+/// A chip whose symbols are read out as words.
+pub fn named_chip(mut v: ui.View<Act>, label: str, words: str, on: bool, move act: Act) {
+    chip(mut v, words, label, on, move act)
+    v.describe(if on { ui.SELECTED } else { 0u8 }, words)
 }

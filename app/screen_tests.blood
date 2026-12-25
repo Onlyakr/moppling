@@ -11,10 +11,18 @@ layer QuietMac: nib.Mac {
     fn wake_fd() -> i32 { -1 }
     fn follow_pointer(_on: bool) {}
     fn drain() {}
+    fn steady_ms() -> u64 { 0 }
+    fn wrap(text: str, _width: f32, _size: f32) -> Vec<str> { text.split("\n") }
+}
+
+layer NoAgent: nib.Agent {
+    fn start(_job: nib.Job) -> Option<str> { .Some("no agent") }
+    fn pump() -> nib.Pumped { nib.Pumped { gone: .Some("") } }
+    fn stop(_how: nib.Stop) {}
 }
 
 test "opening puts the keyboard in the task field, and Enter starts the timer" {
-    provide { QuietMac, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
+    provide { QuietMac, NoAgent, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
         std.sys.Fs.make_dir_all("/nib")?
         let s = nib.app.State { notch: nib.Mac.notch() }
         s.settle(0, 0)

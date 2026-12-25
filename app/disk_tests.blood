@@ -8,10 +8,10 @@ test "a running timer, the look and the sessions survive a restart" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, nib.app.Disk("/nib") } {
         std.sys.Fs.make_dir_all("/nib")?
         let m = nib.Model.restore(T0)
-        for o in m.on(.Wear(nib.PRESETS[5].look), T0) { m.save(o) }
-        for o in m.on(.Start("อ่านหนังสือ"), T0) { m.save(o) }
-        for o in m.on(.Pause, T0 + 5 * MIN) { m.save(o) }
-        for o in m.on(.Resume, T0 + 6 * MIN) { m.save(o) }
+        for o in m.on(.Wear(nib.PRESETS[5].look), T0) { let _ = m.save(o) }
+        for o in m.on(.Start("อ่านหนังสือ"), T0) { let _ = m.save(o) }
+        for o in m.on(.Pause, T0 + 5 * MIN) { let _ = m.save(o) }
+        for o in m.on(.Resume, T0 + 6 * MIN) { let _ = m.save(o) }
 
         let n = nib.Model.restore(T0 + 10 * MIN)
         assert n.look == nib.PRESETS[5].look && n.task == "อ่านหนังสือ"
@@ -28,16 +28,20 @@ test "a running timer, the look and the sessions survive a restart" {
 }
 
 test "a file Nib cannot read is set aside and not overwritten" {
-    provide { std.sys.MemFs, std.sys.Stdio.Null, nib.app.Disk("/nib") } {
-        std.sys.Fs.make_dir_all("/nib")?
-        std.sys.write_text("/nib/sessions.json", "{\"version\":1,\"sess")?
-        std.sys.write_text("/nib/state.json", "{\"version\":99}")?
-        let m = nib.Model.restore(T0)
-        assert m.stretches.len() == 0
-        for o in m.on(.Start("a"), T0) { m.save(o) }
-        assert std.sys.Fs.read_text("/nib/sessions.json.unreadable-1")? == "{\"version\":1,\"sess"
-        assert std.sys.Fs.read_text("/nib/state.json.unreadable-1")? == "{\"version\":99}"
-        assert nib.Model.restore(T0).task == "a"
+    let damaged: Vec<str> = [
+        "{\"version\":1,\"sess", "{}", "{\"version\":99}", ""
+        "{\"version\":1,\"look\":{},\"task\":\"a\",\"sessions\":[],\"timer\":{\"Paused\":{\"kind\":\"Focus\",\"left\":18446744073709551615}}}"
+    ]
+    for text in damaged {
+        provide { std.sys.MemFs, std.sys.Stdio.Null, nib.app.Disk("/nib") } {
+            std.sys.Fs.make_dir_all("/nib")?
+            std.sys.write_text("/nib/state.json", text)?
+            let m = nib.Model.restore(T0)
+            assert m.stretches.len() == 0 && m.timer == .Off
+            for o in m.on(.Start("a"), T0) { let _ = m.save(o) }
+            assert std.sys.Fs.read_text("/nib/state.json.unreadable-1")? == text
+            assert nib.Model.restore(T0).task == "a"
+        }
     }
 }
 

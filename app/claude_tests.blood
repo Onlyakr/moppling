@@ -1,0 +1,119 @@
+/// `nib.Agent` against a real process: `testdata/fake-claude`.
+namespace nib.app.claude_tests
+
+const T0: u64 = 1_700_000_000_000
+
+
+fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
+    for o in m.on(move msg, now) {
+        match o {
+            .StartRun(job) => if nib.Agent.start(job) is .Some(why) { send(mut m, .Gone { why: why.clone() }, now) }
+            .StopRun(how) => nib.Agent.stop(how)
+            _ => {}
+        }
+    }
+}
+
+/// Runs the loop the app runs until the process is gone or `until` holds. Two real seconds at most.
+fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
+    for _i in 0..400u64 {
+        let nib.Pumped { lines, gone } = nib.Agent.pump()
+        for l in lines { for h in nib.hear(l, false) { send(mut m, .Hear(h.clone()), T0) } }
+        if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
+        if until(m) { return true }
+        std.sys.Clock.sleep(std.time.millis(5))
+    }
+    false
+}
+
+fn last(m: nib.Model) -> str { m.chat[m.chat.len() - 1].text.clone() }
+
+fn absolute() -> str needs { std.sys.Env } { "${std.sys.Env.var("PWD") ?? "."}/app/testdata/fake-claude" }
+
+fn talk(prompt: str, env: Vec<str>) -> nib.Model needs { std.sys.Process, std.sys.Clock, std.sys.Env } {
+    let slot = std.sync.Mutex.new(nib.app.Slot.new())
+    let p = nib.app.Places { program: absolute(), empty: "/tmp", env: env.clone() }
+    let m = nib.Model {}
+    provide { nib.app.Claude(slot, p) } {
+        send(mut m, .Ask(prompt.clone()), T0)
+        assert drive(mut m, { m => !m.busy() })
+    }
+    nib.app.Slot.end(slot.into_inner())
+    m
+}
+
+test "a Thai reply arrives whole, and the conversation is remembered" {
+    provide { std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv } {
+        let m = talk("hello สวัสดี", [])
+        assert last(m) == "ได้เลย น้ำใจงามที่สุด"
+        assert m.mood(T0) == .Done
+        assert m.threads == [nib.Thread { id: "11111111-2222-4333-8444-555555555555", title: "hello สวัสดี", at: T0 }]
+    }
+}
+
+test "the child sees only the environment Nib gives it, and no request in its arguments" {
+    provide { std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv } {
+        // `/usr/bin/python3` adds a few of its own, so look for what this process has and the child must not.
+        assert std.sys.Env.var("PWD").is_some()
+        let seen = last(talk("env", ["HOME=/x", "LANG=C"])).split(",")
+        assert seen.contains("HOME") && seen.contains("LANG") && !seen.contains("PWD") && !seen.contains("SHELL")
+        let args = last(talk("args secret words", []))
+        assert !args.contains("secret") && args.contains("--restricted") && args.contains("--strict-mcp-config") && !args.contains("bypass") && !args.contains("--bare")
+    }
+}
+
+test "a run that loads something else is killed and its words are not shown" {
+    provide { std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv } {
+        for word in ["plugin", "apikey", "silent"] {
+            let m = talk(word, [])
+            assert m.chat.len() == 3 && m.chat[1].text.contains("unexpected")
+            assert m.mood(T0) == .Oops
+            assert m.threads.len() == 0
+        }
+    }
+}
+
+test "a crash and a refusal say why" {
+    provide { std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv } {
+        assert last(talk("crash", [])) == "fake: out of luck"
+        assert last(talk("refuse", [])) == "Usage limit reached"
+    }
+}
+
+test "stop ends a run, and a stubborn one is killed" {
+    provide { std.sys.SystemProcess, std.sys.Clock.Live, std.sys.SystemEnv } {
+        for word in ["slow", "stubborn"] {
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            let p = nib.app.Places { program: absolute(), empty: "/tmp", env: [] }
+            provide { nib.app.Claude(slot, p) } {
+                let m = nib.Model {}
+                send(mut m, .Ask(word.clone()), T0)
+                assert drive(mut m, { m => m.run == .Replying && last(m).len() > 40 })
+                send(mut m, .Ask("another"), T0)
+                assert m.asked == word
+                send(mut m, .Escape, T0)
+                if word == "stubborn" {
+                    send(mut m, .Tick, T0 + 3_000)
+                    assert m.run == .Stopping { asked: T0 + 3_000, step: .Terminate }
+                    send(mut m, .Tick, T0 + 6_000)
+                }
+                assert drive(mut m, { m => !m.busy() })
+                assert last(m) == "Stopped."
+            }
+            nib.app.Slot.end(slot.into_inner())
+        }
+    }
+}
+
+test "a missing program is reported, not waited for" {
+    provide { std.sys.SystemProcess, std.sys.Clock.Live } {
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        let p = nib.app.Places { program: "/nonexistent/claude", empty: "/tmp", env: [] }
+        provide { nib.app.Claude(slot, p) } {
+            let m = nib.Model {}
+            send(mut m, .Ask("x"), T0)
+            assert !m.busy() && last(m).contains("could not be started")
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}

@@ -3,6 +3,11 @@ namespace nib.app
 
 @derive(Copy, Eq) pub enum Win { Island }
 
+/// How often a run's output is read.
+const PUMP_MS: i64 = 40
+/// Clocks are corrected by less than this all the time.
+const CLOCK_SLACK_MS: i64 = 2000
+pub const HOTKEY: u32 = 1
 const FRAME_MS: i64 = 33
 const SENSE_MS: i64 = 1000
 
@@ -22,37 +27,74 @@ pub fn declare(s: State, mut sh: ui.app.Shell<Win, Act>) {
     sh.on_change { w => .Focused(w.focused) }
     if s.moving() { sh.every("move", std.time.millis(FRAME_MS), .Tick) }
     else { sh.every("sense", std.time.millis(SENSE_MS), .Tick) }
+    if s.model.busy() { sh.every("pump", std.time.millis(PUMP_MS), .Pump) }
     if s.wake_fd >= 0 { sh.fd(s.wake_fd, .Woken) }
 }
 
-pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, nib.Store, std.sys.Clock } {
+pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, nib.Store, nib.Agent, std.sys.Clock } {
     let wall = wall_ms()
     let field = s.field()
+    watch_clock(mut s, wall)
     match move a {
         .Core(m) => tell(mut s, move m, wall)
-        .Tick => { sense(mut s); tell(mut s, .Tick, wall) }
+        .Tick => {
+            sense(mut s)
+            tell(mut s, .Tick, wall)
+            if s.unsaved_state { obey(mut s, .SaveState) }
+            if s.unsaved_threads { obey(mut s, .SaveThreads) }
+        }
         .Woken => { nib.Mac.drain(); sense(mut s) }
         .Draft(c) => { let _ = s.draft.apply_change(c) }
         .Begin => {
             tell(mut s, .Start(s.draft.value.clone()), wall)
             s.draft = ui.TextField {}
         }
+        .Request(c) => { let _ = s.request.apply_change(c) }
+        .Send => if !s.model.busy() && s.request.value.trim() != "" {
+            tell(mut s, .Ask(s.request.value.clone()), wall)
+            s.request = ui.TextField {}
+            s.pane.up = 0.0
+        }
+        .Scroll(lines) => s.pane.scroll(lines)
+        .Pump => pump(mut s, wall)
         .Shrink(round) => s.shrink(round)
         .Focused(on) => {
             // Going back to another app puts the island away.
             let left = s.focused && !on
             s.focused = on
-            if left && s.model.open { tell(mut s, .Close, wall) }
+            if left && s.model.open && !s.model.busy() { tell(mut s, .Close, wall) }
         }
     }
+    s.pane.show(s.model.chat)
     s.settle(std.sys.Clock.now() / 1_000_000, wall)
     nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
     if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
     if s.resize() is .Some(round) { cmds.after(std.time.millis(400), .Shrink(round)) }
 }
 
-fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store } {
-    for o in s.model.on(move m, wall) { obey(mut s, o) }
+fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
+    for o in s.model.on(move m, wall) {
+        if o is .StartRun(job) {
+            if nib.Agent.start(job) is .Some(why) { tell(mut s, .Gone { why: why.clone() }, wall) }
+        } else { obey(mut s, o) }
+    }
+}
+
+/// A clock that is set shows as the wall clock and the steady one drifting apart.
+fn watch_clock(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
+    let steady = nib.Mac.steady_ms()
+    if s.seen_wall > 0 {
+        let by = (wall.to_i64() - s.seen_wall.to_i64()) - (steady.to_i64() - s.seen_steady.to_i64())
+        if by > CLOCK_SLACK_MS || by < 0 - CLOCK_SLACK_MS { tell(mut s, .ClockMoved { by }, wall) }
+    }
+    s.seen_wall = wall
+    s.seen_steady = steady
+}
+
+fn pump(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
+    let nib.Pumped { lines, gone } = nib.Agent.pump()
+    for l in lines { for h in nib.hear(l, false) { tell(mut s, .Hear(h.clone()), wall) } }
+    if move gone is .Some(why) { tell(mut s, .Gone { why }, wall) }
 }
 
 pub fn wall_ms() -> u64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns / 1_000_000).to_u64() }
@@ -71,11 +113,15 @@ fn zone_ms(at: i64) -> i64 needs { std.sys.Clock } {
     (std.sys.Clock.zone_offset(std.time.Timestamp { ns: at * 1_000_000 }) ?? 0) * 1000
 }
 
-fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store } {
+fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
     match o {
         .TakeKeys => nib.Mac.take_keys(true)
         .GiveKeys => nib.Mac.take_keys(false)
-        .SaveState | .SaveStretches => s.model.save(o)
+        .SaveState => s.unsaved_state = !s.model.save(o)
+        .SaveThreads => s.unsaved_threads = !s.model.save(o)
+        .StartRun(_) => {}
+        .StopRun(how) => nib.Agent.stop(how)
+        .BindShortcut(_) => s.bind = true
         .Announce(text) => nib.Mac.announce(text)
     }
 }
@@ -99,11 +145,25 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("nib: cannot use its data folder")
             return 3
         }
-        provide { Disk(move dir) } { run() }
+        // Two Nibs would overwrite each other's files.
+        let lock = std.sys.Fs.try_lock_path("$dir/lock") ?? Option.None
+        let .Some(held) = move lock else {
+            std.sys.Stdio.eprintln("nib: already running")
+            return 0
+        }
+        defer held.release()
+        let home = std.sys.Env.var("HOME") ?? ""
+        let empty = "$dir/chat"
+        if !nib.mac.private_dir(empty) { return 3 }
+        let places = Places { program: find_claude(home), empty: move empty, env: child_env(home) }
+        let slot = std.sync.Mutex.new(Slot.new())
+        let code = provide { Disk(move dir), Claude(slot, places) } { run() }
+        Slot.end(slot.into_inner())
+        code
     }
 }
 
-fn run() -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, std.sys.Clock } {
+fn run() -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, std.sys.Clock } {
     {
         let r = ui.app.Runner.open<Win, Act>()
         defer r.close()
@@ -114,13 +174,26 @@ fn run() -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, std.sys.Clock } {
         s.shrink(s.round)
         r.wake_now()
         while r.next(mut s, declare, { _w, s, mut v => draw_island(s, mut v) }, { mut s, move a, mut c => act(mut s, move a, mut c) }) {
+            if s.bind {
+                s.bind = false
+                let k = s.model.shortcut
+                let ok = r.with_window(.Island) { mut w => s.model.shortcut_ok = bind(mut w, k) }
+                let _ = ok
+                r.invalidate(.Island)
+            }
             if s.ready { continue }
             if r.open_error_count() > 0 { return 2 }
             let _ = r.with_window(.Island) { mut w => let _ = w.set_dock_icon_visible(false) }
             s.ready = nib.Mac.adopt_island()
+            s.bind = true
             s.wake_fd = nib.Mac.wake_fd()
             r.wake_now()
         }
         0
     }
+}
+
+fn bind(mut w: ui.Window, k: nib.Shortcut) -> bool needs { ui.WindowHost } {
+    let _ = w.unregister_hotkey(HOTKEY)
+    w.register_hotkey(HOTKEY, k.key.code(), ui.Mods { ctrl: k.held != .OptionCommand, opt: k.held != .ControlCommand, cmd: k.held != .ControlOption })
 }

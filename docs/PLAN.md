@@ -5,7 +5,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **0. Prove the risky parts.** [Evidence](evidence/m0.md). Install the pinned Blood. Set up the check command and secret scan. Then, with throwaway code: a window over the notch, Thai in a text field, one streamed `claude` run, and one Allow and one Deny from outside the terminal.
 - [x] **1. Island and character.** [Evidence](evidence/m1.md). Criteria 1, 2.
 - [x] **2. Timer and Today.** [Evidence](evidence/m2.md). Criterion 3.
-- [ ] **3. Chat, history, stop, global shortcut.** Criterion 4.
+- [x] **3. Chat, history, stop, global shortcut.** [Evidence](evidence/m3.md). Criterion 4.
 - [ ] **4. Actions and approvals.** Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
 - [ ] **5. Extras.** Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
 - [ ] **6. Hardening.** Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
@@ -42,6 +42,12 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **Native callbacks share one pipe.** The shim writes a byte, the event loop wakes and reads what changed. Nothing polls faster than once a second while Nib is still.
 - **Sleeping holds still while collapsed**, so a sleeping Nib draws no frames. It wakes when the island opens.
 - **The island closes when another app takes the keyboard**, on Escape, and on a click in the notch row. A run or an approval in progress keeps it open.
+- **The timer and the sessions share one file**, so a crash saves both or neither.
+- **Setting the Mac's clock moves the timer with it.** Nib compares the wall clock with one that nobody can set.
 - **Time asleep counts.** A focus that ends while the Mac sleeps ends when it was due. The break starts then, too.
 - **Each unbroken stretch of focus is saved**, so a pause splits one session into two and Today stays exact.
 - **`NIB_DATA` names another data folder**, for tests and for driving the app without touching the owner's data.
+- **Chat works without a folder**, with no tools. Picking a folder turns the tools on.
+- **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nib keeps only ids and titles. Claude still knows what was said.
+- **Shortcuts are a choice of 20, not a recording.** They name keys by position, so they work the same in a Thai layout.
+- **`NIB_CLAUDE` names another program to run as `claude`**, for tests.

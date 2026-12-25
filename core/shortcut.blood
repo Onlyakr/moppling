@@ -1,0 +1,26 @@
+/// The key that opens Nib from any app. Keys are named by where they sit, so the keyboard layout does not matter.
+namespace nib
+
+@derive(Copy, Eq, Show, std.Json) pub enum Held { ControlOption, OptionCommand, ControlCommand, ControlOptionCommand }
+@derive(Copy, Eq, Show, std.Json) pub enum Letter { N, B, J, K, Space }
+
+@derive(Copy, Eq, Show, std.Json) pub struct Shortcut { pub held: Held = .ControlOption, pub key: Letter = .N }
+
+pub const HELD: [Held; 4] = [.ControlOption, .OptionCommand, .ControlCommand, .ControlOptionCommand]
+pub const KEYS: [Letter; 5] = [.N, .B, .J, .K, .Space]
+
+pub fn Held.name(h: Held) -> str {
+    match h { .ControlOption => "⌃⌥", .OptionCommand => "⌥⌘", .ControlCommand => "⌃⌘", .ControlOptionCommand => "⌃⌥⌘" }
+}
+
+/// The same in words, for a screen reader.
+pub fn Held.words(h: Held) -> str {
+    match h { .ControlOption => "Control Option", .OptionCommand => "Option Command", .ControlCommand => "Control Command", .ControlOptionCommand => "Control Option Command" }
+}
+
+pub fn Letter.name(k: Letter) -> str { match k { .N => "N", .B => "B", .J => "J", .K => "K", .Space => "Space" } }
+
+/// The macOS virtual key code.
+pub fn Letter.code(k: Letter) -> u32 { match k { .N => 45u32, .B => 11u32, .J => 38u32, .K => 40u32, .Space => 49u32 } }
+
+pub fn Shortcut.name(s: Shortcut) -> str { "${s.held.name()}${s.key.name()}" }

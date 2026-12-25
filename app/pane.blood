@@ -1,0 +1,51 @@
+/// A tall text shown a few lines at a time. It follows the end until the owner scrolls up.
+namespace nib.app
+
+pub const PANE_WIDTH: f32 = 420.0
+pub const PANE_SIZE: f32 = 13.5
+pub const PANE_LINE: f32 = 21.0
+pub const PANE_ROWS: u64 = 11
+
+pub struct PaneLine { pub who: nib.Who, pub text: str }
+
+@derive(Copy) struct Wrapped { len: u64, count: u64 }
+
+pub struct Pane {
+    pub lines: Vec<PaneLine> = []
+    /// One per message, to tell which changed.
+    wrapped: Vec<Wrapped> = []
+    /// Lines between the last one and the bottom of the view.
+    pub up: f32 = 0.0
+}
+
+/// Wraps what changed. Only the last message grows, so earlier ones are left alone.
+pub fn Pane.show(mut p: Pane, chat: Vec<nib.Entry>) needs { nib.Mac } {
+    let same: u64 = 0
+    let kept: u64 = 0
+    while same < p.wrapped.len() && same < chat.len() && p.wrapped[same].len == chat[same].text.len() { kept += p.wrapped[same].count; same += 1 }
+    if same == chat.len() && same == p.wrapped.len() { return }
+    let before = p.lines.len()
+    while p.lines.len() > kept { let _ = p.lines.pop() ?? PaneLine { who: .Note, text: "" } }
+    while p.wrapped.len() > same { let _ = p.wrapped.pop() ?? Wrapped { len: 0, count: 0 } }
+    for i in same..chat.len() {
+        let e = chat[i]
+        let rows = nib.Mac.wrap(e.text, PANE_WIDTH, PANE_SIZE)
+        let n = rows.len() + 1
+        for r in move rows { p.lines.push(PaneLine { who: e.who, text: r.trim_end() }) }
+        p.lines.push(PaneLine { who: e.who, text: "" })
+        p.wrapped.push(Wrapped { len: e.text.len(), count: n })
+    }
+    // Reading further up stays put while new lines arrive below.
+    if p.up > 0.0 && p.lines.len() > before { p.up += (p.lines.len() - before).to_f32() }
+    p.scroll(0.0)
+}
+
+pub fn Pane.scroll(mut p: Pane, lines: f32) {
+    p.up = std.num.max(0.0, std.num.min(p.up - lines, nib.since(p.lines.len(), PANE_ROWS).to_f32()))
+}
+
+/// The lines in view: `first..end`.
+pub fn Pane.view(p: Pane) -> (u64, u64) {
+    let end = nib.since(p.lines.len(), p.up.to_u64())
+    (nib.since(end, PANE_ROWS), end)
+}

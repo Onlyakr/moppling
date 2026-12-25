@@ -25,14 +25,18 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
             v.rect("fill", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { bg: ink(0u32), radii: .Some(ui.CornerRadii { bl: round, br: round }) }) })
         }
         v.col("island", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            v.key(.Hotkey { id: HOTKEY }, ui.Mods {}, .Core(.Toggle))
             if !s.model.open { draw_closed(mut v, s, cw, ch); return }
-            v.key(.Escape, ui.Mods {}, .Core(.Close))
+            v.key(.Escape, ui.Mods {}, .Core(.Escape))
             draw_tabs(mut v, s)
             let fade = v.style(ui.Style { opacity: std.num.max(grown * grown, 0.02), pad: ui.Insets { left: 14.0, top: 6.0, right: 24.0, bottom: 14.0 } })
             v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade }) { mut v =>
                 match s.model.page {
                     .Focus => draw_focus(mut v, s)
+                    .Chat => draw_chat(mut v, s)
+                    .Chats => draw_chats(mut v, s)
                     .Look => draw_look(mut v, s)
+                    .Settings => draw_settings(mut v, s)
                 }
             }
         }
@@ -55,17 +59,21 @@ fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
 
 fn draw_tabs(mut v: ui.View<Act>, s: State) {
     let (_, row) = s.closed_size()
-    v.row("tabs", ui.Box { w: .Fixed(WIDTH), h: .Fixed(row), align: .Center, justify: .SpaceBetween, style: v.style(ui.Style { pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
-        tab(mut v, "focus", "Focus", s.model.page == .Focus, .Core(.Show(.Focus)))
+    let p = s.model.page
+    v.row("tabs", ui.Box { w: .Fixed(WIDTH), h: .Fixed(row), align: .Center, style: v.style(ui.Style { pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+        tab(mut v, "focus", "Focus", p == .Focus, .Core(.Show(.Focus)))
+        tab(mut v, "chat", "Chat", p is .Chat | .Chats, .Core(.Show(.Chat)))
         // The dark row under the notch closes the island, as Escape does.
         v.button_box("close", "Close Nib", .Fill, .Fill, v.style(ui.Style { bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0u32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Close))
-        tab(mut v, "look", "Look", s.model.page == .Look, .Core(.Show(.Look)))
+        tab(mut v, "look", "Look", p == .Look, .Core(.Show(.Look)))
+        tab(mut v, "settings", "Settings", p == .Settings, .Core(.Show(.Settings)))
     }
 }
 
 /// What the collapsed island says, in words.
 pub fn status(s: State) -> str {
     let left = nib.clock(s.model.timer.left(s.wall_ms))
+    if s.model.busy() { return doing(s) }
     match s.model.timer {
         .Off => s.mood.name()
         .Running { kind: .Focus, .. } => "Focus, $left left"
@@ -91,7 +99,7 @@ fn draw_focus(mut v: ui.View<Act>, s: State) {
             } else {
                 title(mut v, "title", if s.mood == .Done { "Done" } else { "Ready" })
                 v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-                    v.text_field("task", "What will you focus on?", s.draft, field_spec(mut v)) { move c => .Draft(c) }
+                    v.text_field("task", "What will you focus on?", s.draft, field_spec(mut v, s.draft)) { move c => .Draft(c) }
                     v.on_key(.Enter, ui.Mods {}, .Begin)
                     chip(mut v, "start", "Start 25:00", true, .Begin)
                 }
@@ -154,5 +162,88 @@ fn swatch(mut v: ui.View<Act>, c: nib.Ink, on: bool, move act: Act) {
     v.row(c.name(), ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), style: ring }) { mut v =>
         v.button_box("pick", c.name(), .Fill, .Fill, v.style(ui.Style { bg: ink(c.rgb()), radius: 10.0, ..type_style(1.0, ui.FACE_REGULAR, c.rgb()) }), move act)
         if on { v.describe(ui.SELECTED, "") }
+    }
+}
+
+/// What the current run is doing, in a few words.
+pub fn doing(s: State) -> str {
+    match s.model.run {
+        .None => match s.mood { .Oops => "That didn't work", .Done => "Done", _ => "Ready" }
+        .Starting | .Thinking => "Thinking"
+        .Replying => "Replying"
+        .Working { what } => what.clone()
+        .Stopping { .. } => "Stopping"
+    }
+}
+
+fn draw_chat(mut v: ui.View<Act>, s: State) {
+    let m = s.model
+    v.col("chat", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed(52.0), gap: 8.0, align: .Center }) { mut v =>
+            character(mut v, "nib", s, 52.0)
+            v.text_box("doing", doing(s), .Fill, .Hug, v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
+            if m.busy() { chip(mut v, "stop", "Stop", true, .Core(.Stop)) } else {
+                if m.chat.len() > 0 { chip(mut v, "new", "New", false, .Core(.NewChat)) }
+                if m.threads.len() > 0 { chip(mut v, "earlier", "Earlier", false, .Core(.Show(.Chats))) }
+            }
+        }
+        draw_pane(mut v, s.pane, if m.chat.len() == 0 { "Ask in any language." } else { "" })
+        v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            v.text_field("request", "Ask anything", s.request, field_spec(mut v, s.request)) { move c => .Request(c) }
+            v.on_key(.Enter, ui.Mods {}, .Send)
+            chip(mut v, "send", "Send", !m.busy(), .Send)
+            if m.busy() { v.describe(ui.DISABLED, "") }
+        }
+    }
+}
+
+/// The part of `p` in view, with its place in the whole when there is more.
+pub fn draw_pane(mut v: ui.View<Act>, p: Pane, empty: str) {
+    let (first, end) = p.view()
+    v.col("pane", ui.Box { h: .Fixed(PANE_LINE * PANE_ROWS.to_f32()) }) { mut v =>
+        if empty != "" { note(mut v, "empty", empty) }
+        for i in first..end {
+            let l = p.lines[i]
+            let (face, color) = match l.who { .Owner => (ui.FACE_SEMIBOLD, TEXT), .Nib => (ui.FACE_REGULAR, TEXT), .Note => (ui.FACE_REGULAR, MUTED) }
+            v.col_ix(i, ui.Box { h: .Fixed(PANE_LINE) }) { mut v => if l.text != "" { v.text("line", l.text, v.style(type_style(PANE_SIZE, face, color))) } }
+        }
+    }
+    v.on_input { move e => match e.kind {
+        .Wheel { dy, .. } => .Send(.Scroll(dy / PANE_LINE))
+        _ => .Pass
+    } }
+    v.key(.PageUp, ui.Mods {}, .Scroll(-(PANE_ROWS - 1).to_f32()))
+    v.key(.PageDown, ui.Mods {}, .Scroll((PANE_ROWS - 1).to_f32()))
+}
+
+fn draw_chats(mut v: ui.View<Act>, s: State) {
+    v.col("chats", ui.Box { gap: 6.0, h: .Fill, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed(32.0), align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.text("title", "Earlier chats", v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
+            v.describe_heading()
+            chip(mut v, "new", "New", false, .Core(.NewChat))
+        }
+        v.scroll("list", ui.Box { h: .Fill, gap: 2.0 }) { mut v =>
+            for i in 0..s.model.threads.len() {
+                let t = s.model.threads[i]
+                let st = v.style(ui.Style { radius: 8.0, bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), pad: ui.Insets.xy(8.0, 0.0) })
+                // Not a button: a button's label clips stacked Thai marks.
+                v.row_ix(i, ui.Box { h: .Fixed(30.0), align: .Center, style: st }) { mut v =>
+                    v.on_click(.Core(.Continue(t.id.clone())))
+                    v.text_box("title", if t.title == "" { "Untitled" } else { t.title }, .Fill, .Hug, v.style(type_style(13.5, ui.FACE_REGULAR, TEXT)))
+                }
+            }
+        }
+    }
+}
+
+fn draw_settings(mut v: ui.View<Act>, s: State) {
+    let m = s.model
+    v.col("settings", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
+        v.text("title", "Open Nib from any app with ${m.shortcut.name()}", v.style(type_style(14.0, ui.FACE_SEMIBOLD, TEXT)))
+        v.describe_heading()
+        v.row("held", ui.Box { gap: 6.0 }) { mut v => for h in nib.HELD { named_chip(mut v, h.name(), h.words(), m.shortcut.held == h, .Core(.Bind(nib.Shortcut { held: h, key: m.shortcut.key }))) } }
+        v.row("key", ui.Box { gap: 6.0 }) { mut v => for k in nib.KEYS { chip(mut v, k.name(), k.name(), m.shortcut.key == k, .Core(.Bind(nib.Shortcut { held: m.shortcut.held, key: k }))) } }
+        if !m.shortcut_ok { note(mut v, "taken", "Another app uses this shortcut. Choose another.") }
     }
 }
