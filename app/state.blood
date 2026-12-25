@@ -9,6 +9,9 @@ pub struct State {
     pub gaze: nib.Pt = nib.Pt { x: 0.0, y: 0.0 }
     pub reduced: bool = false
     pub ready: bool = false
+    /// The icon under the pointer, and the one whose name shows.
+    pub pointed: u64 = 0
+    pub hint: u64 = 0
     pub voice: nib.Voice = .Quiet
     /// When the talk key went down, while it is held.
     pub held_ms: Option<u64> = .None
@@ -79,6 +82,12 @@ pub enum Act {
     /// Someone pressed the talk button without holding it.
     TalkHint
     Quit
+    /// The pointer is on this icon, or on none.
+    Point(u64)
+    /// It has rested there.
+    Rested(u64)
+    /// The keyboard is on this icon.
+    Name(u64)
 }
 
 pub const WIDTH: f32 = 470.0
@@ -98,7 +107,7 @@ fn State.page_height(s: State) -> f32 {
             let rows = std.num.min(s.today().len(), TODAY_ROWS).to_f32()
             head + 124.0 + (if s.music.here { gap + 48.0 } else { 0.0 }) + (if rows > 0.0 { gap + 20.0 + 26.0 + rows * TODAY_ROW } else { 0.0 }) + foot
         }
-        .Chat => head + 44.0 + gap + PANE_LINE * chat_rows(s).to_f32() + gap + 88.0 + (if m.files.len() > 0 { 34.0 } else { 0.0 }) + (if s.voice.trouble(m.language) != "" { 32.0 } else { 0.0 }) + foot
+        .Chat => head + 44.0 + gap + PANE_LINE * chat_rows(s).to_f32() + gap + 88.0 + (if m.files.len() > 0 { 34.0 } else { 0.0 }) + (if s.voice.trouble(m.language) != "" { VOICE_NOTE + gap } else { 0.0 }) + foot
         .Chats => head + 32.0 + gap + 4.0 + 44.0 * std.num.clamp(m.threads.len(), 2, 6).to_f32() + foot
         .Look => head + 5.0 * PICK + 4.0 * 8.0 + 8.0 + foot
         .Settings => head + 20.0 + SETTING + 28.0 + 8.0 + 28.0 + 6.0 + (if m.shortcut_ok { 0.0 } else { 26.0 }) + gap + 20.0 + 3.0 * SETTING + (if m.login is .Waiting | .Unavailable { 20.0 } else { 0.0 }) + gap + 28.0 + foot
@@ -112,6 +121,9 @@ pub fn chat_rows(s: State) -> u64 { if s.model.chat.len() == 0 { 1 } else { PANE
 
 /// A question is as tall as what it asks, up to what fits.
 pub fn ask_rows(s: State) -> u64 { std.num.clamp(s.ask_pane.lines.len(), 3, PANE_ROWS) }
+
+/// Two lines, the most any trouble with the voice takes.
+pub const VOICE_NOTE: f32 = 42.0
 
 /// The side of one choice in the maker.
 pub const PICK: f32 = 44.0

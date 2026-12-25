@@ -21,6 +21,8 @@ pub fn character(mut v: ui.View<Act>, key: str, s: State, size: f32) {
 /// Slower than a press and quicker than a thought. It never overshoots: the window ends where the island does.
 const GROW: ui.motion.Token = ui.motion.Token { enter: ui.motion.Spring { duration: 0.32, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.24, bounce: 0.0 } }
 const GROW_BY_KEY: ui.motion.Token = ui.motion.INSTANT
+/// Room around a list for the ring that marks the focus.
+const RING: f32 = 5.0
 /// A page comes in behind the shape that makes room for it.
 const PAGE_IN: ui.motion.Spring = ui.motion.Spring { duration: 0.18, bounce: 0.0 }
 
@@ -30,12 +32,13 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
     v.stack("root", ui.Box { h: .Fill }) { mut v =>
         // The shape moves on its own layer. Blood gives no focus to a field that is still clipped,
         // so the page is laid out in full at once and only fades in.
-        let grown: f32 = 1.0
+        let (wide, tall): (f32, f32) = (1.0, th)
         v.col("shape", ui.Box { h: .Fill, align: .Center }) { mut v =>
             let pace = if s.by_key { GROW_BY_KEY } else { GROW }
             let w = v.spring("w", tw, pace)
             let h = v.spring("h", th, pace)
-            grown = ui.clamp01((h - ch) / std.num.max(th - ch, 1.0))
+            wide = ui.clamp01((w - cw) / std.num.max(tw - cw, 1.0))
+            tall = h
             let round = 12.0 + 20.0 * ui.clamp01((h - ch) / 100.0)
             v.rect("fill", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { bg: ink(0u32), radii: .Some(ui.CornerRadii { bl: round, br: round }) }) })
         }
@@ -43,25 +46,31 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
             v.key(.Hotkey { id: HOTKEY }, ui.Mods {}, .Key(.Toggle))
             if !s.model.open { draw_closed(mut v, s, cw, ch); return }
             v.key(.Escape, ui.Mods {}, .Key(.Escape))
-            // Nothing shows until there is room for it, and then it comes quickly.
-            let seen = ui.clamp01((grown - 0.35) / 0.5)
-            let fade = v.style(ui.Style { opacity: std.num.max(seen, 0.02) })
-            v.col("top", ui.Box { w: .Fixed(WIDTH), style: fade }) { mut v => draw_tabs(mut v, s) }
-            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade, pad: ui.Insets { left: EDGE, top: 10.0, right: EDGE, bottom: 20.0 } }) { mut v =>
-                v.col("body", ui.Box { h: .Fill }) { mut v => draw_page(mut v, s) }
+            // The row beside the notch depends on the width alone, so it stays put while pages change under it.
+            let top = v.style(ui.Style { opacity: std.num.max(ui.clamp01((wide - 0.5) / 0.4), 0.02) })
+            v.col("top", ui.Box { w: .Fixed(WIDTH), style: top }) { mut v => draw_tabs(mut v, s) }
+            // A page shows once the shape reaches nearly to its end, so nothing floats outside. The chat instead
+            // gives up as many lines as the shape is short, and its field rides down on the edge.
+            let short = std.num.max(th - tall, 0.0)
+            let chat = s.model.page == .Chat && s.model.ask.is_none()
+            let seen = if chat { (wide - 0.5) / 0.4 } else { ((tall - ch) / std.num.max(th - ch, 1.0) - 0.8) / 0.2 }
+            let fade = v.style(ui.Style { opacity: std.num.max(ui.clamp01(seen), 0.02) })
+            let side = if s.model.page == .Chats && !s.model.ask.is_some() { EDGE - RING } else { EDGE }
+            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade, pad: ui.Insets { left: side, top: 10.0, right: side, bottom: 20.0 } }) { mut v =>
+                v.col("body", ui.Box { h: .Fill }) { mut v => draw_page(mut v, s, short) }
             }
         }
     }
 }
 
 /// Each page has its own key, so changing it brings the new one in instead of rearranging the old.
-fn draw_page(mut v: ui.View<Act>, s: State) {
+fn draw_page(mut v: ui.View<Act>, s: State, short: f32) {
     let come = v.style(ui.Style { fade_enter: true, enter_dy: 6.0, transition: .Curve(PAGE_IN), snap_children: true })
     let whole = ui.Box { h: .Fill, gap: 12.0, style: come }
     if s.model.ask is .Some(a) { v.col("asking ${a.id}", whole) { mut v => draw_ask(mut v, s, a) }; return }
     match s.model.page {
         .Focus => v.col("focus", whole) { mut v => draw_focus(mut v, s) }
-        .Chat => v.col("chat", whole) { mut v => draw_chat(mut v, s) }
+        .Chat => v.col("chat", whole) { mut v => draw_chat(mut v, s, short) }
         .Chats => v.col("chats", whole) { mut v => draw_chats(mut v, s) }
         .Look => v.col("look", whole) { mut v => draw_look(mut v, s) }
         .Settings => v.col("settings", whole) { mut v => draw_settings(mut v, s) }
@@ -93,13 +102,13 @@ fn draw_tabs(mut v: ui.View<Act>, s: State) {
     let (_, row) = s.closed_size()
     let p = s.model.page
     v.row("tabs", ui.Box { h: .Fixed(row), gap: 6.0, align: .Center, pad: ui.Insets.xy(EDGE, 0.0) }) { mut v =>
-        icon_button(mut v, "focus", "timer", "Focus", if p == .Focus { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Focus)))
-        icon_button(mut v, "chat", if p is .Chat | .Chats { "bubble.left.fill" } else { "bubble.left" }, "Chat", if p is .Chat | .Chats { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Chat)))
+        icon_button(mut v, s.hint, "focus", "timer", "Focus", if p == .Focus { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Focus)))
+        icon_button(mut v, s.hint, "chat", if p is .Chat | .Chats { "bubble.left.fill" } else { "bubble.left" }, "Chat", if p is .Chat | .Chats { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Chat)))
         // The dark row under the notch closes the island, as Escape does.
         let close = v.scope_id().child("close")
         v.button_box("close", "Close Nib", .Fill, .Fixed(28.0), v.style(ui.Style { hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(close, .Plain, 14.0) }), .Core(.Close))
-        icon_button(mut v, "look", if p == .Look { "paintpalette.fill" } else { "paintpalette" }, "Look", if p == .Look { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Look)))
-        icon_button(mut v, "settings", if p == .Settings { "gearshape.fill" } else { "gearshape" }, "Settings", if p == .Settings { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Settings)))
+        icon_button(mut v, s.hint, "look", if p == .Look { "paintpalette.fill" } else { "paintpalette" }, "Look", if p == .Look { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Look)))
+        icon_button(mut v, s.hint, "settings", if p == .Settings { "gearshape.fill" } else { "gearshape" }, "Settings", if p == .Settings { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Settings)))
     }
 }
 
@@ -127,12 +136,12 @@ fn draw_focus(mut v: ui.View<Act>, s: State) {
                 v.row("ask", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { top: 12.0 } }) { mut v =>
                     v.text_field("task", "What will you focus on?", s.draft, field_spec(mut v, s.draft, ink(FIELD), 16.0)) { move c => .Draft(c) }
                     v.on_key(.Enter, ui.Mods {}, .Begin)
-                    icon_button(mut v, "start", "play.fill", "Start focus", .Solid, 36.0, .Begin)
+                    icon_button(mut v, s.hint, "start", "play.fill", "Start focus", .Solid, 36.0, .Begin)
                 }
             }
         }
     }
-    if s.music.here { draw_music(mut v, s.music) }
+    if s.music.here { draw_music(mut v, s.music, s.hint) }
     draw_today(mut v, s)
 }
 
@@ -145,15 +154,15 @@ fn draw_running(mut v: ui.View<Act>, s: State, kind: nib.Kind) {
     v.row("time", ui.Box { gap: 8.0, align: .Center }) { mut v =>
         v.text("clock", nib.clock(m.timer.left(s.wall_ms)), v.style(type_style(36.0, ui.FACE_TABULAR_MONO, if paused { MUTED } else { TEXT })))
         v.space()
-        if paused { icon_button(mut v, "resume", "play.fill", "Resume", .Solid, 36.0, .Core(.Resume)) } else { icon_button(mut v, "pause", "pause.fill", "Pause", .Soft, 36.0, .Core(.Pause)) }
-        if kind == .Focus { icon_button(mut v, "finish", "checkmark", "Finish", .Soft, 36.0, .Core(.Finish)) } else { icon_button(mut v, "next", "forward.end.fill", "Skip break", .Soft, 36.0, .Core(.Finish)) }
+        if paused { icon_button(mut v, s.hint, "resume", "play.fill", "Resume", .Solid, 36.0, .Core(.Resume)) } else { icon_button(mut v, s.hint, "pause", "pause.fill", "Pause", .Soft, 36.0, .Core(.Pause)) }
+        if kind == .Focus { icon_button(mut v, s.hint, "finish", "checkmark", "Finish", .Soft, 36.0, .Core(.Finish)) } else { icon_button(mut v, s.hint, "next", "forward.end.fill", "Skip break", .Soft, 36.0, .Core(.Finish)) }
     }
     line(mut v, "task", if paused { "Paused: $what" } else { what })
     v.spacer("gap", .Fill, .Fixed(10.0))
     bar(mut v, 1.0 - m.timer.left(s.wall_ms).to_f32() / kind.length().to_f32(), PANEL, m.look.ink.rgb())
 }
 
-fn draw_music(mut v: ui.View<Act>, m: nib.Music) {
+fn draw_music(mut v: ui.View<Act>, m: nib.Music, hint: u64) {
     let (what, who): (str, str) = if m.refused { ("Allow Nib in System Settings, Automation", "") } else if m.track == "" { ("Spotify", "") } else { (m.track.clone(), m.artist.clone()) }
     v.row("music", ui.Box { h: .Fixed(48.0), gap: 4.0, align: .Center, style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle }), pad: ui.Insets { left: 8.0, right: 8.0 } }) { mut v =>
         icon(mut v, "note", "music.note", 28.0, 14.0, MUTED)
@@ -161,9 +170,9 @@ fn draw_music(mut v: ui.View<Act>, m: nib.Music) {
             v.text_box("track", what, .Fill, .Fixed(20.0), v.style(type_style(13.0, ui.FACE_MEDIUM, TEXT)))
             if who != "" { v.text_box("artist", who, .Fill, .Fixed(18.0), v.style(type_style(11.5, ui.FACE_REGULAR, MUTED))) }
         }
-        icon_button(mut v, "previous", "backward.fill", "Previous", .Plain, 32.0, .Music(.Previous))
-        icon_button(mut v, "play", if m.playing { "pause.fill" } else { "play.fill" }, if m.playing { "Pause music" } else { "Play music" }, .Plain, 32.0, .Music(.PlayPause))
-        icon_button(mut v, "next", "forward.fill", "Next", .Plain, 32.0, .Music(.Next))
+        icon_button(mut v, hint, "previous", "backward.fill", "Previous", .Plain, 32.0, .Music(.Previous))
+        icon_button(mut v, hint, "play", if m.playing { "pause.fill" } else { "play.fill" }, if m.playing { "Pause music" } else { "Play music" }, .Plain, 32.0, .Music(.PlayPause))
+        icon_button(mut v, hint, "next", "forward.fill", "Next", .Plain, 32.0, .Music(.Next))
     }
 }
 
@@ -196,7 +205,7 @@ fn draw_look(mut v: ui.View<Act>, s: State) {
     v.row("maker", ui.Box { gap: 16.0 }) { mut v =>
         v.col("now", ui.Box { w: .Fixed(130.0), h: .Fill, gap: 12.0, align: .Center, justify: .Center }) { mut v =>
             character(mut v, "nib", s, 130.0)
-            icon_button(mut v, "surprise", "dice.fill", "Surprise me", .Soft, 36.0, .Core(.Surprise(s.now_ms)))
+            icon_button(mut v, s.hint, "surprise", "dice.fill", "Surprise me", .Soft, 36.0, .Core(.Surprise(s.now_ms)))
         }
         v.col("parts", ui.Box { gap: 8.0 }) { mut v =>
             v.row("presets", ui.Box {}) { mut v => for p in nib.PRESETS { pick(mut v, s, p.name, p.look, k == p.look) } }
@@ -248,16 +257,16 @@ pub fn doing(s: State) -> str {
     }
 }
 
-fn draw_chat(mut v: ui.View<Act>, s: State) {
+fn draw_chat(mut v: ui.View<Act>, s: State, short: f32) {
     let m = s.model
     v.row("head", ui.Box { h: .Fixed(44.0), gap: 10.0, align: .Center }) { mut v =>
         character(mut v, "nib", s, 44.0)
         v.text_box("doing", doing(s), .Fill, .Fixed(24.0), v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
-        if m.settled() && m.threads.len() > 0 { icon_button(mut v, "earlier", "clock.arrow.circlepath", "Earlier chats", .Plain, 32.0, .Core(.Show(.Chats))) }
-        if m.settled() && m.chat.len() > 0 { icon_button(mut v, "new", "square.and.pencil", "New chat", .Plain, 32.0, .Core(.NewChat)) }
+        if m.settled() && m.threads.len() > 0 { icon_button(mut v, s.hint, "earlier", "clock.arrow.circlepath", "Earlier chats", .Plain, 32.0, .Core(.Show(.Chats))) }
+        if m.settled() && m.chat.len() > 0 { icon_button(mut v, s.hint, "new", "square.and.pencil", "New chat", .Plain, 32.0, .Core(.NewChat)) }
     }
-    draw_pane(mut v, s.pane, chat_rows(s), if m.chat.len() == 0 { "Ask in any language." } else { "" })
-    if s.voice.trouble(m.language) != "" { note(mut v, "voice", s.voice.trouble(m.language)) }
+    draw_pane(mut v, s.pane, chat_rows(s), short, if m.chat.len() == 0 { "Ask in any language." } else { "" })
+    if s.voice.trouble(m.language) != "" { v.text_box("voice", s.voice.trouble(m.language), .Fill, .Fixed(VOICE_NOTE), v.style(type_style(13.0, ui.FACE_REGULAR, MUTED))) }
     draw_composer(mut v, s)
 }
 
@@ -277,14 +286,14 @@ fn draw_composer(mut v: ui.View<Act>, s: State) {
         v.row("tools", ui.Box { h: .Fixed(36.0), gap: 4.0, align: .Center, pad: ui.Insets { left: 2.0 } }) { mut v =>
             if m.folder is .Some(f) {
                 icon_chip(mut v, "folder", Words { symbol: "folder.fill", label: nib.middle(nib.visible(nib.base_name(f)), 23), name: "Works in ${nib.visible(nib.base_name(f))}. Change folder" }, .Core(.ChooseFolder))
-                icon_button(mut v, "leave", "xmark", "Leave folder", .Plain, 28.0, .Core(.LeaveFolder))
+                icon_button(mut v, s.hint, "leave", "xmark", "Leave folder", .Plain, 28.0, .Core(.LeaveFolder))
             } else { icon_chip(mut v, "folder", Words { symbol: "folder.badge.plus", label: "Folder", name: "Choose a folder for Claude to work in" }, .Core(.ChooseFolder)) }
             v.space()
             draw_talk(mut v, s)
             // Send and Stop share a place, because only one of them ever makes sense.
-            if !m.settled() { icon_button(mut v, "stop", "stop.fill", "Stop", .Solid, 34.0, .Core(.Stop)) }
-            else if m.busy() || s.request.value.trim() == "" { icon_button(mut v, "send", "arrow.up", "Send", .Soft, 34.0, .Send) }
-            else { icon_button(mut v, "send", "arrow.up", "Send", .Solid, 34.0, .Send) }
+            if !m.settled() { icon_button(mut v, s.hint, "stop", "stop.fill", "Stop", .Solid, 34.0, .Core(.Stop)) }
+            else if m.busy() || s.request.value.trim() == "" { icon_button(mut v, s.hint, "send", "arrow.up", "Send", .Soft, 34.0, .Send) }
+            else { icon_button(mut v, s.hint, "send", "arrow.up", "Send", .Solid, 34.0, .Send) }
         }
     }
 }
@@ -308,9 +317,12 @@ fn icon_chip(mut v: ui.View<Act>, key: str, w: Words, move act: Act) {
 }
 
 /// The part of `p` in view, with its place in the whole when there is more.
-pub fn draw_pane(mut v: ui.View<Act>, p: Pane, rows: u64, empty: str) {
-    let (first, end) = p.view()
-    v.col("pane", ui.Box { h: .Fixed(PANE_LINE * rows.to_f32()) }) { mut v =>
+pub fn draw_pane(mut v: ui.View<Act>, p: Pane, rows: u64, short: f32, empty: str) {
+    let height = std.num.max(PANE_LINE * rows.to_f32() - short, PANE_LINE)
+    let (top, end) = p.view()
+    // While the shape grows there is room for the last lines only.
+    let first = std.num.max(top, nib.since(end, std.num.max((height / PANE_LINE).to_u64(), 1)))
+    v.col("pane", ui.Box { h: .Fixed(height) }) { mut v =>
         if empty != "" { note(mut v, "empty", empty) }
         for i in first..end {
             let l = p.lines[i]
@@ -347,9 +359,11 @@ fn draw_talk(mut v: ui.View<Act>, s: State) {
             .Down { .. } => .Send(.Talk(true))
             .Up { .. } => .Send(.Talk(false))
             .Cancel => .Send(.Talk(false))
+            .Move | .Leave | .Focus | .Blur if s.held_ms.is_none() => point(e, hit)
             _ => talk_key(e, .Space)
         } }
         icon(mut v, "icon", if on { "waveform" } else { "mic.fill" }, 34.0, 15.0, if on { 0u32 } else if over { TEXT } else { MUTED })
+        tip(mut v, "Hold to talk", 34.0, !on && s.hint == hit.bits)
     }
 }
 
@@ -361,7 +375,7 @@ fn draw_ask(mut v: ui.View<Act>, s: State, a: nib.Ask) {
         v.text_box("title", a.title, .Fill, .Fixed(25.0), v.style(type_style(16.0, ui.FACE_SEMIBOLD, TEXT)))
         v.describe_heading()
     }
-    card(mut v, "what") { mut v => draw_pane(mut v, s.ask_pane, ask_rows(s), "") }
+    card(mut v, "what") { mut v => draw_pane(mut v, s.ask_pane, ask_rows(s), 0.0, "") }
     v.row("answers", ui.Box { h: .Fixed(34.0), gap: 8.0, align: .Center }) { mut v =>
         v.text_box("place", s.ask_pane.place(), .Fill, .Fixed(20.0), v.style(type_style(12.0, ui.FACE_REGULAR, MUTED)))
         secondary(mut v, "deny", "Deny", .Core(.Answer { id: a.id, allow: false }))
@@ -370,14 +384,14 @@ fn draw_ask(mut v: ui.View<Act>, s: State, a: nib.Ask) {
 }
 
 fn draw_chats(mut v: ui.View<Act>, s: State) {
-    v.row("head", ui.Box { h: .Fixed(32.0), gap: 6.0, align: .Center }) { mut v =>
-        icon_button(mut v, "back", "chevron.left", "Back to chat", .Plain, 32.0, .Core(.Show(.Chat)))
+    v.row("head", ui.Box { h: .Fixed(32.0), gap: 6.0, align: .Center, pad: ui.Insets.xy(RING, 0.0) }) { mut v =>
+        icon_button(mut v, s.hint, "back", "chevron.left", "Back to chat", .Plain, 32.0, .Core(.Show(.Chat)))
         v.text("title", "Earlier chats", v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
         v.describe_heading()
         v.space()
-        icon_button(mut v, "new", "square.and.pencil", "New chat", .Plain, 32.0, .Core(.NewChat))
+        icon_button(mut v, s.hint, "new", "square.and.pencil", "New chat", .Plain, 32.0, .Core(.NewChat))
     }
-    v.scroll("list", ui.Box { h: .Fill, gap: 6.0, pad: ui.Insets.all(5.0) }) { mut v =>
+    v.scroll("list", ui.Box { h: .Fill, gap: 6.0, pad: ui.Insets.all(RING) }) { mut v =>
         for i in 0..s.model.threads.len() {
             let t = s.model.threads[i]
             let st = v.style(ui.Style { focus_for: v.scope_id().index(i), radius: 12.0, corners: .Squircle, bg: ink(CARD), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), transition: .Curve(PAGE_IN), pad: ui.Insets.xy(12.0, 0.0) })

@@ -107,3 +107,21 @@ test "Nib listens only while the button is held, and never longer than a minute"
         assert s.held_ms.is_none()
     }
 }
+
+test "an icon tells its name to a pointer that rests and to the keyboard, not to one that passes" {
+    provide { QuietMac, NoAgent, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
+        let s = nib.app.State {}
+        let c = ui.Cmds.new<nib.app.Act>()
+        nib.app.act(mut s, .Point(5), mut c)
+        assert s.hint == 0
+        nib.app.act(mut s, .Point(6), mut c)
+        nib.app.act(mut s, .Rested(5), mut c)
+        assert s.hint == 0
+        nib.app.act(mut s, .Rested(6), mut c)
+        assert s.hint == 6
+        nib.app.act(mut s, .Point(0), mut c)
+        assert s.hint == 0
+        nib.app.act(mut s, .Name(7), mut c)
+        assert s.hint == 7
+    }
+}

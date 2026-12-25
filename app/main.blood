@@ -4,6 +4,7 @@ namespace nib.app
 @derive(Copy, Eq) pub enum Win { Island }
 
 /// How often a run's output is read.
+const REST_MS: i64 = 500
 const TALK_MAX_MS: u64 = 60_000
 const PUMP_MS: i64 = 40
 /// Clocks are corrected by less than this all the time.
@@ -41,7 +42,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => { s.by_key = false; tell(mut s, move m, wall) }
+        .Core(m) => { s.by_key = false; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) } }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -50,6 +51,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             // A key that never comes up must not leave the microphone open.
             if s.held_ms is .Some(from) && nib.since(s.now_ms, from) > TALK_MAX_MS { talk(mut s, false) }
             tell(mut s, .Tick, wall)
+            read_login(mut s, wall)
             if s.unsaved_state { obey(mut s, .SaveState) }
             if s.unsaved_threads { obey(mut s, .SaveThreads) }
         }
@@ -76,6 +78,15 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .TalkHint => nib.Mac.announce("Hold the button, or F5 in the text field, and speak")
         // The run, if there is one, ends with the loop.
         .Quit => cmds.quit()
+        // Resting on an icon means wondering what it is. Passing over it does not.
+        .Point(id) => if id != s.pointed {
+            s.pointed = id
+            if s.hint != id { s.hint = 0 }
+            if id != 0 { cmds.after(std.time.millis(REST_MS), .Rested(id)) }
+        }
+        .Rested(id) => if id == s.pointed { s.hint = id }
+        // A click moves the focus too, but then the pointer is there and knows the name.
+        .Name(id) => if id != s.pointed { s.hint = id }
         .Request(c) => { s.before_words = .None; let _ = s.request.apply_change(c) }
         .Send => if s.held_ms.is_none() && !s.model.busy() && s.request.value.trim() != "" {
             tell(mut s, .Ask(s.request.value.clone()), wall)
@@ -103,8 +114,6 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     s.settle(std.sys.Clock.now() / 1_000_000, wall)
     nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
     if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
-    // macOS owns this setting, and the owner can change it there.
-    if s.model.open && s.model.page == .Settings { tell(mut s, .LoginIs(nib.Mac.login()), wall) }
     if s.resize() is .Some(round) { cmds.after(std.time.millis(400), .Shrink(round)) }
 }
 
@@ -116,6 +125,11 @@ fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, ni
             if !nib.Agent.reply(id, allow) { tell(mut s, .Changed, wall) }
         } else { obey(mut s, o) }
     }
+}
+
+/// macOS owns this setting, and the owner can change it there while Settings is open.
+fn read_login(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
+    if s.model.open && s.model.page == .Settings { tell(mut s, .LoginIs(nib.Mac.login()), wall) }
 }
 
 fn talk(mut s: State, down: bool) needs { nib.Mac } {

@@ -47,8 +47,10 @@ pub fn Pane.show(mut p: Pane, chat: Vec<nib.Entry>, round: u64) needs { nib.Mac 
     p.scroll(0.0)
 }
 
-/// Room for the longest mark and a note about spaces beside the text of a question.
-pub const ASK_WIDTH: f32 = 320.0
+/// The width inside the card that holds a question. A row wider than this would lose its end.
+pub const ASK_ROOM: f32 = 402.0
+/// What is left for text once the longest mark and a note about spaces have their place.
+pub const ASK_WIDTH: f32 = 264.0
 
 /// Shows a question from its first line. Every line is there, however long: what does not fit is counted.
 /// Each real line starts with a mark only Nib can put there, and each continued one with an arrow, so

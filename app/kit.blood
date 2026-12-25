@@ -23,6 +23,7 @@ pub fn note(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.styl
 /// Space comes in steps of four. Things that belong together sit 8 apart, groups 12 to 16.
 pub const EDGE: f32 = 20.0
 /// The ground of a group. It is close to black, so a group shows by its place more than by its colour.
+pub const CARD_SIDE: f32 = 14.0
 pub const CARD: u32 = 0x161616u32
 /// Presses answer within a frame, and settle in under a sixth of a second.
 const TOUCH: ui.Transition = .Curve(ui.motion.Spring { duration: 0.14, bounce: 0.0 })
@@ -49,26 +50,33 @@ fn hit_style(hit: ui.Id, f: Face, radius: f32) -> ui.Style {
     }
 }
 
-/// A round button that shows an icon and is called `name`. The name appears when the pointer rests on it.
-pub fn icon_button(mut v: ui.View<Act>, key: str, symbol: str, name: str, f: Face, size: f32, move act: Act) {
+/// A round button that shows an icon and is called `name`. `hint` is the control whose name shows.
+pub fn icon_button(mut v: ui.View<Act>, hint: u64, key: str, symbol: str, name: str, f: Face, size: f32, move act: Act) {
     let hit = v.scope_id().child(key).child("hit")
     let over = v.is_hovered(hit)
     let (_, _, _, fg) = f.colors()
     v.stack(key, ui.Box { w: .Fixed(size), h: .Fixed(size) }) { mut v =>
         v.button_box("hit", name, .Fill, .Fill, v.style(hit_style(hit, f, size / 2.0)), move act)
+        v.on_input { move e => point(e, hit) }
         if f == .Chosen { v.describe(ui.SELECTED, "") }
         icon(mut v, "icon", symbol, size, size * 0.46, if over && f == .Plain { TEXT } else { fg })
-        tip(mut v, name, size, over)
+        tip(mut v, name, size, hint == hit.bits)
     }
 }
 
-/// Resting on an icon this long means wondering what it is.
-const WONDER: ui.motion.Token = ui.motion.Token { enter: ui.motion.Spring { duration: 0.8, bounce: 0.0 }, exit: ui.motion.INSTANT.exit }
+/// Notes which icon the pointer or the keyboard is on. The press itself goes on to the button.
+pub fn point(e: ui.InputEvent, hit: ui.Id) -> ui.Reply<Act> {
+    match e.kind {
+        .Move => .Send(.Point(hit.bits))
+        .Focus => .Send(.Name(hit.bits))
+        .Leave | .Blur => .Send(.Point(0))
+        _ => .Pass
+    }
+}
 
 /// The name of an icon, under it. A screen reader has the name already.
-fn tip(mut v: ui.View<Act>, name: str, size: f32, over: bool) {
-    let rested = v.spring("rested", if over { 1.0 } else { 0.0 }, WONDER)
-    if !over || rested < 0.98 { return }
+pub fn tip(mut v: ui.View<Act>, name: str, size: f32, shown: bool) {
+    if !shown { return }
     let small = type_style(11.0, ui.FACE_MEDIUM, 0u32)
     let width = v.measure_text(name, small.font) + 16.0
     // Beside the island's right edge the name grows to the left, so it never leaves the window.
@@ -110,7 +118,7 @@ fn pill(mut v: ui.View<Act>, key: str, label: str, f: Face, height: f32, move ac
 /// A group of things that belong together.
 @inline
 pub fn card(mut v: ui.View<Act>, key: str, body: |mut ui.View<Act>| -> ()) {
-    v.col(key, ui.Box { style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle, pad: ui.Insets.xy(14.0, 10.0) }) }) { mut v => body(mut v) }
+    v.col(key, ui.Box { style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle, pad: ui.Insets.xy(CARD_SIDE, 10.0) }) }) { mut v => body(mut v) }
 }
 
 /// Exactly one line, which ends in dots when it is too long.

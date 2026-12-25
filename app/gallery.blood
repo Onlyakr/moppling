@@ -25,6 +25,6 @@ pub fn main() -> u8 {
         let args = std.os.args()
         if args.len() < 1 { return 1 }
         let ms: Option<u64> = if args.len() > 1 && args[1] != "still" { .Some(std.num.parse_u64(args[1]) ?? 0) } else { .None }
-        if nib.app.render_png(args[0], CELL * 8.0, CELL * 6.0, ms, 0, .None, draw) { 0 } else { 2 }
+        if nib.app.render_png(args[0], CELL * 8.0, CELL * 6.0, ms, 0, draw) { 0 } else { 2 }
     }
 }
