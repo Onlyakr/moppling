@@ -1,4 +1,4 @@
-/// `nib.approve`: the program Claude Code starts to ask for permission. It passes one call at a time to Nib
+/// `nib.approve`: the program Claude Code starts to ask for permission. It passes one call at a time to Nubbin
 /// and passes one word back. Anything but `allow` is a no.
 Package {
     name: "nib.approve"

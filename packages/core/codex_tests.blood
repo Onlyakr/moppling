@@ -1,0 +1,154 @@
+/// The lines are what Codex 0.180.0 printed, shortened to the fields Nubbin reads.
+namespace nib.codex_tests
+
+const READY: str = "{\"id\":4,\"result\":{\"thread\":{\"id\":\"t-1\"},\"cwd\":\"/w\",\"instructionSources\":[],\"approvalPolicy\":\"untrusted\",\"approvalsReviewer\":\"user\",\"sandbox\":{\"type\":\"workspaceWrite\",\"writableRoots\":[],\"networkAccess\":false},\"activePermissionProfile\":{\"id\":\"nubbin\",\"extends\":null}}}"
+
+const PLAIN: str = "{\"id\":3,\"result\":{\"config\":{\"projects\":{\"/w\":{\"trust_level\":\"untrusted\"}}},\"layers\":[{\"name\":{\"type\":\"user\"},\"disabledReason\":null},{\"name\":{\"type\":\"project\"},\"disabledReason\":\"untrusted\"}]}}"
+
+fn wire(resume: Option<str>) -> nib.Wire { nib.Wire.new(nib.Job { prompt: "สวัสดี \"x\"", folder: .Some("/w"), engine: .Codex, resume: resume.clone() }, "/w") }
+
+/// A conversation that is set up and has its request.
+fn ready() -> nib.Wire {
+    let w = wire(.None)
+    let _ = w.take("{\"id\":2,\"result\":{\"data\":[{\"id\":\"old\",\"isDefault\":false},{\"id\":\"best\",\"isDefault\":true}]}}")
+    let _ = w.take(PLAIN)
+    let _ = w.take(READY)
+    let _ = w.take("{\"id\":5,\"result\":{\"data\":[]}}")
+    w
+}
+
+fn command(more: str) -> str { "{\"method\":\"item/commandExecution/requestApproval\",\"id\":7,\"params\":{\"kind\":\"command\",\"threadId\":\"t-1\",\"itemId\":\"e\",\"command\":\"/bin/zsh -c 'echo two > b.txt'\",\"cwd\":\"/w\"$more}}" }
+
+test "it takes the account's own model, checks the setup and only then sends the request" {
+    let w = wire(.None)
+    assert w.hello().len() == 3
+    assert w.take("{\"id\":1,\"result\":{\"userAgent\":\"x\"}}").send == []
+    let look = w.take("{\"id\":2,\"result\":{\"data\":[{\"id\":\"old\",\"isDefault\":false},{\"id\":\"best\",\"isDefault\":true}]}}").send
+    assert look.len() == 1 && look[0].contains("config/read") && look[0].contains("\"includeLayers\":true")
+    let open = w.take(PLAIN).send
+    assert open.len() == 1 && open[0].contains("thread/start") && open[0].contains("\"model\":\"best\"") && open[0].contains("\"approvalPolicy\":\"untrusted\"") && !open[0].contains("สวัสดี")
+    let servers = w.take(READY).send[0].clone()
+    assert servers.contains("mcpServerStatus/list") && servers.contains("\"threadId\":\"t-1\"")
+    let last = w.take("{\"id\":5,\"result\":{\"data\":[]}}")
+    assert last.heard == [nib.Heard.Began { session: "t-1" }] && last.send[0].contains("turn/start") && last.send[0].contains("สวัสดี \\\"x\\\"")
+    let again = wire(.Some("t-0"))
+    let _ = again.take("{\"id\":2,\"result\":{\"data\":[]}}")
+    assert again.take(PLAIN).send[0].contains("\"threadId\":\"t-0\"")
+}
+
+test "any other setup is trouble, and the request stays here" {
+    for x in [
+        ("\"cwd\":\"/w\"", "\"cwd\":\"/v\""), ("\"untrusted\"", "\"never\""), ("\"user\"", "\"auto_review\""), ("\"id\":\"nubbin\"", "\"id\":\":workspace\"")
+        ("workspaceWrite", "dangerFullAccess"), ("\"networkAccess\":false", "\"networkAccess\":true"), ("\"instructionSources\":[]", "\"instructionSources\":[\"/w/AGENTS.md\"]"), ("\"cwd\"", "\"where\"")
+    ] {
+        let w = wire(.None)
+        let _ = w.take("{\"id\":2,\"result\":{\"data\":[]}}")
+        let _ = w.take(PLAIN)
+        let s = w.take(READY.replace(x.0, x.1))
+        assert s.send == [] && s.heard.len() == 1 && s.heard[0] is .Trouble { .. }
+    }
+    let w = wire(.None)
+    let _ = w.take("{\"id\":2,\"result\":{\"data\":[]}}")
+    let _ = w.take(PLAIN)
+    let _ = w.take(READY)
+    let s = w.take("{\"id\":5,\"result\":{\"data\":[{\"name\":\"other\",\"tools\":{}}]}}")
+    assert s.send == [] && s.heard == [nib.Heard.Trouble { why: "the MCP server other" }]
+}
+
+test "a plain command is asked about, and one that wants out of the sandbox is not even shown" {
+    let w = ready()
+    assert w.take(command("")).calls == [nib.CodexCall { raw: "7", call: .Some(.Command { text: "echo two > b.txt", purpose: "", extra: [] }) }]
+    assert w.take(command(",\"reason\":null,\"approvalId\":null")).calls[0].call.is_some()
+    for more in [",\"approvalId\":\"sandbox-retry:1\"", ",\"reason\":\"may I\"", ",\"additionalPermissions\":{\"network\":{\"enabled\":true}}", ",\"networkApprovalContext\":{\"host\":\"x\"}"] {
+        assert w.take(command(more)).calls == [nib.CodexCall { raw: "7", call: .None }]
+    }
+    assert w.take(command("").replace("\"kind\":\"command\"", "\"kind\":\"writeStdin\"")).calls[0].call.is_none()
+    assert w.take(command("").replace("\"command\":\"/bin", "\"run\":\"/bin")).calls[0].call.is_none()
+    let other = w.take("{\"method\":\"item/permissions/requestApproval\",\"id\":9,\"params\":{}}")
+    assert other.calls == [] && other.send[0].contains("\"id\":9") && other.send[0].contains("error")
+}
+
+test "a patch is shown with every file it changes, and one that was not announced is refused" {
+    let w = ready()
+    let asks = "{\"method\":\"item/fileChange/requestApproval\",\"id\":8,\"params\":{\"itemId\":\"p\",\"reason\":null,\"grantRoot\":null}}"
+    assert w.take(asks).calls == [nib.CodexCall { raw: "8", call: .None }]
+    let _ = w.take("{\"method\":\"item/started\",\"params\":{\"item\":{\"type\":\"fileChange\",\"id\":\"p\",\"changes\":[{\"path\":\"/w/a.txt\",\"kind\":{\"type\":\"update\",\"move_path\":null},\"diff\":\"@@ -1 +1 @@\\n-one\\n+two\\n\"},{\"path\":\"/w/n.txt\",\"kind\":{\"type\":\"add\"},\"diff\":\"hi\\n\"}]}}}")
+    let call = w.take(asks).calls[0].call.clone()
+    assert call.is_some()
+    if call is .Some(c) {
+        let a = nib.Ask.of(1, c, "/w", .Missing, 0)
+        assert a.title == "Change 2 files?" && a.reach == .Edit
+        assert [l.text.clone() for l in a.lines] == ["/w/a.txt", "@@ -1 +1 @@", "one", "two", "/w/n.txt", "hi"]
+        assert a.lines[2].mark == .Out && a.lines[3].mark == .In && a.lines[5].mark == .In
+    }
+}
+
+test "taking a file away counts as a command, and hidden files are for the owner alone" {
+    reaches(.Delete, "/w/a", .None, .Command)
+    reaches(.Update, "/w/a", .Some("/w/b"), .Command)
+    reaches(.Update, "/w/a", .Some("/w/.envrc"), .Grave)
+    reaches(.Add, "/w/.git/hooks/x", .None, .Grave)
+    reaches(.Add, "/w/a", .None, .Edit)
+}
+
+fn reaches(kind: nib.ChangeKind, path: str, to: Option<str>, want: nib.Reach) {
+    let c = nib.Call.Patch { changes: [nib.Change { path: path.clone(), kind, to: to.clone(), diff: "x\n" }] }
+    assert nib.Ask.of(1, c, "/w", .Missing, 0).reach == want
+}
+
+test "the reply, a failure and a question that was settled are heard" {
+    let w = ready()
+    assert w.take("{\"method\":\"item/started\",\"params\":{\"item\":{\"type\":\"agentMessage\",\"id\":\"m\",\"text\":\"\"}}}").heard == [nib.Heard.Passage]
+    assert w.take("{\"method\":\"item/agentMessage/delta\",\"params\":{\"itemId\":\"m\",\"delta\":\"ได้เลย\"}}").heard == [nib.Heard.Said { text: "ได้เลย" }]
+    assert w.take("{\"method\":\"serverRequest/resolved\",\"params\":{\"requestId\":7}}").settled == ["7"]
+    assert w.take("{\"method\":\"something/new\",\"params\":{}}").heard == [] && w.take("not json").heard == []
+    assert w.take("{\"method\":\"turn/completed\",\"params\":{\"turn\":{\"status\":\"failed\",\"error\":{\"message\":\"Usage limit\"}}}}").heard == [nib.Heard.Over { ok: false, note: "Usage limit" }] && w.over()
+    let x = wire(.None)
+    assert x.take("{\"id\":2,\"error\":{\"message\":\"no account\"}}").heard == [nib.Heard.Over { ok: false, note: "no account" }] && x.over()
+}
+
+test "only commands that can do nothing but read pass without a question" {
+    for c in ["cat a.txt", "ls -la", "pwd && rg --files", "head -20 src/a.ts | wc -l", "rg -n main src", "cat บันทึก.txt", "rg --files -g '*.csv'", "cat 'a b; rm c'", "sed -n '1,200p' a.txt", "rg -n 'a|b' . | head -5"] { assert nib.only_reads(c) }
+    for c in [
+        "", "echo x", "cat a > b", "cat a; rm b", "cat a && rm b", "ls | xargs rm", "cat $(rm a)", "cat `rm a`", "cat a & rm b", "cat a || rm b", "rg --pre rm x", "tail -f a"
+        "cat a\nrm b", "X=1 cat a", "cat ~/x", "cat 'a", "find . -delete", "sed -n 'w x' a", "sed -n '1p;w x' a", "sed -i 1p a", "sed -n 1p -i a", "rg '--pre' rm x", "'rm' a", "cat a '&&' b && rm c", "/bin/cat a", "rg x --hostname-bin=rm"
+    ] { assert !nib.only_reads(c) }
+    assert nib.bare_command("/bin/zsh -c 'ls -la'") == "ls -la" && nib.bare_command("/bin/zsh -c pwd") == "pwd"
+    assert nib.bare_command("/bin/zsh -c \"echo 'a b' \\\"c\\\" \\$$d \\n\"") == "echo 'a b' \"c\" $$d \\n"
+    assert nib.bare_command("/bin/zsh -c \"echo $(x)\"") == "/bin/zsh -c \"echo $(x)\"" && nib.bare_command("/bin/zsh -c 'a'\\''b'") == "/bin/zsh -c 'a'\\''b'"
+}
+
+test "a folder with settings of its own for Codex stops the run before the conversation starts" {
+    let w = wire(.None)
+    let _ = w.take("{\"id\":2,\"result\":{\"data\":[]}}")
+    let s = w.take(PLAIN.replace("\"disabledReason\":\"untrusted\"", "\"disabledReason\":null"))
+    assert s.send == [] && s.heard.len() == 1 && s.heard[0] is .Trouble { .. }
+    // Codex 0.180.0 said this when the folder's name had come with quotes around it, and then trusted the folder.
+    for x in [("{\"/w\":", "{\"\\\"/w\\\"\":"), ("\"trust_level\":\"untrusted\"", "\"trust_level\":\"trusted\"")] {
+        let v = wire(.None)
+        let _ = v.take("{\"id\":2,\"result\":{\"data\":[]}}")
+        let t = v.take(PLAIN.replace(x.0, x.1))
+        assert t.send == [] && t.heard.len() == 1 && t.heard[0] is .Trouble { .. }
+    }
+}
+
+test "a patch that changed after it was announced is refused, and a new announcement takes the old one's place" {
+    let asks = "{\"method\":\"item/fileChange/requestApproval\",\"id\":8,\"params\":{\"itemId\":\"p\"}}"
+    let w = ready()
+    let _ = w.take(PLAN)
+    let _ = w.take(PLAN.replace("/w/a", "/w/b"))
+    assert w.take(asks).calls[0].call == .Some(.Patch { changes: [nib.Change { path: "/w/b", kind: .Delete, diff: "x\n" }] })
+    let _ = w.take("{\"method\":\"item/fileChange/patchUpdated\",\"params\":{\"itemId\":\"p\",\"changes\":[]}}")
+    assert w.take(asks).calls[0].call.is_none()
+}
+
+const PLAN: str = "{\"method\":\"item/started\",\"params\":{\"item\":{\"type\":\"fileChange\",\"id\":\"p\",\"changes\":[{\"path\":\"/w/a\",\"kind\":{\"type\":\"delete\"},\"diff\":\"x\\n\"}]}}}"
+
+test "a sign-in that ended is told apart from other failures" {
+    let w = ready()
+    let _ = w.take("{\"method\":\"turn/completed\",\"params\":{\"turn\":{\"status\":\"failed\",\"error\":{\"message\":\"401\",\"codexErrorInfo\":\"unauthorized\"}}}}")
+    assert w.lapsed()
+    let x = ready()
+    let _ = x.take("{\"method\":\"turn/completed\",\"params\":{\"turn\":{\"status\":\"failed\",\"error\":{\"message\":\"y\",\"codexErrorInfo\":{\"httpConnectionFailed\":{}}}}}}")
+    assert !x.lapsed() && x.over()
+}

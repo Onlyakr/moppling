@@ -13,6 +13,20 @@ pub fn check_folder(path: str, home: str) -> str needs { nib.Mac } fails { NoRun
     real
 }
 
+pub fn start_job(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
+    if job.engine == .Codex { launch_codex(job, places)? } else { launch(job, places)? }
+}
+
+/// The folder is where it was, and holds nothing that asks for permission.
+fn check_own_folder(f: str, places: Places) needs { nib.Mac } fails { NoRun } {
+    if check_folder(f, places.home)? != f { fail NoRun { why: "The folder has moved. Pick it again." } }
+    // A command allowed in this folder could replace the very programs that ask for permission.
+    for own in [places.program.clone(), places.codex.clone(), places.helper.clone(), places.itself.clone()] {
+        let real = nib.Mac.real_path(own) ?? own
+        if real.starts_with("$f/") { fail NoRun { why: "This folder holds Nubbin, Claude Code or Codex itself, so nobody may change it from here. Move Nubbin.app elsewhere, such as Applications." } }
+    }
+}
+
 pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
     let cmd = std.sys.command(places.program)
     let env = places.env.clone()
@@ -20,12 +34,7 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
     let gate = Gate.new()
     errdefer gate.close()
     if job.folder is .Some(f) {
-        if check_folder(f, places.home)? != f { fail NoRun { why: "The folder has moved. Pick it again." } }
-        // A command allowed in this folder could replace the very programs that ask for permission.
-        for own in [places.program.clone(), places.helper.clone(), places.itself.clone()] {
-            let real = nib.Mac.real_path(own) ?? own
-            if real.starts_with("$f/") { fail NoRun { why: "This folder holds Nib or Claude Code itself, so Nib does not let Claude change it. Move Nib.app elsewhere, such as Applications." } }
-        }
+        check_own_folder(f, places)?
         Gate.close(std.mem.replace(mut gate, prepare(f, places)?))
         cmd.cwd = f.clone()
         cmd.args = arguments(job, "${places.run}/settings.json", "${places.run}/servers.json")
@@ -34,18 +43,30 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
         env.push("GIT_CONFIG_GLOBAL=/dev/null")
     } else { cmd.args = arguments(job, "{\"disableAllHooks\":true}", "") }
     cmd.env = .Some(move env)
+    let open = std.mem.replace(mut gate, Gate.new())
+    let live = start_process(cmd, places, move open, nib.message(job.prompt, job.media), "Claude Code", .None, .None)?
+    gate.close()
+    live
+}
+
+/// Starts a process of Codex, which needs no gate: its questions come with its other lines.
+fn start_live(cmd: std.sys.Command, places: Places, first: str, move then: Option<nib.Job>, move line: Option<Line>) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Net, nib.Mac } fails { NoRun } {
+    start_process(cmd, places, Gate.new(), first, "Codex", move then, move line)?
+}
+
+fn start_process(cmd: std.sys.Command, places: Places, move gate: Gate, first: str, name: str, move then: Option<nib.Job>, move line: Option<Line>) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Net, nib.Mac } fails { NoRun } {
     let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
-        std.sys.IoError { .. } => fail NoRun { why: "Claude Code could not be started. Is it installed?" }
+        std.sys.IoError { .. } => { gate.close(); fail NoRun { why: "$name could not be started. Is it installed?" } }
     }
     let (pid, me) = (child.pid().to_u64(), std.sys.Process.pid().to_u64())
     // Only a crash reads this back. Without it a leftover run simply cannot be found.
     let _ = (try std.sys.write_text(places.leftover, "$pid ${nib.Mac.started(pid)} $me ${nib.Mac.started(me)}")).is_ok()
-    let live = Live { child: move child, gate: move gate, unsent: std.bytes.Bytes.from_vec(std.bytes.of_str(nib.message(job.prompt, job.media))), sent: 0, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new() }
+    let live = Live { child: move child, gate: move gate, unsent: std.bytes.Bytes.from_vec(std.bytes.of_str(first)), sent: 0, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new(), then: move then, line: move line }
     live.feed()
     live
 }
 
-/// Ends the run of a Nib that crashed.
+/// Ends the run of a Nubbin that crashed.
 pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
     let text = std.sys.Fs.read_text(file) ?? ""
     let parts = text.split(" ")
@@ -59,7 +80,7 @@ pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
 /// Makes the run's private folder anew, with a new token, and opens the gate.
 fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
     let socket = "${places.run}/s"
-    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Nib's data folder is too long for macOS." } }
+    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Nubbin's data folder is too long for macOS." } }
     try {
         if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
         let tmp = "${places.run}/tmp"
@@ -71,7 +92,7 @@ fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix
         std.sys.write_text("${places.run}/servers.json", servers_for(places.helper, socket, secret))?
         Gate.open(socket, secret, folder)?
     } catch {
-        std.sys.IoError { .. } => fail NoRun { why: "Nib could not prepare approvals, so it did not start." }
-        std.os.Errno { .. } => fail NoRun { why: "Nib could not prepare approvals, so it did not start." }
+        std.sys.IoError { .. } => fail NoRun { why: "Nubbin could not prepare approvals, so it did not start." }
+        std.os.Errno { .. } => fail NoRun { why: "Nubbin could not prepare approvals, so it did not start." }
     }
 }

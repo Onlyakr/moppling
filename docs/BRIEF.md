@@ -1,28 +1,28 @@
-# Nib: Brief
+# Nubbin: Brief
 
 Status: scope agreed on 2026-12-26.
 
 ## Goal
 
-A Mac app the owner uses daily: Nib sits in the notch, keeps focus time, and carries out requests through Claude Code. It is also a way to try Blood on something real.
+A Mac app the owner uses daily: Nubbin sits in the notch, keeps focus time, and carries out requests through Claude Code or Codex. It is also a way to try Blood on something real.
 
 ## Scope
 
 **Core**
 
 1. **Island.** A small pill at the notch that expands on click and collapses again. On a display without a notch, the same pill sits at the top centre.
-2. **Character.** Nib with the eight states in [DESIGN.md](../DESIGN.md), six presets, and a maker that swaps parts.
+2. **Character.** Nubbin with the eight states in [DESIGN.md](../DESIGN.md), six presets, and a maker that swaps parts.
 3. **Focus timer.** Name a task, start, pause, finish. 25 minutes of focus and 5 of break. Sessions are saved locally.
 4. **Agent chat.** Type a request in any language, watch the reply stream in, and continue an earlier conversation.
 5. **Agent actions.** The agent reads and edits only inside a folder the owner picked. Every edit and every command waits for Allow or Deny, unless the owner chose to let edits, or both, through for that folder.
 6. **Stop.** One visible button, and Escape, end the current run.
-7. **Global shortcut** that opens Nib from any app, and can be changed.
+7. **Global shortcut** that opens Nubbin from any app, and can be changed.
 8. **Open at login**, off until the owner turns it on.
 
 **Extras**
 
 9. **Today.** Focus time per task for the day.
-10. **File drop.** Drop a file on Nib to attach it to a request.
+10. **File drop.** Drop a file on Nubbin to attach it to a request.
 11. **Sounds.** Short original effects, with a mute switch.
 12. **Spotify.** Show the current track, play, pause, next and previous, through the installed Spotify app.
 13. **Voice.** Hold a key, speak, and edit the text before it is sent.

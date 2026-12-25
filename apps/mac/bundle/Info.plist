@@ -3,18 +3,18 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleExecutable</key><string>nib</string>
-	<key>CFBundleIconFile</key><string>Nib</string>
-	<key>CFBundleIdentifier</key><string>app.nib.island</string>
+	<key>CFBundleIconFile</key><string>Nubbin</string>
+	<key>CFBundleIdentifier</key><string>app.nubbin.island</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-	<key>CFBundleName</key><string>Nib</string>
+	<key>CFBundleName</key><string>Nubbin</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>1.0</string>
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSUIElement</key><true/>
-	<key>NSAppleEventsUsageDescription</key><string>Nib plays, pauses and skips music in Spotify when you press its buttons.</string>
-	<key>NSMicrophoneUsageDescription</key><string>Nib listens while you hold the talk key, to write down what you say.</string>
-	<key>NSSpeechRecognitionUsageDescription</key><string>Nib turns your speech into text on this Mac. No sound leaves it.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Nubbin plays, pauses and skips music in Spotify when you press its buttons.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Nubbin listens while you hold the talk key, to write down what you say.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>Nubbin turns your speech into text on this Mac. No sound leaves it.</string>
 	<key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

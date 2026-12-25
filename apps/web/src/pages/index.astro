@@ -11,11 +11,11 @@ import music from "../assets/music.png";
 import thai from "../assets/thai.png";
 import settings from "../assets/settings.png";
 ---
-<Page home title="Nib, a small monster for your Mac's notch" description="Nib is a small monster that lives in your Mac's notch. It times your focus, runs errands with Claude Code, and asks before it changes anything.">
+<Page home title="Nubbin, a small monster for your Mac's notch" description="Nubbin is a small monster that lives in your Mac's notch. It times your focus, runs errands with Claude or Codex, and asks before it changes anything.">
   <Hero />
   <Demo />
   <Faces />
-  <Stage id="asks" title="It asks first." line="No answer means no." ground="#3f7bff" look={CAST.REX} shot={ask} alt="Nib asks “Create summary.md?”, shows the lines it will write, and offers Deny and Allow." />
+  <Stage id="asks" title="It asks first." line="No answer means no." ground="#3f7bff" look={CAST.REX} shot={ask} alt="Nubbin asks “Create summary.md?”, shows the lines it will write, and offers Deny and Allow." />
   <Stage id="music" title="Skip the bad song." ground="#ffc93c" look={CAST.OTTO} shot={music} alt="The timer at 18:42 with a Spotify song under it, and today's tasks." />
   <Stage id="languages" title="Ask in any language." ground="#b4e033" look={CAST.FIG} shot={thai} alt="A request for three easy lunches in Thai, and Claude's answer in Thai." />
   <Stage id="shortcut" title="Call it from any app." ground="#b79cff" look={CAST.MOSS} shot={settings} alt="Settings, with the shortcut Control Option N, the language, sounds and opening at login." />

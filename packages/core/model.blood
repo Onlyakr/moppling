@@ -1,4 +1,4 @@
-/// The one state machine. What the island shows, how Nib looks and what is announced all follow from `Model`.
+/// The one state machine. What the island shows, how Nubbin looks and what is announced all follow from `Model`.
 namespace nib
 
 @derive(Copy, Eq, Show) pub enum Page { Focus, Chat, Chats, Look, Settings }
@@ -6,7 +6,7 @@ namespace nib
 /// A request that waits for the run before it, with its files.
 @derive(Eq, Show) pub struct Waiting { pub text: str, pub files: Vec<Attached> = [] }
 
-/// `Did` is something Nib did on the way to its reply.
+/// `Did` is something Nubbin did on the way to its reply.
 @derive(Copy, Eq, Show) pub enum Who { Owner, Nib, Note, Did(Deed) }
 
 @derive(Copy, Eq, Show) pub enum Deed { Read, Find, Run, Write }
@@ -25,7 +25,7 @@ pub fn deed(tool: str, what: str) -> Entry {
 
 /// A conversation. Claude Code keeps what was said in it.
 @derive(Eq, Show, std.Json)
-pub struct Thread { pub id: str, pub title: str, pub folder: Option<str> = .None, pub at: u64 }
+pub struct Thread { pub id: str, pub title: str, pub folder: Option<str> = .None, pub at: u64, pub engine: Engine = .Claude }
 
 /// The one run that may be going on.
 @derive(Eq, Show)
@@ -53,9 +53,9 @@ pub struct Model {
     pub stretches: Vec<Stretch> = []
     /// When the last thing the owner did happened.
     pub touched_ms: u64 = 0
-    /// Nib celebrates until then.
+    /// Nubbin celebrates until then.
     pub happy_until: u64 = 0
-    /// Nib shows that something failed until then.
+    /// Nubbin shows that something failed until then.
     pub sad_until: u64 = 0
     pub run: Run = .None
     pub chat: Vec<Entry> = []
@@ -67,6 +67,8 @@ pub struct Model {
     /// The folder of the current run, and the call that waits for the owner.
     pub run_folder: Option<str> = .None
     pub ask: Option<Ask> = .None
+    /// Who carries out the next request.
+    pub engine: Engine = .Claude
     /// Never saved, and back to `Ask` with another folder.
     pub trust: Trust = .Ask
     /// A request sent while the last run was still busy. It goes as soon as that one is over.
@@ -102,7 +104,7 @@ pub enum Msg {
     SetLogin(bool)
     /// What macOS says about it now.
     LoginIs(Login)
-    /// macOS took this shortcut for Nib.
+    /// macOS took this shortcut for Nubbin.
     Bind(Shortcut)
     /// Someone set the Mac's clock, by this many milliseconds.
     ClockMoved { by: i64 }
@@ -140,6 +142,7 @@ pub enum Msg {
     /// Allows this call and every later one like it.
     AnswerAll { id: u64 }
     Trust(Trust)
+    Use(Engine)
     /// The file changed while the owner read, so an Allow became a no.
     Changed
     /// Claude Code no longer waits for the answer.
@@ -157,7 +160,7 @@ pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), Star
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
 const SAD_MS: u64 = 6_000
-/// How long a run may take to obey before Nib gets firmer.
+/// How long a run may take to obey before Nubbin gets firmer.
 const CLOSE_MS: u64 = 10_000
 const STOP_STEP_MS: u64 = 3_000
 /// An unanswered call is denied after this long.
@@ -232,14 +235,15 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             if kind == .Focus { m.happy_until = now + HAPPY_MS; out.push(.Announce("Focus finished")) }
             else { out.push(.Announce("Break finished")) }
         }
-        .Ask(text) => if m.run is .None { m.ask(text.trim(), now, mut out) } else if text.trim() != "" { m.wait(text.trim()); out.push(.Announce("Nib gets to this next")) }
+        .Ask(text) => if m.run is .None { m.ask(text.trim(), now, mut out) } else if text.trim() != "" { m.wait(text.trim()); out.push(.Announce("Nubbin gets to this next")) }
         .Again => if m.run is .None && m.asked != "" { m.ask_with(m.asked.clone(), m.asked_files.clone(), now, mut out) }
         .TakeBack => m.write_back(mut out)
         .Stop => m.stop(now, mut out)
         .NewChat => if m.settled() { m.thread = .None; m.forget(mut out); m.page = .Chat }
         .Continue(id) => if m.settled() {
             m.forget(mut out)
-            m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
+            m.chat = [Entry { who: .Note, text: "The earlier messages are still known, but not shown. Ask to go on." }]
+            for t in m.threads { if t.id == id { m.engine = t.engine } }
             for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.trust(.Ask, mut out); m.keep_whole_files() } }
             m.thread = .Some(id)
             m.page = .Chat
@@ -264,7 +268,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         }
         .LeaveFolder => if m.settled() { m.work_in(.None, mut out) }
         .Asked(a) => if !(m.run is .Thinking | .Replying | .Working { .. }) || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else if m.trust.covers(a.reach) { out.push(.Reply { id: a.id, allow: true }) } else {
-            out.push(.Announce("Nib needs you. ${a.title}"))
+            out.push(.Announce("Nubbin needs you. ${a.title}"))
             m.play(.NeedsYou, mut out)
             m.ask = .Some(Ask { since: now, ..a })
             if !m.open { m.open = true; out.push(.ShowIsland) }
@@ -274,12 +278,19 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             m.trust(if a.reach == .Command { .Auto } else if m.trust == .Auto { .Auto } else { .Edits }, mut out)
             m.answer(id, true, now, mut out)
         }
+        .Use(e) => if m.settled() && e != m.engine {
+            m.engine = e
+            // Each keeps its own conversations.
+            m.thread = .None
+            m.forget(mut out)
+            out.push(.SaveState)
+        }
         .Trust(t) => if m.folder.is_some() { m.trust(t, mut out) }
-        .Changed => { let why = "The file changed while you read, so Nib said no."; m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
+        .Changed => { let why = "The file changed while you read, so Nubbin said no."; m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
         .Withdrawn => m.ask = .None
         .Gone { why } => if !(m.run is .None) {
             m.ask = .None
-            if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else if m.run is .Closing { .. } { m.run = .None } else { m.fail(if why == "" { "Claude Code ended without an answer." } else { why }, now, mut out) }
+            if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else if m.run is .Closing { .. } { m.run = .None } else { m.fail(if why == "" { "${m.engine.name()} ended without an answer." } else { why }, now, mut out) }
             // Anything but a reply gave the request back already.
             m.go_on(now, mut out)
         }
@@ -287,7 +298,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)); m.go_on(now, mut out) }
             if m.ask is .Some(a) && since(now, a.since) >= ASK_MS {
                 m.deny(mut out)
-                m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Nib said no." })
+                m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Nubbin said no." })
             }
             if m.run is .Stopping { asked, step } && since(now, asked) >= STOP_STEP_MS {
             let next: Stop = if step == .Interrupt { .Terminate } else { .Kill }
@@ -310,7 +321,7 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     m.sad_until = 0
     m.happy_until = 0
     let _ = now
-    out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone() }))
+    out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone(), engine: m.engine }))
     m.asked_files = std.mem.take(mut m.files)
 }
 
@@ -434,15 +445,16 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
     // A run stopped while it started has a conversation all the same.
     if m.run is .Stopping { .. } && h is .Began { session } && m.thread.is_none() { m.remember(session.clone(), now); out.push(.SaveThreads) }
     if m.run is .None | .Stopping { .. } | .Closing { .. } { return }
-    if m.run is .Starting && !(h is .Began { .. } | .Trouble { .. } | .Over { ok: false, .. }) {
+    if m.run is .Starting && !(h is .Began { .. } | .SignIn | .Trouble { .. } | .Over { ok: false, .. }) {
         m.hear(.Trouble { why: "work before its setup report" }, now, mut out)
         return
     }
     match move h {
+        .SignIn => { let _ = m.note_once("Sign in to Codex in your browser. Nubbin goes on after that.") }
         .Began { session } => { m.run = .Thinking; m.remember(move session, now); out.push(.SaveThreads) }
         .Trouble { why } => {
             m.deny(mut out)
-            m.fail("Nib stopped this run. It loaded something unexpected: $why.", now, mut out)
+            m.fail("Nubbin stopped this run. It loaded something unexpected: $why.", now, mut out)
             m.run = .Stopping { asked: now, step: .Kill }
             out.push(.StopRun(.Kill))
         }
@@ -461,7 +473,7 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
             m.run = .Closing { asked: now }
             m.happy_until = now + HAPPY_MS
             let said = if m.chat.len() > 0 { clip(m.chat[m.chat.len() - 1].text, 300) } else { "" }
-            out.push(.Announce("Nib replied. $said"))
+            out.push(.Announce("Nubbin replied. $said"))
             m.play(.Done, mut out)
         } else {
             m.fail(if note == "" { "Something went wrong." } else { note }, now, mut out)
@@ -494,7 +506,7 @@ fn Model.remember(mut m: Model, move id: str, now: u64) {
     for t in m.threads {
         if t.id == id || m.thread == .Some(t.id.clone()) { title = t.title.clone() } else if kept.len() + 1 < THREADS_KEPT { kept.push(t.clone()) }
     }
-    m.threads = [Thread { id: id.clone(), title, folder: m.run_folder.clone(), at: now }]
+    m.threads = [Thread { id: id.clone(), title, folder: m.run_folder.clone(), at: now, engine: m.engine }]
     for t in move kept { m.threads.push(move t) }
     m.thread = .Some(move id)
 }

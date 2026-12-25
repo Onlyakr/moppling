@@ -1,5 +1,5 @@
-// Records Nib's own window, and nothing else on the screen: record PID WIDTH HEIGHT OUT.mov
-// The picture is the top middle of the main display, WIDTH by HEIGHT points, and clear where Nib is not. Interrupt it to finish.
+// Records Nubbin's own window, and nothing else on the screen: record PID WIDTH HEIGHT OUT.mov
+// The picture is the top middle of the main display, WIDTH by HEIGHT points, and clear where Nubbin is not. Interrupt it to finish.
 // The terminal needs the Screen Recording permission.
 import AppKit
 import AVFoundation

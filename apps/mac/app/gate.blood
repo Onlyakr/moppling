@@ -2,9 +2,9 @@
 /// sends one call. It gets one word back. Every failure closes the connection, which means no.
 namespace nib.app
 
-/// The largest call Nib shows. A larger one is denied.
+/// The largest call Nubbin shows. A larger one is denied.
 const CALL_MAX: u64 = 524_288
-/// The largest file Nib compares a new version with.
+/// The largest file Nubbin compares a new version with.
 const FILE_MAX: u64 = 1_048_576
 /// Only the owner may open the socket.
 const OWNER_ONLY: u32 = 384
@@ -92,7 +92,7 @@ fn step(listener: std.os.Fd, move talk: Talk, token: str, folder: str, id: u64) 
     }
 }
 
-/// Whether the other end runs as the owner, by comparing it with a socket Nib made for itself.
+/// Whether the other end runs as the owner, by comparing it with a socket Nubbin made for itself.
 fn same_user(fd: std.os.Fd) -> bool needs { std.sys.Unix, std.sys.Net } {
     try {
         let (a, b) = std.sys.Unix.pair()?
@@ -146,7 +146,7 @@ fn same(a: str, b: str) -> bool {
 
 /// Whether `path` is in `folder` and is spelled the way the disk spells it, so that the name on the
 /// screen is the place that changes. A link anywhere on the way makes them differ. Claude Code checks
-/// links that lead outside, and Nib does not rely on it.
+/// links that lead outside, and Nubbin does not rely on it.
 pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
     if !path.starts_with("/") { return false }
     // A name must have one spelling, so that what is checked here is what gets opened.
@@ -177,7 +177,7 @@ pub fn Gate.answer(mut g: Gate, id: u64, allow: bool) -> bool needs { std.sys.Ne
                 .Waiting { fd, id: waiting, about } => if waiting == id {
                     let same = if about is .Some(a) { inside(folder, a.path) && look(a.path) == a.before } else { true }
                     kept = same || !allow
-                    // Without a word the helper says that Nib refused. A failed send means the same.
+                    // Without a word the helper says that Nubbin refused. A failed send means the same.
                     if kept { let _ = (try std.sys.Net.send(fd, std.bytes.of_str(if allow { "allow\n" } else { "deny\n" }).view_of())).is_ok() }
                     std.sys.Net.close(move fd) ?? ()
                     .Quiet

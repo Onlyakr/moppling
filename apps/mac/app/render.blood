@@ -2,7 +2,7 @@
 namespace nib.app
 
 pub fn render_png<S: std.Storable, Msg: std.Clone + std.Storable>(path: str, w: f32, h: f32, move s: S, tabs: u64, draw: |S, mut ui.View<Msg>| -> ()) -> bool needs { ui.WindowHost } {
-    let sh = ui.Window.open(w, h, "Nib render", .Dark, .Headless {})
+    let sh = ui.Window.open(w, h, "Nubbin render", .Dark, .Headless {})
     defer sh.close()
     if !sh.is_open() { return false }
     let scene = ui.Scene.open<Msg>(1024, w, h)

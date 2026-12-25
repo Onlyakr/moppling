@@ -1,4 +1,4 @@
-// Recording a shortcut: the keys go to Nib's settings and nowhere else.
+// Recording a shortcut: the keys go to Nubbin's settings and nowhere else.
 #import <AppKit/AppKit.h>
 #include "wake.h"
 
@@ -25,7 +25,7 @@ static uint32_t held(NSEventModifierFlags f) {
 static NibKeys *g_view;
 static NSTimer *g_timer;
 
-// Only while Nib has the keyboard: what is held in another app is not Nib's business.
+// Only while Nubbin has the keyboard: what is held in another app is not Nubbin's business.
 static void look(void) {
     NSWindow *island = g_view.window;
     if (!island.isKeyWindow) return;
@@ -37,7 +37,7 @@ static void look(void) {
     nib_wake();
 }
 
-// Sees only events macOS already sends to Nib, so it needs no permission and hears no other app.
+// Sees only events macOS already sends to Nubbin, so it needs no permission and hears no other app.
 void nib_record_keys(int32_t on) {
     if (g_monitor) [NSEvent removeMonitor:g_monitor];
     [g_timer invalidate];

@@ -1,0 +1,159 @@
+/// The official `codex` program, started as `codex app-server` in a home of its own, away from the owner's
+/// settings, rules, hooks and MCP servers for Codex. `nib.Wire` reads and writes its lines.
+namespace nib.app
+
+/// A question that waits, and the files it is about as they were.
+struct Pending { id: u64, raw: str, about: Vec<About>, ask: nib.Ask }
+
+/// The end of a run of Codex that Nubbin holds.
+pub struct Line { wire: nib.Wire, folder: str, waiting: Vec<Pending>, shown: bool, next: u64 }
+
+/// Parts of Codex that could load something, reach out or act beyond the folder.
+const CODEX_OFF: [str; 15] = [
+    "apps", "plugins", "remote_plugin", "hooks", "memories", "goals", "multi_agent", "tool_suggest", "skill_mcp_dependency_install"
+    "image_generation", "browser_use", "in_app_browser", "computer_use", "shell_snapshot", "sleep_tool"
+]
+
+/// What Codex and its commands may touch. A closed place also keeps Codex from leaving the sandbox when it asks to.
+fn codex_walls(job: nib.Job, folder: str, program: str, tmp: str) -> str {
+    let out = "{\":minimal\"=\"read\",\"/private/tmp\"=\"deny\",\"/private/var/tmp\"=\"deny\",${std.json.encode(tmp)}=\"write\",${std.json.encode(program)}=\"read\",\":workspace_roots\"={\".\"=\"${if job.folder.is_some() { "write" } else { "read" }}\""
+    // A name at the top can stay readable. Further down Codex can only close it altogether.
+    for p in RUN_LATER {
+        // Closed below for what it may hold. A name that came twice would spoil the whole list.
+        let twice = for s in SECRET_FILES { if s == p { break true } } else { false }
+        if !twice { out.push(",\"$p\"=\"read\",\"*/**/$p\"=\"deny\"") }
+    }
+    for p in SECRET_FILES { out.push(",\"$p\"=\"deny\",\"**/$p\"=\"deny\"") }
+    out.push("}}")
+    out
+}
+
+pub fn codex_arguments(job: nib.Job, folder: str, program: str, tmp: str) -> Vec<str> {
+    // A key would be billed apart from the owner's plan.
+    let a: Vec<str> = ["app-server", "--forced-login-method", "chatgpt"]
+    for f in CODEX_OFF { a.push("--disable"); a.push(f.clone()) }
+    if job.folder.is_none() { for f in ["shell_tool", "unified_exec"] { a.push("--disable"); a.push(f.clone()) } }
+    let p = nib.CODEX_PROFILE
+    for c in [
+        "default_permissions=\"$p\"", "permissions.$p.filesystem=${codex_walls(job, folder, program, tmp)}", "permissions.$p.network.enabled=false"
+        // zsh keeps a here-document at `TMPPREFIX` while it reads it.
+        "shell_environment_policy.inherit=\"core\"", "shell_environment_policy.set={GIT_CONFIG_GLOBAL=\"/dev/null\",TMPPREFIX=${std.json.encode("$tmp/zsh")}}"
+        "allow_login_shell=false", "web_search=\"disabled\"", "project_doc_max_bytes=0", "skills.include_instructions=false"
+        // As one value: Codex would take the quotes in a longer key for a part of the name, and then trust the
+        // folder. A folder it trusts can start programs outside the sandbox.
+        "projects={${std.json.encode(folder)}={trust_level=\"untrusted\"}}", "project_root_markers=[]"
+    ] { a.push("-c"); a.push(c.clone()) }
+    a
+}
+
+/// Where Homebrew, npm and the installer put `codex`.
+pub fn find_codex(home: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("NIB_CODEX") is .Some(p) { return p.clone() }
+    for p in ["/opt/homebrew/bin/codex", "/usr/local/bin/codex", "$home/.local/bin/codex"] { if std.sys.Fs.exists(p) ?? false { return p.clone() } }
+    "/opt/homebrew/bin/codex"
+}
+
+fn codex_env(places: Places, tmp: str) -> Vec<str> {
+    let out: Vec<str> = [e.clone() for e in places.env if !e.starts_with("TMPDIR=") && !e.starts_with("HOME=")]
+    // Codex also looks in `~/.agents`, which is the owner's.
+    out.push("HOME=${places.codex_home}")
+    out.push("CODEX_HOME=${places.codex_home}")
+    out.push("TMPDIR=$tmp")
+    out
+}
+
+pub fn launch_codex(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Net, nib.Mac } fails { NoRun } {
+    for m in job.media { if m.kind == .Pdf { fail NoRun { why: "Codex takes no PDFs. Send it to Claude, or pick the folder it is in." } } }
+    let folder = places.empty.clone()
+    if job.folder is .Some(f) { check_own_folder(f, places)?; folder = f.clone() }
+    let program = nib.Mac.real_path(places.codex) ?? places.codex.clone()
+    let tmp = "${places.run}/tmp"
+    try {
+        if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
+        for d in [places.run.clone(), tmp.clone(), places.codex_home.clone()] { if !nib.Mac.private_dir(d) { fail std.sys.io(std.sys.IoKind.Denied, "") } }
+        // Nubbin writes no settings here. What is there Codex wrote itself, such as folders it came to trust.
+        if std.sys.Fs.exists("${places.codex_home}/config.toml")? { std.sys.Fs.remove("${places.codex_home}/config.toml")? }
+    } catch { std.sys.IoError { .. } => fail NoRun { why: "Nubbin could not prepare a folder for Codex, so it did not start." } }
+    tmp = nib.Mac.real_path(tmp) ?? tmp
+    let cmd = std.sys.command(program)
+    cmd.cwd = folder.clone()
+    // Codex signs in by itself, in the owner's browser. Nubbin only looks whether that has been done.
+    if !signed_in(places) {
+        cmd.args = ["login"]
+        cmd.cwd = places.empty.clone()
+        // The browser it opens needs the real home.
+        let env = places.env.clone()
+        env.push("CODEX_HOME=${places.codex_home}")
+        cmd.env = .Some(move env)
+        return start_live(cmd, places, "", .Some(job.clone()), .None)?
+    }
+    cmd.env = .Some(codex_env(places, tmp))
+    cmd.args = codex_arguments(job, folder, program, tmp)
+    let wire = nib.Wire.new(job, folder)
+    let hello = "${std.text.join(wire.hello(), "\n")}\n"
+    start_live(cmd, places, hello, .None, .Some(Line { wire, folder: if job.folder.is_some() { folder } else { "" }, waiting: [], shown: false, next: 1 }))?
+}
+
+fn signed_in(places: Places) -> bool needs { std.sys.Fs } { std.sys.Fs.exists("${places.codex_home}/auth.json") ?? false }
+
+fn say(mut unsent: std.bytes.Bytes, line: str) { unsent.push_bytes(std.bytes.of_str("$line\n").view_of()) }
+
+/// Carries on the conversation with the lines that came. What must go back is added to `unsent`.
+fn Line.pump(mut l: Line, lines: Vec<str>, mut unsent: std.bytes.Bytes, mut out: nib.Pumped) needs { std.sys.Fs, nib.Mac } {
+    for line in lines {
+        let step = l.wire.take(line)
+        for s in step.send { say(mut unsent, s) }
+        for h in step.heard { out.heard.push(h.clone()) }
+        for raw in step.settled {
+            if l.shown && l.waiting.len() > 0 && l.waiting[0].raw == raw { l.shown = false; out.withdrawn = true }
+            l.waiting = [w.clone() for w in l.waiting if w.raw != raw]
+        }
+        for c in step.calls {
+            if c.call is .Some(call) {
+                if l.folder != "" && call is .Command { text, extra, .. } && extra.len() == 0 && nib.only_reads(text) { say(mut unsent, nib.codex_answer(c.raw, true)); continue }
+                if l.judge(c.raw, call) { continue }
+            }
+            say(mut unsent, nib.codex_answer(c.raw, false))
+        }
+    }
+    // One question at a time, in the order they came.
+    if !l.shown && l.waiting.len() > 0 { l.shown = true; out.ask = .Some(l.waiting[0].ask.clone()) }
+}
+
+/// Puts a question in the row, or returns false when the answer is no without asking.
+fn Line.judge(mut l: Line, raw: str, call: nib.Call) -> bool needs { std.sys.Fs, nib.Mac } {
+    if l.folder == "" { return false }
+    let about: Vec<About> = []
+    let grave = false
+    if call is .Patch { changes } {
+        for c in changes {
+            if !inside(l.folder, c.path) { return false }
+            let before = look(c.path)
+            // Codex would put a new file over one that is there, and the owner would not see what is lost.
+            if (c.kind == .Add) != (before is .Missing) { return false }
+            if before is .Unreadable { .. } { grave = true }
+            about.push(About { path: c.path.clone(), before })
+            if c.to is .Some(to) {
+                if !inside(l.folder, to) { return false }
+                let there = look(to)
+                if !(there is .Missing) { return false }
+                about.push(About { path: to.clone(), before: there })
+            }
+        }
+    }
+    let ask = nib.Ask.of(l.next, call, l.folder, .Missing, 0)
+    l.waiting.push(Pending { id: l.next, raw: raw.clone(), about, ask: if grave { nib.Ask { reach: .Grave, ..ask } } else { ask } })
+    l.next += 1
+    true
+}
+
+/// Answers the question on show. False when an Allow came too late, because a file is not what it was.
+fn Line.answer(mut l: Line, id: u64, allow: bool, mut unsent: std.bytes.Bytes) -> bool needs { std.sys.Fs, nib.Mac } {
+    if !l.shown || l.waiting.len() == 0 || l.waiting[0].id != id { return true }
+    let w = l.waiting[0].clone()
+    l.waiting = l.waiting.slice(1, l.waiting.len())
+    l.shown = false
+    let same = for a in w.about { if !inside(l.folder, a.path) || look(a.path) != a.before { break false } } else { true }
+    say(mut unsent, nib.codex_answer(w.raw, allow && same))
+    same || !allow
+}

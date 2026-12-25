@@ -8,7 +8,7 @@
 
 uint64_t nib_started(uint64_t pid);
 
-// macOS's own helpers for Nib's windows and panels answer to Nib too. Nobody can write under /System.
+// macOS's own helpers for Nubbin's windows and panels answer to Nubbin too. Nobody can write under /System.
 static bool is_system_helper(pid_t pid) {
     char path[PROC_PIDPATHINFO_MAXSIZE];
     return proc_pidpath(pid, path, sizeof path) > 0 && strncmp(path, "/System/", 8) == 0 && (strstr(path, ".xpc/") || strstr(path, ".appex/"));

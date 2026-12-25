@@ -1,4 +1,4 @@
-# Nib: Plan
+# Nubbin: Plan
 
 Each milestone ends with its pull request merged and its evidence linked here.
 
@@ -14,7 +14,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **9. A chat that is easy to follow.** [Evidence](evidence/m9.md). Who said what, many-line requests, and a turn that flows into the next.
 - [x] **10. A website.** [Evidence](evidence/m10.md). One repository for the app and the site, then a page that shows recordings of the real app, with a privacy page beside it. Publishing it waits for the owner.
 - [x] **11. Levels of trust.** [Evidence](evidence/m11.md). Ask first, Edit files and Auto, asked for by the owner.
-- [ ] **12. Codex as a second agent.** What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
+- [ ] **12. A new name, and Codex as a second agent.** [Evidence](evidence/m12.md). What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## Security audit skill
 
@@ -27,7 +27,7 @@ Decide anything these documents leave open, and note the choice under "Decisions
 Stop and report only when:
 
 - Milestone 0 shows that the window over the notch, or approvals, cannot work in Blood.
-- The next step would publish anything, weaken a rule in SECURITY.md, or change something outside this repository, `~/.blood`, `~/Library/Application Support/Nib` and temporary folders.
+- The next step would publish anything, weaken a rule in SECURITY.md, or change something outside this repository, `~/.blood`, `~/Library/Application Support/Nubbin` and temporary folders.
 
 Spend no money: no paid services, API keys or paid scans. Use free tools and the owner's existing Claude plan.
 
@@ -35,15 +35,15 @@ If an extra cannot be done safely, leave it out, write down why, and continue.
 
 ## For the owner at the end
 
-Only a person can check these. Open `build/Nib.app` from Finder first, so that macOS asks on behalf of Nib.
+Only a person can check these. Open `build/Nubbin.app` from Finder first, so that macOS asks on behalf of Nubbin.
 
 1. **Files and folder.** In Chat, press **Files or folder**. The macOS panel should open above the island. A picture, a PDF or a text file should appear above the field, and a folder's name under it.
 2. **File drop.** Drag a text file from Finder onto the notch. Chat should open with the file's name under the field.
 3. **Sounds.** Turn **Sounds** off and on in Settings. You should hear a short chime. Listen to the failure sound too: ask something with Wi-Fi off.
-4. **Spotify.** With Spotify open, press **Play music** in Focus. macOS asks once to let Nib control Spotify. Try **Next** and **Previous**. Then try it after you refuse, in System Settings, Privacy, Automation.
-5. **Voice.** Choose **English** in Settings. In Chat, hold **Hold to talk**, or F5 in the field, and speak. macOS asks for speech recognition and the microphone the first time. The orange microphone dot must go out as soon as you let go. With **Thai** chosen, Nib should say that this Mac cannot understand Thai by itself.
+4. **Spotify.** With Spotify open, press **Play music** in Focus. macOS asks once to let Nubbin control Spotify. Try **Next** and **Previous**. Then try it after you refuse, in System Settings, Privacy, Automation.
+5. **Voice.** Choose **English** in Settings. In Chat, hold **Hold to talk**, or F5 in the field, and speak. macOS asks for speech recognition and the microphone the first time. The orange microphone dot must go out as soon as you let go. With **Thai** chosen, Nubbin should say that this Mac cannot understand Thai by itself.
 6. **Open at login.** Turn it on in Settings, log out and log in.
-7. **VoiceOver.** Press Command F5, open Nib with Control Option N, and move with Control Option and the arrow keys. Each control should say its name, and starting or finishing a focus should be spoken.
+7. **VoiceOver.** Press Command F5, open Nubbin with Control Option N, and move with Control Option and the arrow keys. Each control should say its name, and starting or finishing a focus should be spoken.
 8. **A second display.** Unplug and plug one in. The island should stay at the top centre of the display with the notch.
 
 ## Decisions
@@ -54,34 +54,34 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **The child's environment is a short allow list** (`HOME`, `USER`, `LOGNAME`, `PATH`, `TMPDIR`, `LANG`), so no `ANTHROPIC_*` variable can reach it.
 - **The secret scan also blocks home folder paths and email addresses.** In a new clone, run `git config core.hooksPath .githooks` and set `user.email` to the GitHub noreply address.
 - **Merge on this Mac, not on GitHub.** GitHub writes merge commits with the account's own email address. Run `git merge --no-ff <branch>` on `main` and push it, which also closes the pull request. The scan rejects any other address.
-- **Native callbacks share one pipe.** The shim writes a byte, the event loop wakes and reads what changed. Nothing polls faster than once a second while Nib is still.
-- **Sleeping holds still while collapsed**, so a sleeping Nib draws no frames. It wakes when the island opens.
+- **Native callbacks share one pipe.** The shim writes a byte, the event loop wakes and reads what changed. Nothing polls faster than once a second while Nubbin is still.
+- **Sleeping holds still while collapsed**, so a sleeping Nubbin draws no frames. It wakes when the island opens.
 - **The island closes when another app takes the keyboard**, on Escape, and on a click in the notch row. A run or an approval in progress keeps it open.
 - **The timer and the sessions share one file**, so a crash saves both or neither.
-- **Setting the Mac's clock moves the timer with it.** Nib compares the wall clock with one that nobody can set.
+- **Setting the Mac's clock moves the timer with it.** Nubbin compares the wall clock with one that nobody can set.
 - **Time asleep counts.** A focus that ends while the Mac sleeps ends when it was due. The break starts then, too.
 - **Each unbroken stretch of focus is saved**, so a pause splits one session into two and Today stays exact.
 - **`NIB_DATA` names another data folder**, for tests and for driving the app without touching the owner's data.
 - **Chat works without a folder**, with no tools. Picking a folder turns the tools on.
-- **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nib keeps only ids and titles. Claude still knows what was said.
-- **The owner records the shortcut.** Nib names keys by position, so they work the same in a Thai layout. It refuses one that every app needs, such as Command C or Option Left, and keeps the old one when macOS refuses the new one. While it records, Nib sees only keys that macOS sends to Nib anyway.
+- **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nubbin keeps only ids and titles. Claude still knows what was said.
+- **The owner records the shortcut.** Nubbin names keys by position, so they work the same in a Thai layout. It refuses one that every app needs, such as Command C or Option Left, and keeps the old one when macOS refuses the new one. While it records, Nubbin sees only keys that macOS sends to Nubbin anyway.
 - **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
-- **Nib answers for the owner at a higher level of trust,** instead of telling Claude Code to skip its questions. So every call still passes Nib's own checks.
-- **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
-- **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.
-- **Nib does not work in a folder that holds Nib or Claude Code**, because an allowed command could replace the program that asks.
+- **Nubbin answers for the owner at a higher level of trust,** instead of telling Claude Code to skip its questions. So every call still passes Nubbin's own checks.
+- **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nubbin's own check of each path before it asks.
+- **Nubbin refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.
+- **Nubbin does not work in a folder that holds Nubbin or Claude Code**, because an allowed command could replace the program that asks.
 - **Letters written from right to left are shown as codes in questions**, because they reorder a command on the screen.
-- **Strays are found by the app macOS holds responsible for them.** That works when Nib is opened as an app, not from a terminal.
+- **Strays are found by the app macOS holds responsible for them.** That works when Nubbin is opened as an app, not from a terminal.
 - **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
-- **`apps/mac/scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
-- **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
-- **A dropped or picked file goes along as a copy.** Text up to 200 KB, PDFs up to 10 MB, and pictures, which Nib makes smaller and strips of place and camera. Claude Code gets no access to where it came from. Any other file must be in the folder.
+- **`apps/mac/scripts/bundle.sh` builds `build/Nubbin.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nubbin.
+- **macOS keeps the login setting.** Nubbin reads it each time Settings is open, because the owner can change it in System Settings.
+- **A dropped or picked file goes along as a copy.** Text up to 200 KB, PDFs up to 10 MB, and pictures, which Nubbin makes smaller and strips of place and camera. Claude Code gets no access to where it came from. Any other file must be in the folder.
 - **Requests go to Claude Code as one line of JSON on stdin**, because plain text cannot carry a picture.
 - **The field for requests is macOS's `NSTextView`,** laid over the place Blood leaves for it. Blood's own field holds one line, and its editor needs calls the app runner does not offer. The field reports what happened and Blood decides. Pictures of the app are drawn without it.
 - **A request sent during a run waits with its files, and goes out only after a reply.** After a stop, a failure or a change of conversation it returns to the field, so nothing starts that the owner did not just ask for.
 - **Replies show the Markdown Claude uses most:** headings, lists, bold and code. Anything else stays as written, so nothing is lost.
 - **The maker asks one thing at a time:** a character first, then shape, eyes, colour and extra. All at once was too much to choose from.
-- **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
+- **An Allow counts only while the file is what it was** when the owner saw the question. Nubbin checks again just before it answers.
 - **Sounds are made from notes in `packages/core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
 - **Spotify tells every app what it plays**, so showing the track needs no permission. macOS asks only when a button is first pressed.
 - **Text that comes from a file travels as JSON**, so it cannot pass for the owner's words.

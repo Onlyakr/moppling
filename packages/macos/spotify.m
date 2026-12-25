@@ -19,7 +19,7 @@ void nib_spotify_watch(void) {
     }];
 }
 
-// 0 not running, 1 paused or unknown, 2 playing. Adds 4 when macOS refused to let Nib control it.
+// 0 not running, 1 paused or unknown, 2 playing. Adds 4 when macOS refused to let Nubbin control it.
 int32_t nib_spotify_state(void) { return (running() ? (g_playing ? 2 : 1) : 0) | (g_refused ? 4 : 0); }
 
 // Writes `track`, a line break and `artist`. Returns the length, or -1 when it does not fit.

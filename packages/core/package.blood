@@ -1,4 +1,4 @@
-/// `nib`: everything Nib decides, with no access to the system. Drawing and system calls live in `nib.app`.
+/// `nib`: everything Nubbin decides, with no access to the system. Drawing and system calls live in `nib.app`.
 Package {
     name: "nib"
     caps: []

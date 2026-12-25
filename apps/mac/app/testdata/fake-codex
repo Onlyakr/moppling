@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Stands in for `codex` in tests. The first word of the request picks what it does, and it does all it is allowed."""
+import json, os, subprocess, sys
+
+args, home = sys.argv[1:], os.environ["CODEX_HOME"]
+if args == ["login"]:
+    open(home + "/auth.json", "w").close()
+    sys.exit(0)
+assert args[0] == "app-server" and os.path.exists(home + "/auth.json")
+
+
+def say(**kw):
+    print(json.dumps(kw, ensure_ascii=False), flush=True)
+
+
+def hear():
+    line = sys.stdin.readline()
+    return json.loads(line) if line else sys.exit(0)
+
+
+def note(method, **params):
+    say(method=method, params=params)
+
+
+def ask(n, method, **params):
+    say(id=n, method=method, params=params)
+    answer = hear()
+    assert answer["id"] == n
+    note("serverRequest/resolved", requestId=n)
+    return answer["result"]["decision"] == "accept"
+
+
+cwd, prompt = None, None
+while prompt is None:
+    m = hear()
+    p = m.get("params", {})
+    if m["method"] == "initialize":
+        say(id=m["id"], result={})
+    elif m["method"] == "model/list":
+        say(id=m["id"], result=dict(data=[dict(id="fake", isDefault=True)]))
+    elif m["method"] in ("thread/start", "thread/resume"):
+        cwd = p["cwd"]
+        assert p["approvalPolicy"] == "untrusted" and p["model"] == "fake"
+        say(id=m["id"], result=dict(
+            thread=dict(id=p.get("threadId", "codex-thread")), cwd=cwd, instructionSources=[], approvalPolicy="untrusted", approvalsReviewer="user",
+            sandbox=dict(type="workspaceWrite", networkAccess=False), activePermissionProfile=dict(id="nubbin"),
+        ))
+    elif m["method"] == "config/read":
+        # Like the real one: a folder it was not told about in just this form looks harmless, and is trusted later.
+        known = "projects={" + json.dumps(p["cwd"]) + '={trust_level="untrusted"}}' in args
+        say(id=m["id"], result=dict(config=dict(projects={p["cwd"]: dict(trust_level="untrusted")} if known else {}), layers=[dict(name=dict(type="project"), disabledReason="untrusted")]))
+    elif m["method"] == "mcpServerStatus/list":
+        say(id=m["id"], result=dict(data=[] if p.get("threadId") else [dict(name="unseen")]))
+    elif m["method"] == "turn/start":
+        prompt = p["input"][0]["text"]
+        media = [i["url"][:23] for i in p["input"][1:]]
+        say(id=m["id"], result={})
+
+word, done = prompt.split()[0], 0
+if word == "act":
+    for n, call in enumerate(json.loads(prompt.split(None, 1)[1])):
+        item = f"i{n}"
+        if "cmd" in call:
+            line = "/bin/zsh -c '" + call["cmd"] + "'"
+            note("item/started", item=dict(type="commandExecution", id=item, command=line))
+            if ask(n, "item/commandExecution/requestApproval", kind="command", itemId=item, command=line, cwd=cwd, **call.get("more", {})):
+                subprocess.run(["/bin/sh", "-c", call["cmd"]], cwd=cwd, check=False, stdout=subprocess.DEVNULL)
+                done += 1
+        else:
+            note("item/started", item=dict(type="fileChange", id=item, changes=[dict(path=c["path"], kind=dict(type=c["kind"]), diff=c["text"]) for c in call["patch"]]))
+            if ask(n, "item/fileChange/requestApproval", itemId=item, reason=None, grantRoot=None):
+                for c in call["patch"]:
+                    os.remove(c["path"]) if c["kind"] == "delete" else open(c["path"], "w").write(c["text"])
+                done += 1
+text = {"args": json.dumps(args), "env": ",".join(sorted(os.environ)), "media": json.dumps(media)}.get(word, f"done={done}")
+note("item/started", item=dict(type="agentMessage", id="m", text=""))
+note("item/agentMessage/delta", itemId="m", delta=text)
+if word == "refuse":
+    note("turn/completed", turn=dict(status="failed", error=dict(message="You have hit your usage limit.")))
+else:
+    note("turn/completed", turn=dict(status="completed", error=None))
+hear()

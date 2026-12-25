@@ -158,7 +158,7 @@ test "trying again sends the same words and files" {
     assert m.on(.Again, T0) == first && m.files == [later.clone()]
 }
 
-test "what Nib did on the way stands in the chat in plain words" {
+test "what Nubbin did on the way stands in the chat in plain words" {
     assert nib.deed("Edit", "/w/a b/note.txt") == nib.Entry { who: .Did(.Write), text: "Writing note.txt" }
     assert nib.deed("Bash", "ls\nrm") == nib.Entry { who: .Did(.Run), text: "Command: ls" }
     assert nib.deed("Grep", "น้ำ") == nib.Entry { who: .Did(.Find), text: "Looking for น้ำ" }
@@ -186,7 +186,7 @@ fn at_work(t: nib.Trust) -> nib.Model {
 
 fn call(id: u64, reach: nib.Reach) -> nib.Ask { nib.Ask { id, title: "x", reach, lines: [] } }
 
-test "what the owner trusts Nib with goes through without a question, and nothing else does" {
+test "what the owner trusts Nubbin with goes through without a question, and nothing else does" {
     for x in [(nib.Trust.Ask, nib.Reach.Edit), (nib.Trust.Ask, nib.Reach.Command), (nib.Trust.Edits, nib.Reach.Command), (nib.Trust.Edits, nib.Reach.Grave), (nib.Trust.Auto, nib.Reach.Grave)] {
         let m = at_work(x.0)
         assert !m.on(.Asked(call(1, x.1)), T0).contains(.Reply { id: 1, allow: true }) && m.ask.is_some()

@@ -1,11 +1,11 @@
-/// The key that opens Nib from any app. Keys are known by where they sit, so the keyboard layout does not matter.
+/// The key that opens Nubbin from any app. Keys are known by where they sit, so the keyboard layout does not matter.
 namespace nib
 
 /// `code` is the macOS virtual key code.
 @derive(Copy, Eq, Show, std.Json)
 pub struct Shortcut { pub ctrl: bool = true, pub opt: bool = true, pub shift: bool = false, pub cmd: bool = false, pub code: u32 = 45u32 }
 
-/// What the owner presses while Nib records. Until `pressed`, only the held keys mean something.
+/// What the owner presses while Nubbin records. Until `pressed`, only the held keys mean something.
 @derive(Copy, Eq, Show) pub struct Recorded { pub keys: Shortcut, pub pressed: bool = false }
 
 /// No key at all, only held ones.
@@ -32,7 +32,7 @@ const FUNCTIONS: [(u32, str); 19] = [
 
 fn find(keys: [(u32, str)], code: u32) -> str { for (c, name) in keys { if c == code { return name.clone() } }; "" }
 
-/// The key without what is held, or nothing for one Nib does not know.
+/// The key without what is held, or nothing for one Nubbin does not know.
 pub fn Shortcut.key(s: Shortcut) -> str {
     "${find(LETTERS, s.code)}${find(NAMED, s.code)}${find(FUNCTIONS, s.code)}"
 }
@@ -60,11 +60,11 @@ const Z: u32 = 6u32
 const V: u32 = 9u32
 const SPACE: u32 = 49u32
 
-/// Why Nib does not take `s`, or `None`. A shortcut works in every app, so it must not be one they all need.
+/// Why Nubbin does not take `s`, or `None`. A shortcut works in every app, so it must not be one they all need.
 pub fn Shortcut.refused(s: Shortcut) -> Option<str> {
-    if s.key() == "" { return .Some("Nib cannot use that key. Try another.") }
+    if s.key() == "" { return .Some("Nubbin cannot use that key. Try another.") }
     let held: u64 = (if s.ctrl { 1 } else { 0 }) + (if s.opt { 1 } else { 0 }) + (if s.cmd { 1 } else { 0 })
-    if find(FUNCTIONS, s.code) != "" { return if s.code == F5 && held == 0 && !s.shift { .Some("Nib listens with F5. Try another.") } else { .None } }
+    if find(FUNCTIONS, s.code) != "" { return if s.code == F5 && held == 0 && !s.shift { .Some("Nubbin listens with F5. Try another.") } else { .None } }
     if held == 0 { return .Some("Hold Control, Option or Command with it.") }
     // Two of them are rarely anyone's.
     if held > 1 { return .None }

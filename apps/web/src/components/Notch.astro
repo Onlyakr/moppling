@@ -9,7 +9,7 @@ const { home, look } = Astro.props;
 ---
 <header class="top" id="notch" data-look={look.name}>
   <nav class="side left" aria-label="Main">
-    <a class="brand" href="/">Nib</a>
+    <a class="brand" href="/">Nubbin</a>
     <a class="wide" href="/#jobs">What it does</a>
     <a class="wide" href="/#asks">How it asks</a>
   </nav>
@@ -132,7 +132,7 @@ const { home, look } = Astro.props;
   document.addEventListener("pointerdown", (e) => { if (!island.contains(e.target as Node)) open(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { open(false); ears.focus(); } });
 
-  // A screen that sticks is always "in view" for the browser, so Nib finds the way itself.
+  // A screen that sticks is always "in view" for the browser, so Nubbin finds the way itself.
   document.addEventListener("click", (e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>("a[href*='#']");
     const to = a && a.pathname === location.pathname && document.getElementById(a.hash.slice(1));
