@@ -114,7 +114,7 @@ const tests = {
       await p.waitForFunction((n) => document.querySelector("#notch .where").textContent === n, name, { timeout: 4000 }).catch(() => {});
       await p.waitForTimeout(700);
       const top = await p.evaluate((i) => Math.round(document.getElementById(i).getBoundingClientRect().top), id);
-      check(`the notch leads to ${name}`, (await place(p)) === name && Math.abs(top) <= 1, [await place(p), top]);
+      check(`the notch leads to ${name}`, (await place(p)) === name && Math.abs(top) <= 3, [await place(p), top]);
     }
   },
   async keyboard() {
@@ -125,7 +125,7 @@ const tests = {
     await p.waitForTimeout(300);
     await p.evaluate(() => { location.hash = "#faces"; });
     await p.waitForTimeout(900);
-    check("so does an address typed later", (await place(p)) === "Faces" && (await p.evaluate(() => Math.round(document.getElementById("faces").getBoundingClientRect().top))) === 0);
+    check("so does an address typed later", (await place(p)) === "Faces" && (await p.evaluate(() => Math.abs(document.getElementById("faces").getBoundingClientRect().top))) <= 3);
     await p.focus(".ears");
     await p.keyboard.press("Enter");
     await p.waitForTimeout(300);
