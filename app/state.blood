@@ -36,6 +36,14 @@ pub struct State {
     pub unsaved_threads: bool = false
     /// The shortcut must be registered again.
     pub bind: bool = false
+    /// The next key press becomes the shortcut. Until then `held` says what is held, as symbols.
+    pub recording: bool = false
+    pub held: str = ""
+    /// A recorded shortcut that macOS has yet to accept.
+    pub trying: Option<nib.Shortcut> = .None
+    pub keys_trouble: str = ""
+    /// Where the owner is in the maker.
+    pub step: Step = .Character
     /// Monotonic, for motion.
     pub now_ms: u64 = 0
     /// Wall clock, and local midnight before it.
@@ -57,6 +65,18 @@ pub struct State {
     /// The last opening or closing came from the keyboard. Those are quick, because they happen all day.
     pub by_key: bool = false
 }
+
+/// The maker asks for one thing at a time: who, then each part of the look.
+@derive(Copy, Eq, Show) pub enum Step { Character, Shape, Eyes, Color, Extra }
+
+pub const STEPS: [Step; 5] = [.Character, .Shape, .Eyes, .Color, .Extra]
+
+pub fn Step.name(s: Step) -> str { match s { .Character => "Characters", .Shape => "Shape", .Eyes => "Eyes", .Color => "Color", .Extra => "Extra" } }
+
+fn Step.at(s: Step) -> u64 { for i in 0..STEPS.len() { if STEPS[i] == s { break i } } else { 0 } }
+/// The step after, or `None` at the end.
+pub fn Step.next(s: Step) -> Option<Step> { let i = s.at() + 1; if i < STEPS.len() { .Some(STEPS[i]) } else { .None } }
+pub fn Step.back(s: Step) -> Step { STEPS[nib.since(s.at(), 1)] }
 
 /// What a control or a timer sends.
 pub enum Act {
@@ -82,6 +102,9 @@ pub enum Act {
     /// Someone pressed the talk button without holding it.
     TalkHint
     Quit
+    /// Starts or ends the recording of a shortcut.
+    Record
+    Dress(Step)
     /// The pointer is on this icon, or on none.
     Point(u64)
     /// It has rested there.
@@ -109,8 +132,8 @@ fn State.page_height(s: State) -> f32 {
         }
         .Chat => head + 44.0 + gap + PANE_LINE * chat_rows(s).to_f32() + gap + 88.0 + (if m.files.len() > 0 { 34.0 } else { 0.0 }) + (if s.voice.trouble(m.language) != "" { VOICE_NOTE + gap } else { 0.0 }) + foot
         .Chats => head + 32.0 + gap + 4.0 + 44.0 * std.num.clamp(m.threads.len(), 2, 6).to_f32() + foot
-        .Look => head + 5.0 * PICK + 4.0 * 8.0 + 8.0 + foot
-        .Settings => head + 20.0 + SETTING + 28.0 + 8.0 + 28.0 + 6.0 + (if m.shortcut_ok { 0.0 } else { 26.0 }) + gap + 20.0 + 3.0 * SETTING + (if m.login is .Waiting | .Unavailable { 20.0 } else { 0.0 }) + gap + 28.0 + foot
+        .Look => head + 32.0 + 2.0 * gap + 2.0 * PICK_H + 8.0 + 32.0 + foot
+        .Settings => head + 20.0 + SETTING + 20.0 + gap + 20.0 + 3.0 * SETTING + (if m.login is .Waiting | .Unavailable { 20.0 } else { 0.0 }) + gap + 28.0 + foot
     }
 }
 
@@ -125,8 +148,9 @@ pub fn ask_rows(s: State) -> u64 { std.num.clamp(s.ask_pane.lines.len(), 3, PANE
 /// Two lines, the most any trouble with the voice takes.
 pub const VOICE_NOTE: f32 = 42.0
 
-/// The side of one choice in the maker.
-pub const PICK: f32 = 44.0
+/// One choice in the maker. Three stand side by side, in two rows.
+pub const PICK_W: f32 = 88.0
+pub const PICK_H: f32 = 84.0
 
 pub const TODAY_ROW: f32 = 26.0
 pub const TODAY_ROWS: u64 = 5
@@ -195,6 +219,16 @@ pub fn State.show_ask(mut s: State) -> bool needs { nib.Mac } {
     s.ask_id = id
     if s.model.ask is .Some(a) { s.ask_pane = Pane.of_ask(a) }
     id.is_some()
+}
+
+/// What macOS said about registering `k`. A shortcut it refuses gives way to the one before.
+pub fn State.registered(mut s: State, k: nib.Shortcut, ok: bool) -> Option<nib.Msg> {
+    let tried = s.trying.is_some()
+    s.trying = .None
+    if !ok { s.keys_trouble = "macOS or another app keeps ${k.name()}. Try another." }
+    if ok && tried { return .Some(.Bind(k)) }
+    s.bind = tried
+    .None
 }
 
 pub fn State.shrink(mut s: State, round: u64) {

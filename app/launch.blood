@@ -38,7 +38,7 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
     let (pid, me) = (child.pid().to_u64(), std.sys.Process.pid().to_u64())
     // Only a crash reads this back. Without it a leftover run simply cannot be found.
     let _ = (try std.sys.write_text(places.leftover, "$pid ${nib.Mac.started(pid)} $me ${nib.Mac.started(me)}")).is_ok()
-    let live = Live { child: move child, gate: move gate, unsent: std.bytes.Bytes.from_vec(std.bytes.of_str(job.prompt)), sent: 0, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new() }
+    let live = Live { child: move child, gate: move gate, unsent: std.bytes.Bytes.from_vec(std.bytes.of_str(nib.message(job.prompt, job.media))), sent: 0, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new() }
     live.feed()
     live
 }

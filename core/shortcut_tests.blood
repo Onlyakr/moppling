@@ -1,0 +1,35 @@
+namespace nib.shortcut_tests
+
+priv fn keys(ctrl: bool, opt: bool, shift: bool, cmd: bool, code: u32) -> nib.Shortcut { nib.Shortcut { ctrl, opt, shift, cmd, code } }
+
+test "a shortcut reads as macOS writes it, and in words" {
+    assert nib.Shortcut {}.name() == "⌃⌥N" && nib.Shortcut {}.words() == "Control Option N"
+    let s = keys(true, true, true, true, 49u32)
+    assert s.name() == "⌃⌥⇧⌘Space" && s.words() == "Control Option Shift Command Space"
+    // Held keys alone, while the owner is still pressing.
+    assert keys(false, true, false, true, nib.NO_KEY).name() == "⌥⌘"
+}
+
+test "a shortcut other apps need is refused, and so is a key alone" {
+    for bad in [
+        keys(false, false, false, false, 45u32), keys(false, false, true, false, 45u32), keys(false, false, false, true, 8u32)
+        keys(true, false, false, false, 8u32), keys(false, false, false, false, 96u32), keys(true, true, false, false, nib.NO_KEY), keys(true, true, false, false, 53u32)
+    ] { assert bad.refused().is_some() }
+    for good in [nib.Shortcut {}, keys(false, true, false, false, 49u32), keys(false, false, true, true, 40u32), keys(false, false, false, false, 122u32), keys(true, false, false, true, 47u32)] { assert good.refused().is_none() }
+    assert keys(false, false, false, false, 53u32).cancels() && !keys(false, true, false, false, 53u32).cancels()
+}
+
+test "a recorded shortcut is saved, and a bad or old one in the file becomes the usual one" {
+    let m = nib.Model {}
+    let k = keys(false, false, true, true, 40u32)
+    assert m.on(.Bind(k), 1).contains(.SaveState)
+    let text = m.state_text()
+    let back = nib.Model {}
+    assert back.load_state(text) && back.shortcut == k
+    let start = text.find("\"shortcut\":") ?? 0
+    let end = start + (text[start..text.len()].find("}") ?? 0) + 1
+    for other in ["{\"held\":\"OptionCommand\",\"key\":\"B\"}", "{\"ctrl\":false,\"opt\":false,\"shift\":false,\"cmd\":true,\"code\":8}"] {
+        let m = nib.Model {}
+        assert m.load_state("${text[0..start]}\"shortcut\":$other${text[end..text.len()]}") && m.shortcut == nib.Shortcut {}
+    }
+}

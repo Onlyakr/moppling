@@ -31,6 +31,8 @@ pub fn declare(s: State, mut sh: ui.app.Shell<Win, Act>) {
         capacity: 1024
     })
     sh.on_change { w => .Focused(w.focused) }
+    // Command Q. Left to itself, Blood would hide the window and go on without one.
+    sh.on_close(.Quit)
     if s.moving() { sh.every("move", std.time.millis(if s.model.open { OPEN_FRAME_MS } else { FRAME_MS }), .Frame) }
     sh.every("sense", std.time.millis(SENSE_MS), .Tick)
     if s.model.busy() { sh.every("pump", std.time.millis(PUMP_MS), .Pump) }
@@ -42,7 +44,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => { s.by_key = false; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) } }
+        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) } }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -60,14 +62,16 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             hear_words(mut s)
             if nib.Mac.quitting() { cmds.quit() }
             sense(mut s)
-            for _i in 0..nib.ATTACHED_MAX * 4 {
-                let .Some(path) = nib.Mac.dropped_file() else { break }
-                tell(mut s, attach(path, s.model.folder), wall)
-            }
+            // The folder first: files that came with it may be inside.
             if nib.Mac.picked_folder() is .Some(path) {
                 tell(mut s, chosen(path, s.home), wall)
                 if s.model.open { nib.Mac.take_keys(true) }
             }
+            for _i in 0..nib.ATTACHED_MAX * 4 {
+                let .Some(path) = nib.Mac.dropped_file() else { break }
+                tell(mut s, attach(path, s.model.folder), wall)
+            }
+            if s.recording { hear_keys(mut s, nib.Mac.recorded()) }
         }
         .Draft(c) => { let _ = s.draft.apply_change(c) }
         .Begin => {
@@ -78,6 +82,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .TalkHint => nib.Mac.announce("Hold the button, or F5 in the text field, and speak")
         // The run, if there is one, ends with the loop.
         .Quit => cmds.quit()
+        .Record => record(mut s, !s.recording)
+        .Dress(step) => s.step = step
         // Resting on an icon means wondering what it is. Passing over it does not.
         .Point(id) => if id != s.pointed {
             s.pointed = id
@@ -111,6 +117,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     if s.show_ask() { cmds.focus(ui.Id.none()); s.model.ask_shown(wall_ms()) }
     // Whatever hides the talk button also hides its release, so the microphone closes with it.
     if s.held_ms.is_some() && (!s.model.open || s.model.page != .Chat || s.model.ask.is_some()) { talk(mut s, false) }
+    // The keyboard goes back to normal with the page that shows it is being recorded.
+    if s.recording && (!s.model.open || s.model.page != .Settings || s.model.ask.is_some()) { record(mut s, false) }
     s.settle(std.sys.Clock.now() / 1_000_000, wall)
     nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
     if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
@@ -130,6 +138,27 @@ fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, ni
 /// macOS owns this setting, and the owner can change it there while Settings is open.
 fn read_login(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
     if s.model.open && s.model.page == .Settings { tell(mut s, .LoginIs(nib.Mac.login()), wall) }
+}
+
+/// The present shortcut is let go meanwhile, or it would open and close Nib instead of being heard.
+fn record(mut s: State, on: bool) needs { nib.Mac } {
+    s.recording = on
+    s.held = ""
+    s.keys_trouble = ""
+    s.bind = true
+    if on { nib.Mac.take_keys(true) }
+    nib.Mac.record_keys(on)
+    if on { nib.Mac.announce("Press the new shortcut, or Escape") }
+}
+
+fn hear_keys(mut s: State, r: nib.Recorded) needs { nib.Mac } {
+    s.held = r.keys.name()
+    if !r.pressed { return }
+    if r.keys.cancels() { record(mut s, false); return }
+    s.held = ""
+    if r.keys.refused() is .Some(why) { s.keys_trouble = why.clone(); nib.Mac.announce(why); return }
+    record(mut s, false)
+    s.trying = .Some(r.keys)
 }
 
 fn talk(mut s: State, down: bool) needs { nib.Mac } {
@@ -207,9 +236,8 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .Reply { .. } => {}
         .Play(cue) => nib.Mac.play(cue.wav())
         .SetLogin(on) => nib.Mac.set_login(on)
-        .PickFolder => nib.Mac.pick_folder()
+        .Pick => nib.Mac.pick()
         .ShowIsland => nib.Mac.offer_keys()
-        .BindShortcut(_) => s.bind = true
         .Announce(text) => nib.Mac.announce(text)
     }
 }
@@ -271,11 +299,14 @@ fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, st
         defer frames.report()
         while r.next(mut s, declare, { _w, s, mut v => draw_island(s, mut v) }, { mut s, move a, mut c => act(mut s, move a, mut c) }) {
             frames.turn(std.sys.Clock.now(), nib.Mac.worked_ns())
-            if s.bind {
+            // Twice when macOS refuses a new shortcut, to take the old one back.
+            while s.bind {
                 s.bind = false
-                let k = s.model.shortcut
-                let ok = r.with_window(.Island) { mut w => s.model.shortcut_ok = bind(mut w, k) }
-                let _ = ok
+                let k = s.trying ?? s.model.shortcut
+                let took = false
+                let recording = s.recording
+                let _ = r.with_window(.Island) { mut w => took = bind(mut w, k, !recording) }
+                if !recording && s.registered(k, took) is .Some(m) { tell(mut s, m.clone(), wall_ms()) }
                 r.invalidate(.Island)
             }
             if s.ready { continue }
@@ -290,7 +321,8 @@ fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, st
     }
 }
 
-fn bind(mut w: ui.Window, k: nib.Shortcut) -> bool needs { ui.WindowHost } {
+/// Lets go of the last shortcut, and with `on` asks for `k`.
+fn bind(mut w: ui.Window, k: nib.Shortcut, on: bool) -> bool needs { ui.WindowHost } {
     let _ = w.unregister_hotkey(HOTKEY)
-    w.register_hotkey(HOTKEY, k.key.code(), ui.Mods { ctrl: k.held != .OptionCommand, opt: k.held != .ControlCommand, cmd: k.held != .ControlOption })
+    on && w.register_hotkey(HOTKEY, k.code, ui.Mods { ctrl: k.ctrl, opt: k.opt, shift: k.shift, cmd: k.cmd })
 }

@@ -11,9 +11,43 @@ test "a dropped text file goes along as text, and a named one stays in its folde
         assert nib.app.attach("$base/a.txt", .None) == .Attach(nib.Attached { name: "a.txt", path: "$base/a.txt", text: .Some("สวัสดี") })
         assert nib.app.attach("$base/work/b.bin", .Some("$base/work")) == .Attach(nib.Attached { name: "b.bin", path: "$base/work/b.bin" })
         assert nib.app.attach("$base/c.bin", .Some("$base/work")) is .CannotAttach { .. }
-        assert nib.app.attach("$base/work", .None) is .CannotAttach { .. }
+        assert nib.app.attach("$base/work", .None) is .CannotAttach { why } && why.contains("one folder at a time")
         assert nib.app.attach("$base/gone", .None) is .CannotAttach { .. }
     }
+}
+
+const DOT_PNG: str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+
+test "a picture goes along as a JPEG and a PDF as it is, from anywhere" {
+    provide { std.sys.Host, nib.mac.Native, nib.mac.Live } {
+        let base = "/private/tmp/nib-show-${std.sys.Process.pid()}"
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        assert nib.Mac.private_dir(base)
+        std.sys.Fs.write("$base/dot.png", std.enc.base64_decode_vec(DOT_PNG, .Standard)?)?
+        std.sys.Fs.write("$base/a.pdf", std.enc.base64_decode_vec("JVBERi0xLjQKAP8=", .Standard)?)?
+        let .Attach(picture) = nib.app.attach("$base/dot.png", .None) else { assert false; return }
+        // Every JPEG starts with these bytes.
+        assert picture.media is .Some(m) && m.kind == .Picture && m.base64.starts_with("/9j/")
+        let .Attach(pdf) = nib.app.attach("$base/a.pdf", .None) else { assert false; return }
+        assert pdf.media == .Some(nib.Media { kind: .Pdf, base64: "JVBERi0xLjQKAP8=" })
+        let m = nib.Model {}
+        let _ = m.on(.Attach(picture.clone()), 1)
+        let _ = m.on(.Attach(pdf.clone()), 1)
+        let _ = m.on(.Chose { path: "/v", why: "" }, 1)
+        assert m.files.len() == 2
+        let sent = m.on(.Ask("what is it"), 1)
+        assert sent.len() == 1
+        let .StartRun(job) = sent[0] else { assert false; return }
+        assert job.media.len() == 2 && job.media[0].kind == .Picture
+        assert job.prompt.contains("{\"attached\":\"dot.png\",\"shown\":\"as a picture\"}") && !job.prompt.contains(base)
+    }
+}
+
+test "files that are too much for one request are not taken" {
+    let m = nib.Model {}
+    let half = nib.Media { kind: .Pdf, base64: "x".repeat(nib.MEDIA_MAX / 2 + 1) }
+    for i in 0..2u64 { let _ = m.on(.Attach(nib.Attached { name: "f", path: "/f$i", media: .Some(half.clone()) }), 1) }
+    assert m.files.len() == 1 && m.chat.len() == 1
 }
 
 test "files travel with one request, and nothing in one can pass for the owner's words" {

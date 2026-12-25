@@ -48,6 +48,15 @@ int32_t nib_island_adopt(void) {
     return 1;
 }
 
+NSWindow *nib_island(void) { return g_island; }
+
+// Gives the keys to Blood's own view.
+void nib_island_type(void) {
+    for (NSView *v in g_island.contentView.subviews) {
+        if ([v conformsToProtocol:@protocol(NSTextInputClient)]) [g_island makeFirstResponder:v];
+    }
+}
+
 // Lets a click on the island take the keyboard, and takes nothing now.
 void nib_island_offer_keys(void) { [g_island setValue:@YES forKey:@"allowsKey"]; }
 
@@ -57,9 +66,7 @@ void nib_island_keys(int32_t on) {
     [g_island setValue:@(on != 0) forKey:@"allowsKey"];
     if (on) {
         [g_island makeKeyWindow];
-        for (NSView *v in g_island.contentView.subviews) {
-            if ([v conformsToProtocol:@protocol(NSTextInputClient)]) [g_island makeFirstResponder:v];
-        }
+        nib_island_type();
     } else if (g_island.isKeyWindow) {
         [g_island orderOut:nil];
         [g_island orderFrontRegardless];

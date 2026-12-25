@@ -28,10 +28,12 @@ To keep it, copy `build/Nib.app` to your Applications folder and open it there. 
 - **Focus** starts 25 minutes on a task, then 5 of break, and adds up today.
 - **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny.
 - Escape or **Stop** ends a run.
-- Drop a file on Nib to send it along. Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nib was built on, so choose English there.
-- **Look** changes the monster. **Settings** holds the shortcut, sounds, language and opening at login.
+- **Files or folder**, the plus button in Chat, takes text files, pictures and PDFs to send along, or a folder for Claude to work in. Files can also be dropped on Nib.
+- Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nib was built on, so choose English there.
+- **Look** changes the monster: pick a character, then dress it part by part.
+- **Settings** holds the shortcut, language, sounds and opening at login. Click the shortcut and press new keys to change it.
 
-To quit, open **Settings** and press **Quit Nib**.
+To quit, open **Settings** and press **Quit Nib**, or press Command Q while Nib is open.
 
 ## Work on it
 

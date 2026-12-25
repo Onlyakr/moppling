@@ -1,26 +1,68 @@
-/// The key that opens Nib from any app. Keys are named by where they sit, so the keyboard layout does not matter.
+/// The key that opens Nib from any app. Keys are known by where they sit, so the keyboard layout does not matter.
 namespace nib
 
-@derive(Copy, Eq, Show, std.Json) pub enum Held { ControlOption, OptionCommand, ControlCommand, ControlOptionCommand }
-@derive(Copy, Eq, Show, std.Json) pub enum Letter { N, B, J, K, Space }
+/// `code` is the macOS virtual key code.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Shortcut { pub ctrl: bool = true, pub opt: bool = true, pub shift: bool = false, pub cmd: bool = false, pub code: u32 = 45u32 }
 
-@derive(Copy, Eq, Show, std.Json) pub struct Shortcut { pub held: Held = .ControlOption, pub key: Letter = .N }
+/// What the owner presses while Nib records. Until `pressed`, only the held keys mean something.
+@derive(Copy, Eq, Show) pub struct Recorded { pub keys: Shortcut, pub pressed: bool = false }
 
-pub const HELD: [Held; 4] = [.ControlOption, .OptionCommand, .ControlCommand, .ControlOptionCommand]
-pub const KEYS: [Letter; 5] = [.N, .B, .J, .K, .Space]
+/// No key at all, only held ones.
+pub const NO_KEY: u32 = 0xffffu32
+const F5: u32 = 96u32
 
-pub fn Held.name(h: Held) -> str {
-    match h { .ControlOption => "⌃⌥", .OptionCommand => "⌥⌘", .ControlCommand => "⌃⌘", .ControlOptionCommand => "⌃⌥⌘" }
+const LETTERS: [(u32, str); 47] = [
+    (0u32, "A"), (1u32, "S"), (2u32, "D"), (3u32, "F"), (4u32, "H"), (5u32, "G"), (6u32, "Z"), (7u32, "X"), (8u32, "C"), (9u32, "V")
+    (11u32, "B"), (12u32, "Q"), (13u32, "W"), (14u32, "E"), (15u32, "R"), (16u32, "Y"), (17u32, "T"), (31u32, "O"), (32u32, "U"), (34u32, "I")
+    (35u32, "P"), (37u32, "L"), (38u32, "J"), (40u32, "K"), (45u32, "N"), (46u32, "M"), (18u32, "1"), (19u32, "2"), (20u32, "3"), (21u32, "4")
+    (23u32, "5"), (22u32, "6"), (26u32, "7"), (28u32, "8"), (25u32, "9"), (29u32, "0"), (24u32, "="), (27u32, "-"), (30u32, "]"), (33u32, "[")
+    (39u32, "'"), (41u32, ";"), (42u32, "\\"), (43u32, ","), (44u32, "/"), (47u32, "."), (50u32, "`")
+]
+
+const NAMED: [(u32, str); 12] = [
+    (49u32, "Space"), (36u32, "Return"), (48u32, "Tab"), (51u32, "Delete"), (115u32, "Home"), (119u32, "End")
+    (116u32, "Page Up"), (121u32, "Page Down"), (123u32, "Left"), (124u32, "Right"), (125u32, "Down"), (126u32, "Up")
+]
+
+const FUNCTIONS: [(u32, str); 19] = [
+    (122u32, "F1"), (120u32, "F2"), (99u32, "F3"), (118u32, "F4"), (96u32, "F5"), (97u32, "F6"), (98u32, "F7"), (100u32, "F8"), (101u32, "F9"), (109u32, "F10")
+    (103u32, "F11"), (111u32, "F12"), (105u32, "F13"), (107u32, "F14"), (113u32, "F15"), (106u32, "F16"), (64u32, "F17"), (79u32, "F18"), (80u32, "F19")
+]
+
+fn find(keys: [(u32, str)], code: u32) -> str { for (c, name) in keys { if c == code { return name.clone() } }; "" }
+
+/// The key without what is held, or nothing for one Nib does not know.
+pub fn Shortcut.key(s: Shortcut) -> str {
+    "${find(LETTERS, s.code)}${find(NAMED, s.code)}${find(FUNCTIONS, s.code)}"
+}
+
+/// As macOS menus write it.
+pub fn Shortcut.name(s: Shortcut) -> str {
+    let out: str = ""
+    for (on, sign) in [(s.ctrl, "⌃"), (s.opt, "⌥"), (s.shift, "⇧"), (s.cmd, "⌘")] { if on { out.push(sign) } }
+    out.push(s.key())
+    out
 }
 
 /// The same in words, for a screen reader.
-pub fn Held.words(h: Held) -> str {
-    match h { .ControlOption => "Control Option", .OptionCommand => "Option Command", .ControlCommand => "Control Command", .ControlOptionCommand => "Control Option Command" }
+pub fn Shortcut.words(s: Shortcut) -> str {
+    let out: str = ""
+    for (on, word) in [(s.ctrl, "Control "), (s.opt, "Option "), (s.shift, "Shift "), (s.cmd, "Command ")] { if on { out.push(word) } }
+    out.push(s.key())
+    out
 }
 
-pub fn Letter.name(k: Letter) -> str { match k { .N => "N", .B => "B", .J => "J", .K => "K", .Space => "Space" } }
+/// Whether this is Escape alone, which ends the recording.
+pub fn Shortcut.cancels(s: Shortcut) -> bool { s.code == 53u32 && !s.ctrl && !s.opt && !s.shift && !s.cmd }
 
-/// The macOS virtual key code.
-pub fn Letter.code(k: Letter) -> u32 { match k { .N => 45u32, .B => 11u32, .J => 38u32, .K => 40u32, .Space => 49u32 } }
-
-pub fn Shortcut.name(s: Shortcut) -> str { "${s.held.name()}${s.key.name()}" }
+/// Why Nib does not take `s`, or `None`. A shortcut works in every app, so it must not be one they all need.
+pub fn Shortcut.refused(s: Shortcut) -> Option<str> {
+    if s.key() == "" { return .Some("Nib cannot use that key. Try another.") }
+    let held: u64 = (if s.ctrl { 1 } else { 0 }) + (if s.opt { 1 } else { 0 }) + (if s.cmd { 1 } else { 0 })
+    if find(FUNCTIONS, s.code) != "" { return if s.code == F5 && held == 0 && !s.shift { .Some("Nib listens with F5. Try another.") } else { .None } }
+    if held == 0 { return .Some("Hold Control, Option or Command with it.") }
+    // Command C and Control C alone belong to the app in front.
+    if held == 1 && !s.opt && !s.shift { return .Some("Other apps need that one. Hold one more key, like Option.") }
+    .None
+}

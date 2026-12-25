@@ -2,6 +2,9 @@ namespace nib.mac
 
 @derive(Copy) @repr(C) pub struct Float { v: f32 }
 
+/// `held` has a bit each for Control, Option, Shift and Command.
+@derive(Copy) @repr(C) pub struct Keys { held: u32, code: u32 }
+
 pub extern service Native {
     fn adopt() -> i32 = "nib_island_adopt"
     fn keys(on: i32) = "nib_island_keys"
@@ -31,7 +34,11 @@ pub extern service Native {
     fn wrap(text: [u8], width: f32, size: f32, bold: i32, mut ends: [u32]) -> u32 = "nib_wrap"
     fn private_dir(path: [u8]) -> i32 = "nib_private_dir"
     fn offer_keys() = "nib_island_offer_keys"
-    fn pick_folder() = "nib_pick_folder"
+    fn pick() = "nib_pick"
+    fn picture_make(bytes: [u8]) -> i64 = "nib_picture_make"
+    fn picture_take(mut into: [u8]) = "nib_picture_take"
+    fn record_keys(on: i32) = "nib_record_keys"
+    fn recorded(mut keys: Keys) -> i32 = "nib_recorded"
     fn dropped_file(mut path: [u8]) -> i64 = "nib_dropped_file"
     fn picked_folder(mut path: [u8]) -> i64 = "nib_picked_folder"
     fn real_path(path: [u8], mut real: [u8]) -> i64 = "nib_real_path"
@@ -46,7 +53,20 @@ pub layer Live: nib.Mac needs { Native } {
     fn adopt_island() -> bool { Native.adopt() == 1 }
     fn take_keys(on: bool) { Native.keys(if on { 1 } else { 0 }) }
     fn offer_keys() { Native.offer_keys() }
-    fn pick_folder() { Native.pick_folder() }
+    fn pick() { Native.pick() }
+    fn picture(bytes: [u8]) -> Vec<u8> {
+        let n = Native.picture_make(bytes)
+        if n <= 0 { return [] }
+        let out = Vec.filled<u8>(n.to_u64(), 0u8)
+        Native.picture_take(mut out.items.slice_mut(0, n.to_u64()))
+        out
+    }
+    fn record_keys(on: bool) { Native.record_keys(if on { 1 } else { 0 }) }
+    fn recorded() -> nib.Recorded {
+        let k = Keys { held: 0u32, code: 0u32 }
+        let pressed = Native.recorded(mut k) == 1
+        nib.Recorded { keys: nib.Shortcut { ctrl: k.held & 1u32 != 0u32, opt: k.held & 2u32 != 0u32, shift: k.held & 4u32 != 0u32, cmd: k.held & 8u32 != 0u32, code: if pressed { k.code } else { nib.NO_KEY } }, pressed }
+    }
     fn picked_folder() -> Option<str> {
         let into: [u8; 1024] = [0u8; 1024]
         let n = Native.picked_folder(mut into)

@@ -52,3 +52,16 @@ test "every page ends inside the island, with trouble with the voice too" {
     }
 }
 
+test "the maker and the settings end where the island leaves room for them" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        for (name, page, last) in [("look Characters", "look", "maker"), ("look Extra", "look", "maker"), ("settings", "settings", "end"), ("recording", "settings", "end")] {
+            let s = nib.app.preview.scene(name)
+            let (width, height) = s.wanted_size()
+            let w = ui.Scene.open<nib.app.Act>(4096, width, height)
+            let sh = ui.FakeShell {}
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+            let bottom = end(w.rect_of(ui.key("root").child("island").child("page").child("body").child(page).child(last)))
+            assert std.f32.abs(height - 20.0 - bottom) < 1.5
+        }
+    }
+}

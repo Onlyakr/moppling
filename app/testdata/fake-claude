@@ -3,7 +3,9 @@
 import json, os, signal, subprocess, sys, time
 
 args = sys.argv[1:]
-prompt = sys.stdin.read()
+content = json.loads(sys.stdin.readline())["message"]["content"]
+assert sys.stdin.read() == ""
+prompt = content[0]["text"]
 word = prompt.split()[0] if prompt.split() else ""
 
 
@@ -78,6 +80,8 @@ piece(type="content_block_start", index=0, content_block=dict(type="thinking", t
 piece(type="content_block_start", index=1, content_block=dict(type="text", text=""))
 if word == "env":
     text = ",".join(sorted(os.environ))
+elif word == "media":
+    text = json.dumps([[c["type"], c["source"]["media_type"], c["source"]["data"]] for c in content[1:]])
 elif word == "args":
     text = json.dumps(args)
 else:

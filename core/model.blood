@@ -53,14 +53,12 @@ pub struct Model {
     pub ask: Option<Ask> = .None
     /// Files that go with the next request.
     pub files: Vec<Attached> = []
-    /// The owner is choosing a folder in a macOS panel.
+    /// The owner is choosing files or a folder in a macOS panel.
     pub choosing: bool = false
     pub login: Login = .Off
     pub sounds: bool = true
     pub language: Language = .Thai
     pub shortcut: Shortcut = Shortcut {}
-    /// Whether macOS accepted the shortcut.
-    pub shortcut_ok: bool = true
     /// The request the current run answers.
     pub asked: str = ""
     /// Changes when messages on screen were replaced rather than added to.
@@ -82,8 +80,8 @@ pub enum Msg {
     SetLogin(bool)
     /// What macOS says about it now.
     LoginIs(Login)
+    /// macOS took this shortcut for Nib.
     Bind(Shortcut)
-    Bound(bool)
     /// Someone set the Mac's clock, by this many milliseconds.
     ClockMoved { by: i64 }
     /// Escape stops a run first, and closes the island after that.
@@ -102,10 +100,11 @@ pub enum Msg {
     /// Lines from the run, understood.
     Hear(Heard)
     Attach(Attached)
-    /// A dropped file that cannot go along, and why.
+    /// A file that cannot go along, and why.
     CannotAttach { why: str }
     Detach(str)
-    ChooseFolder
+    /// Opens the panel for files or a folder.
+    Pick
     /// The panel closed. An empty path means nothing was chosen, and `why` says what was wrong with a choice.
     Chose { path: str, why: str }
     LeaveFolder
@@ -124,7 +123,7 @@ pub enum Msg {
 
 /// Work for the outside world, in order.
 @derive(Eq, Show)
-pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut), PickFolder, SetLogin(bool), Play(Cue), Reply { id: u64, allow: bool }, ShowIsland }
+pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), Pick, SetLogin(bool), Play(Cue), Reply { id: u64, allow: bool }, ShowIsland }
 
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
@@ -163,7 +162,7 @@ pub fn Model.mood(m: Model, now: u64) -> Mood {
 pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
     if msg is .ClockMoved { by } { m.shift(by); return [.SaveState] }
     let out = m.catch_up(now)
-    if !(msg is .Tick | .Hear(_) | .Gone { .. } | .Bound(_) | .LoginIs(_) | .Asked(_) | .Withdrawn) { m.touched_ms = now }
+    if !(msg is .Tick | .Hear(_) | .Gone { .. } | .LoginIs(_) | .Asked(_) | .Withdrawn) { m.touched_ms = now }
     match move msg {
         .Open => open(mut m, mut out)
         .Close => close(mut m, mut out)
@@ -175,8 +174,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Speak(l) => { m.language = l; out.push(.SaveState) }
         .SetLogin(on) => out.push(.SetLogin(on))
         .LoginIs(l) => m.login = l
-        .Bind(k) => { m.shortcut = k; out.push(.BindShortcut(k)); out.push(.SaveState) }
-        .Bound(ok) => m.shortcut_ok = ok
+        .Bind(k) => { m.shortcut = k; out.push(.SaveState); out.push(.Announce("The shortcut is ${k.words()}")) }
         .ClockMoved { .. } => {}
         .Escape => if m.busy() && !(m.run is .Stopping { .. } | .Closing { .. }) { m.stop(now, mut out) } else { close(mut m, mut out) }
         .Start(task) => if m.timer.kind() != .Some(.Focus) {
@@ -211,7 +209,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Continue(id) => if m.settled() {
             m.chat_round += 1
             m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
-            for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.keep_text_files() } }
+            for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.keep_whole_files() } }
             m.thread = .Some(id)
             m.page = .Chat
             out.push(.SaveState)
@@ -222,11 +220,12 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             open(mut m, mut out)
             let known = for x in m.files { if x.path == f.path { break true } } else { false }
             if known {} else if m.files.len() >= ATTACHED_MAX { m.note_once("Nib takes ${ATTACHED_MAX} files at a time.") }
+            else if m.media_size() + f.media_size() > MEDIA_MAX { m.note_once("That is too much for one request. Send some of the files first.") }
             else { out.push(.Announce("Attached ${f.name}")); m.files.push(move f) }
         }
-        .CannotAttach { why } => { m.page = .Chat; open(mut m, mut out); m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
+        .CannotAttach { why } => { m.page = .Chat; open(mut m, mut out); m.note_once(why); out.push(.Announce(why)) }
         .Detach(path) => m.files = [f.clone() for f in m.files if f.path != path]
-        .ChooseFolder => if !m.choosing && m.settled() { m.choosing = true; out.push(.PickFolder) }
+        .Pick => if !m.choosing && m.settled() { m.choosing = true; out.push(.Pick) }
         .Chose { path, why } => {
             m.choosing = false
             if why != "" { m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
@@ -275,7 +274,7 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     m.sad_until = 0
     m.happy_until = 0
     let _ = now
-    out.push(.StartRun(Job { prompt: with_files(text, m.files), resume: m.thread.clone(), folder: m.folder.clone() }))
+    out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone() }))
     m.files.clear()
 }
 
@@ -286,12 +285,21 @@ fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
     m.thread = .None
     m.chat.clear()
     m.chat_round += 1
-    m.keep_text_files()
+    m.keep_whole_files()
     out.push(.SaveState)
 }
 
 /// A file that is only named by its path belongs to the folder it is in.
-fn Model.keep_text_files(mut m: Model) { m.files = [f.clone() for f in m.files if f.text.is_some()] }
+fn Model.keep_whole_files(mut m: Model) { m.files = [f.clone() for f in m.files if f.whole()] }
+
+fn Attached.media_size(a: Attached) -> u64 { if a.media is .Some(x) { x.base64.len() } else { 0 } }
+fn Model.media_size(m: Model) -> u64 { let sum: u64 = 0; for f in m.files { sum += f.media_size() }; sum }
+
+fn Model.media(m: Model) -> Vec<Media> {
+    let out: Vec<Media> = []
+    for f in m.files { if f.media is .Some(x) { out.push(x.clone()) } }
+    out
+}
 
 /// Says something once, however many files it is about.
 fn Model.note_once(mut m: Model, text: str) {

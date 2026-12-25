@@ -37,12 +37,17 @@ pub service Mac {
     fn take_keys(on: bool)
     /// Lets a click on the island take the keyboard, without taking it now.
     fn offer_keys()
-    /// Opens the macOS folder panel. The choice arrives through `wake_fd`.
-    fn pick_folder()
-    /// The path chosen since the last call: empty if the panel was cancelled, `None` if it is still open.
+    /// Opens the macOS panel for files or a folder. The choice arrives through `wake_fd`, and files as if dropped.
+    fn pick()
+    /// The folder chosen since the last call: empty if there was none, `None` if the panel is still open.
     fn picked_folder() -> Option<str> from {}
-    /// The next file dropped on the island.
+    /// The next file dropped on the island or picked in the panel.
     fn dropped_file() -> Option<str> from {}
+    /// A picture as a JPEG Claude can take, no larger than it needs, without place or camera. Empty when it is none.
+    fn picture(bytes: [u8]) -> Vec<u8> from {}
+    /// Keeps every key press for `recorded` instead of acting on it. What changes arrives through `wake_fd`.
+    fn record_keys(on: bool)
+    fn recorded() -> Recorded
     /// Makes `path` a real folder only the owner can open. False when it cannot be one.
     fn private_dir(path: str) -> bool
     fn is_link(path: str) -> bool

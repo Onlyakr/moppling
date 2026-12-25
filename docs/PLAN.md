@@ -10,6 +10,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **5. Extras.** [Evidence](evidence/m5.md). Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
 - [x] **6. Hardening.** [Evidence](evidence/m6.md). Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
 - [x] **7. Polish.** [Evidence](evidence/m7.md). Asked for by the owner after milestone 6: icons, grouping, space and motion.
+- [x] **8. After the owner's first look.** [Evidence](evidence/m8.md). The maker in steps, files and pictures, a recorded shortcut.
 
 ## Security audit skill
 
@@ -32,7 +33,7 @@ If an extra cannot be done safely, leave it out, write down why, and continue.
 
 Only a person can check these. Open `build/Nib.app` from Finder first, so that macOS asks on behalf of Nib.
 
-1. **Folder.** In Chat, press **Choose a folder**. The macOS panel should open above the island, and the folder's name should appear after you choose.
+1. **Files and folder.** In Chat, press **Files or folder**. The macOS panel should open above the island. A picture, a PDF or a text file should appear above the field, and a folder's name under it.
 2. **File drop.** Drag a text file from Finder onto the notch. Chat should open with the file's name under the field.
 3. **Sounds.** Turn **Sounds** off and on in Settings. You should hear a short chime. Listen to the failure sound too: ask something with Wi-Fi off.
 4. **Spotify.** With Spotify open, press **Play music** in Focus. macOS asks once to let Nib control Spotify. Try **Next** and **Previous**. Then try it after you refuse, in System Settings, Privacy, Automation.
@@ -59,7 +60,7 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **`NIB_DATA` names another data folder**, for tests and for driving the app without touching the owner's data.
 - **Chat works without a folder**, with no tools. Picking a folder turns the tools on.
 - **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nib keeps only ids and titles. Claude still knows what was said.
-- **Shortcuts are a choice of 20, not a recording.** They name keys by position, so they work the same in a Thai layout.
+- **The owner records the shortcut.** Nib names keys by position, so they work the same in a Thai layout. It refuses one that every app needs, such as Command C, and keeps the old one when macOS refuses the new one. While it records, Nib sees only keys that macOS sends to Nib anyway.
 - **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
 - **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
 - **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.
@@ -69,7 +70,9 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
 - **`scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
 - **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
-- **A dropped text file goes along as text**, up to 200 KB. Claude Code gets no access to where it came from. Any other file must be in the folder.
+- **A dropped or picked file goes along as a copy.** Text up to 200 KB, PDFs up to 10 MB, and pictures, which Nib makes smaller and strips of place and camera. Claude Code gets no access to where it came from. Any other file must be in the folder.
+- **Requests go to Claude Code as one line of JSON on stdin**, because plain text cannot carry a picture.
+- **The maker asks one thing at a time:** a character first, then shape, eyes, colour and extra. All at once was too much to choose from.
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
 - **Sounds are made from notes in `core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
 - **Spotify tells every app what it plays**, so showing the track needs no permission. macOS asks only when a button is first pressed.

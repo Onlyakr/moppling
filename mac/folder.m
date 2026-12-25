@@ -1,4 +1,4 @@
-// Folders: choosing one, where one really is, and making a private one.
+// Folders and files: choosing them, where one really is, and making a private one.
 #import <AppKit/AppKit.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -8,18 +8,26 @@
 
 static NSString *g_picked;
 
-void nib_pick_folder(void) {
+void nib_pick(void) {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     panel.canChooseDirectories = YES;
-    panel.canChooseFiles = NO;
-    panel.allowsMultipleSelection = NO;
+    panel.canChooseFiles = YES;
+    panel.allowsMultipleSelection = YES;
     panel.canCreateDirectories = YES;
-    panel.message = @"Choose the folder Claude Code may work in.";
+    panel.message = @"Choose files or pictures to send along, or a folder for Claude to work in.";
     panel.prompt = @"Choose";
     panel.level = NSStatusWindowLevel + 1;
     [NSApp activateIgnoringOtherApps:YES];
     [panel beginWithCompletionHandler:^(NSModalResponse r) {
-        g_picked = r == NSModalResponseOK ? panel.URL.path : @"";
+        g_picked = @"";
+        for (NSURL *u in r == NSModalResponseOK ? panel.URLs : @[]) {
+            NSNumber *folder = nil, *package = nil;
+            [u getResourceValue:&folder forKey:NSURLIsDirectoryKey error:nil];
+            [u getResourceValue:&package forKey:NSURLIsPackageKey error:nil];
+            // Nib works in one folder. A second one goes the way of the files, and is refused there by name.
+            if (folder.boolValue && !package.boolValue && g_picked.length == 0) g_picked = u.path;
+            else nib_add_file(u.path);
+        }
         nib_wake();
     }];
 }

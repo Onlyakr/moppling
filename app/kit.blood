@@ -105,6 +105,12 @@ pub fn chip(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) 
     if on { v.describe(ui.SELECTED, "") }
 }
 
+/// One of a few views of the same thing. Quieter than a chip, because choosing it changes nothing.
+pub fn tab(mut v: ui.View<Act>, name: str, on: bool, move act: Act) {
+    pill(mut v, name, name, if on { .Chosen } else { .Plain }, 28.0, move act)
+    if on { v.describe(ui.SELECTED, "") }
+}
+
 fn pill(mut v: ui.View<Act>, key: str, label: str, f: Face, height: f32, move act: Act) {
     let (bg, over, down, fg) = f.colors()
     let st = v.style(ui.Style {
@@ -166,10 +172,4 @@ pub fn toggle(mut v: ui.View<Act>, name: str, on: bool, move act: Act) {
         }
         v.decorative()
     }
-}
-
-/// A chip whose symbols are read out as words.
-pub fn named_chip(mut v: ui.View<Act>, label: str, words: str, on: bool, move act: Act) {
-    chip(mut v, words, label, on, move act)
-    v.describe(if on { ui.SELECTED } else { 0u8 }, words)
 }
