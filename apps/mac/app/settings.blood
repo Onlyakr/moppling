@@ -36,8 +36,17 @@ const HIDDEN_FROM_COMMANDS: [str; 12] = [
     "//Library/Keychains", "//opt/homebrew/etc", "//opt/homebrew/var", "//usr/local/etc"
 ]
 
+/// Files that another program would run later, outside the sandbox, at any depth in the folder. Commands may
+/// not write them. All of `.git` is among them: a hook, a setting or a new `.git` anywhere can make the
+/// owner's next `git status` run a program. So Claude can look at the history, and commits stay with the owner.
+const RUN_LATER: [str; 19] = [
+    ".git", ".husky", ".githooks", ".pre-commit-config.yaml", "lefthook.yml", ".github/workflows"
+    ".vscode", ".idea", ".zed", ".cursor", ".devcontainer", ".claude", ".mcp.json"
+    ".envrc", ".mise.toml", ".npmrc", ".yarnrc.yml", ".pnpmfile.cjs", ".cargo/config.toml"
+]
+
 @derive(std.Json) struct Permissions { blockReadsOutsideWorkingDirectories: bool, blockWritesOutsideWorkingDirectories: bool, ask: Vec<str>, deny: Vec<str> }
-@derive(std.Json) struct Filesystem { denyRead: Vec<str>, allowRead: Vec<str> }
+@derive(std.Json) struct Filesystem { denyRead: Vec<str>, allowRead: Vec<str>, denyWrite: Vec<str> }
 @derive(std.Json) struct Network { allowedDomains: Vec<str>, strictAllowlist: bool, allowAllUnixSockets: bool, allowLocalBinding: bool }
 @derive(std.Json) struct Sandbox {
     enabled: bool
@@ -49,6 +58,13 @@ const HIDDEN_FROM_COMMANDS: [str; 12] = [
     network: Network
 }
 @derive(std.Json) struct Settings { disableAllHooks: bool, permissions: Permissions, sandbox: Sandbox }
+
+/// Claude Code takes `**` for folders in between, so the top one is named as well.
+fn closed_to_commands(folder: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for p in RUN_LATER { out.push("/$folder/$p"); out.push("/$folder/**/$p") }
+    out
+}
 
 /// The settings of a run in `folder`, whose temporary files go to `tmp`. Both are real paths.
 /// Claude Code also lets commands write to the temporary folder all its sessions share, `/tmp/claude-UID`.
@@ -69,7 +85,7 @@ pub fn settings_for(folder: str, tmp: str) -> str {
             allowUnsandboxedCommands: false
             autoAllowBashIfSandboxed: false
             excludedCommands: []
-            filesystem: Filesystem { denyRead: [p.clone() for p in HIDDEN_FROM_COMMANDS], allowRead: ["/$folder", "/$tmp"] }
+            filesystem: Filesystem { denyRead: [p.clone() for p in HIDDEN_FROM_COMMANDS], allowRead: ["/$folder", "/$tmp"], denyWrite: closed_to_commands(folder) }
             network: Network { allowedDomains: [], strictAllowlist: true, allowAllUnixSockets: false, allowLocalBinding: false }
         }
     })

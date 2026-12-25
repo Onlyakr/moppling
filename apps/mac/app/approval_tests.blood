@@ -297,3 +297,26 @@ test "an Allow does not count once the file or its folder has changed" {
         }
     }
 }
+
+test "with full trust, calls in the folder go through and the rest of Nib's rules stay" {
+    provide { Real } {
+        let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = nib.Model { folder: .Some(r.folder.clone()) }
+            send(mut m, .Trust(.Auto), T0)
+            let calls = "${write("${r.folder}/a", "1")},${bash("touch ${r.folder}/b")},${write("${r.base}/outside/c", "1")},${write("${r.folder}/.envrc", "1")}"
+            send(mut m, .Ask("act [$calls]"), T0)
+            assert drive(mut m, { m => m.ask.is_some() || !m.busy() })
+            assert asked(m).title == "Create .envrc?"
+            assert text_at("${r.folder}/a") == "1" && text_at("${r.folder}/b") == ""
+            send(mut m, .Answer { id: asked(m).id, allow: false }, T0 + 1000)
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m).ends_with("done=2")
+        }
+        nib.app.Slot.end(slot.into_inner())
+        assert text_at("${r.base}/outside/c") == "(none)" && text_at("${r.folder}/.envrc") == "(none)"
+    }
+}

@@ -418,10 +418,14 @@ fn draw_composer(mut v: ui.View<Act>, s: State) {
             } }
         }
         v.row("tools", ui.Box { h: .Fixed(36.0), gap: 4.0, align: .Center, pad: ui.Insets { left: 2.0 } }) { mut v =>
-            if m.folder is .Some(f) {
+            if m.folder.is_some() && s.trusting {
+                for t in nib.TRUSTS { chip(mut v, "trust ${t.name()}", t.name(), m.trust == t, .Core(.Trust(t))); v.describe(0u8, t.means()) }
+                icon_button(mut v, s.hint, "keep", "xmark", "Keep it as it is", .Plain, 28.0, .Trusting(false))
+            } else if m.folder is .Some(f) {
                 icon_button(mut v, s.hint, "add", "plus", "Add files", .Plain, 28.0, .Core(.Pick))
-                icon_chip(mut v, "folder", Words { symbol: "folder.fill", label: nib.middle(nib.visible(nib.base_name(f)), 20), name: "Works in ${nib.visible(nib.base_name(f))}. Change folder" }, .Plain, .Core(.Pick))
+                icon_chip(mut v, "folder", Words { symbol: "folder.fill", label: nib.middle(nib.visible(nib.base_name(f)), 13), name: "Works in ${nib.visible(nib.base_name(f))}. Change folder" }, .Plain, .Core(.Pick))
                 icon_button(mut v, s.hint, "leave", "xmark", "Leave folder", .Plain, 28.0, .Core(.LeaveFolder))
+                icon_chip(mut v, "trust", Words { symbol: trust_symbol(m.trust), label: m.trust.name(), name: "${m.trust.means()}. Change" }, if m.trust == .Ask { .Plain } else { .Chosen }, .Trusting(true))
             } else { icon_chip(mut v, "add", Words { symbol: "plus", label: "Files or folder", name: ADD }, .Plain, .Core(.Pick)) }
             v.space()
             draw_talk(mut v, s)
@@ -432,6 +436,8 @@ fn draw_composer(mut v: ui.View<Act>, s: State) {
     }
 }
 
+fn trust_symbol(t: nib.Trust) -> str { match t { .Ask => "hand.raised.fill", .Edits => "pencil", .Auto => "bolt.fill" } }
+
 const ADD: str = "Add files, pictures or a folder"
 
 struct Words { symbol: str, label: str, name: str }
@@ -440,12 +446,13 @@ struct Words { symbol: str, label: str, name: str }
 fn icon_chip(mut v: ui.View<Act>, key: str, w: Words, f: Face, move act: Act) {
     let Words { symbol, label, name } = w
     let hit = v.scope_id().child(key).child("hit")
-    let st = type_style(13.0, ui.FACE_MEDIUM, MUTED)
+    let (_, _, _, fg) = f.colors()
+    let st = type_style(13.0, ui.FACE_MEDIUM, fg)
     let width = v.measure_text(label, st.font) + 46.0
     v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(28.0) }) { mut v =>
         v.button_box("hit", name, .Fill, .Fill, v.style(hit_style(hit, f, 14.0)), move act)
         v.row("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 6.0 } }) { mut v =>
-            icon(mut v, "icon", symbol, 24.0, 13.0, MUTED)
+            icon(mut v, "icon", symbol, 24.0, 13.0, fg)
             v.text("label", label, v.style(st))
         }
         v.decorative()
@@ -510,6 +517,7 @@ fn draw_ask(mut v: ui.View<Act>, s: State, a: nib.Ask) {
         character(mut v, "nib", s, 44.0)
         v.text_box("title", a.title, .Fill, .Fixed(25.0), v.style(type_style(16.0, ui.FACE_SEMIBOLD, TEXT)))
         v.describe_heading()
+        if a.reach != .Grave { secondary(mut v, "all", if a.reach == .Edit { "Allow all edits" } else { "Allow everything" }, .Core(.AnswerAll { id: a.id })) }
     }
     card(mut v, "what") { mut v => draw_pane(mut v, s.ask_pane, ask_rows(s)) }
     page_keys(mut v, (PANE_ROWS - 1).to_f32() * PANE_LINE)

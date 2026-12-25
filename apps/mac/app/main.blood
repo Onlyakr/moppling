@@ -46,7 +46,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder | .Stop; if m is .Stop { s.stopped_ms = wall }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
+        .Core(m) => if !(m is .Trust(_)) || s.may_trust(wall) { s.by_key = false; s.trusting = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder | .Stop | .Trust(_); if m is .Stop { s.stopped_ms = wall }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -91,6 +91,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .Quit => cmds.quit()
         .Record => record(mut s, !s.recording)
         .Dress(step) => s.step = step
+        .Trusting(on) => { s.trusting = on; s.trusting_ms = wall }
         // Resting on an icon means wondering what it is. Passing over it does not.
         .Point(id) => if id != s.pointed {
             s.pointed = id

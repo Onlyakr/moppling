@@ -6,11 +6,35 @@ namespace nib
 
 @derive(Eq, Show) pub struct AskLine { pub mark: Mark, pub text: str }
 
+/// What an answer would let happen. `Grave` is what the owner answers in person, whatever they allowed before.
+@derive(Copy, Eq, Show) pub enum Reach { Edit, Command, Grave }
+
+/// What Nib lets Claude Code do in the folder without asking.
+@derive(Copy, Eq, Show) pub enum Trust { Ask, Edits, Auto }
+
+pub const TRUSTS: [Trust; 3] = [.Ask, .Edits, .Auto]
+
+pub fn Trust.name(t: Trust) -> str { match t { .Ask => "Ask first", .Edits => "Edit files", .Auto => "Auto" } }
+
+/// What the choice means, in words for a screen reader and a hint.
+pub fn Trust.means(t: Trust) -> str {
+    match t {
+        .Ask => "Nib asks before every edit and every command"
+        .Edits => "Nib edits files in the folder, and asks before commands"
+        .Auto => "Nib edits files and runs commands in the folder without asking"
+    }
+}
+
+pub fn Trust.covers(t: Trust, r: Reach) -> bool {
+    match r { .Edit => t != .Ask, .Command => t == .Auto, .Grave => false }
+}
+
 /// One call waiting for one answer.
 @derive(Eq, Show)
 pub struct Ask {
     pub id: u64
     pub title: str
+    pub reach: Reach = .Grave
     pub lines: Vec<AskLine>
     pub since: u64 = 0
 }
@@ -82,6 +106,7 @@ fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
 pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
     let lines: Vec<AskLine> = []
     let title: str = ""
+    let reach: Reach = if c.path() is .Some(p) { if before is .Unreadable { .. } || hidden(p) { .Grave } else { .Edit } } else { .Command }
     match c {
         .Command { text, purpose, extra } => {
             title = "Run this command?"
@@ -108,7 +133,14 @@ pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
             }
         }
     }
-    Ask { id, title, lines, since: now }
+    Ask { id, title, reach, lines, since: now }
+}
+
+/// Whether a name on the way starts with a dot, the folder's own path included. Such files set up other programs: a git hook or an editor's
+/// task runs later, outside the sandbox.
+fn hidden(path: str) -> bool {
+    for part in path.split("/") { if part.starts_with(".") { return true } }
+    false
 }
 
 /// The path from the folder down, shortened from the left to fit a title. The full path is always in the lines.
