@@ -33,8 +33,12 @@ const { home } = Astro.props;
   .get { font-size: 15px; font-weight: 550; text-decoration: none; padding: 7px 15px; border-radius: 18px; background: #0a0a0a; color: #fff; transition: background .25s, color .25s, scale .14s var(--out); }
   .dark .get { background: #fff; color: #0a0a0a; }
   .get:active { scale: .97; }
-  /* On a phone the film fills the whole top edge. */
-  @media (max-width: 759px) { .bar.home.top:not(:focus-within) { opacity: 0; visibility: hidden; } }
+  /* On a phone the film fills the whole top edge, so only the pause button is there, at the bottom. */
+  @media (max-width: 759px) {
+    .bar.home.top { inset: auto 0 0; translate: none; transition: none; }
+    .bar.home.top .brand, .bar.home.top .get { display: none; }
+    .bar.home.top nav { margin-left: auto; }
+  }
   @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
 </style>
 

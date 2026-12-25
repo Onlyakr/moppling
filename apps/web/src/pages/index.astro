@@ -24,12 +24,22 @@ import settings from "../assets/settings.png";
 
 <style is:global>
   /* Each feature slides over the one before it. */
-  .faces, .stage { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip; }
+  .faces, .stage { position: relative; height: 100svh; min-height: 560px; overflow: clip; }
+  /* In a shorter window the foot of a screen would never come into view. */
+  @media (min-height: 560px) { .faces, .stage { position: sticky; top: 0; } }
   .hero, .demo { position: relative; }
 </style>
 
 <script>
   import { alive } from "../lib/alive";
   import { PRESETS } from "../lib/monster";
+  // The next screen may lie over what the keyboard reaches, and the browser does not see that. Go to where its own screen is on top.
+  const screens = [...document.querySelectorAll<HTMLElement>("main > section")];
+  for (const s of document.querySelectorAll<HTMLElement>(".faces, .stage")) s.addEventListener("focusin", (e) => {
+    if (!(e.target as Element).matches(":focus-visible")) return;
+    const start = screens.slice(0, screens.indexOf(s)).reduce((y, x) => y + x.offsetHeight, 0);
+    if (s.offsetHeight <= innerHeight) scrollTo({ top: start, behavior: "instant" });
+  });
+
   for (const b of document.querySelectorAll<HTMLElement>(".stage .poke")) alive(b, PRESETS.find((p) => p.name === b.dataset.name)!);
 </script>

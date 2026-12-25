@@ -36,7 +36,7 @@ const films = PRESETS.map((p) => `/clips/hero-${p.name.toLowerCase()}.mp4`);
 
 <script>
   import { animate } from "motion";
-  import { film, ready } from "../lib/film";
+  import { film, loaded, ready, rest } from "../lib/film";
   import { still } from "../lib/alive";
   import { monster, PRESETS } from "../lib/monster";
 
@@ -72,11 +72,14 @@ const films = PRESETS.map((p) => `/clips/hero-${p.name.toLowerCase()}.mp4`);
       body.dataset.seen = "yes";
       await wait(LOOK_AROUND_MS);
       await ready(video);
+      // Without its film, the character stays outside, and the next one gets a turn.
+      if (!(await loaded(video))) { await wait(LOOK_AROUND_MS); continue; }
       await jump();
       const over = new Promise((r) => { video.addEventListener("ended", r, { once: true }); video.addEventListener("error", r, { once: true }); });
       stage.classList.add("landed");
       film(video);
       await over;
+      rest(video);
     }
   }
 
