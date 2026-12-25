@@ -60,7 +60,7 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **`NIB_DATA` names another data folder**, for tests and for driving the app without touching the owner's data.
 - **Chat works without a folder**, with no tools. Picking a folder turns the tools on.
 - **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nib keeps only ids and titles. Claude still knows what was said.
-- **The owner records the shortcut.** Nib names keys by position, so they work the same in a Thai layout. It refuses one that every app needs, such as Command C, and keeps the old one when macOS refuses the new one. While it records, Nib sees only keys that macOS sends to Nib anyway.
+- **The owner records the shortcut.** Nib names keys by position, so they work the same in a Thai layout. It refuses one that every app needs, such as Command C or Option Left, and keeps the old one when macOS refuses the new one. While it records, Nib sees only keys that macOS sends to Nib anyway.
 - **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
 - **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
 - **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.

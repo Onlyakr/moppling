@@ -159,13 +159,15 @@ test "a recorded shortcut waits for macOS, and one it refuses leaves the old one
 test "recording ends with the page that shows it" {
     provide { QuietMac, NoAgent, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
         std.sys.Fs.make_dir_all("/nib")?
-        for leave in [nib.Msg.Close, nib.Msg.Show(.Chat)] {
+        for leave in [nib.app.Act.Core(.Close), nib.app.Act.Core(.Show(.Chat)), nib.app.Act.Focused(false)] {
             let s = nib.app.State {}
             let c = ui.Cmds.new<nib.app.Act>()
             nib.app.act(mut s, .Core(.Open), mut c)
             nib.app.act(mut s, .Core(.Show(.Settings)), mut c)
             nib.app.act(mut s, .Record, mut c)
-            nib.app.act(mut s, .Core(leave.clone()), mut c)
+            // During a run the island stays open, and recording must end all the same.
+            s.model.run = .Thinking
+            nib.app.act(mut s, leave.clone(), mut c)
             assert !s.recording && s.bind && s.trying is .None
         }
     }

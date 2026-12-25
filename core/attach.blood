@@ -13,6 +13,7 @@ namespace nib
 pub fn Attached.whole(a: Attached) -> bool { a.text.is_some() || a.media.is_some() }
 
 pub const ATTACHED_MAX: u64 = 8
+pub const TOO_MANY: str = "Nib takes 8 files at a time."
 /// The largest text file that goes into a request.
 pub const ATTACHED_BYTES: u64 = 200_000
 /// The largest PDF, and the largest picture before Nib makes it smaller.

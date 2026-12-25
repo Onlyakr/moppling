@@ -85,7 +85,7 @@ fn pump_slot(mut s: Slot, places: Places) -> nib.Pumped needs { std.sys.Process,
         .Busy { live } => {
             let ended = live.read()
             let lines = take_lines(mut live.held)
-            let out = nib.Pumped { lines }
+            let out = nib.Pumped { lines, sending: live.sent < live.unsent.len() }
             match live.gate.pump() { .Nothing => {}, .Asks { ask } => out.ask = .Some(ask), .Left => out.withdrawn = true }
             if ended {
                 let why = last_line(live.errors.to_str() ?? "")

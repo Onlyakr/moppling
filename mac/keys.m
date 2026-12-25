@@ -25,7 +25,13 @@ static uint32_t held(NSEventModifierFlags f) {
 static NibKeys *g_view;
 static NSTimer *g_timer;
 
-static void look(uint32_t now) {
+// Only while Nib has the keyboard: what is held in another app is not Nib's business.
+static void look(void) {
+    NSWindow *island = g_view.window;
+    if (!island.isKeyWindow) return;
+    // A click elsewhere in the island gives the keys back to Blood.
+    if (island.firstResponder != g_view) [island makeFirstResponder:g_view];
+    uint32_t now = held(NSEvent.modifierFlags);
     if (now == g_held) return;
     g_held = now;
     nib_wake();
@@ -56,7 +62,7 @@ void nib_record_keys(int32_t on) {
         return nil;
     }];
     // Blood passes on no change of the held keys at all.
-    g_timer = [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t) { (void)t; look(held(NSEvent.modifierFlags)); }];
+    g_timer = [NSTimer scheduledTimerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t) { (void)t; look(); }];
 }
 
 // Returns 1 and the keys once for each press, or 0 and what is held now.

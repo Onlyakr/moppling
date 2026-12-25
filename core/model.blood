@@ -219,7 +219,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             m.page = .Chat
             open(mut m, mut out)
             let known = for x in m.files { if x.path == f.path { break true } } else { false }
-            if known {} else if m.files.len() >= ATTACHED_MAX { m.note_once("Nib takes ${ATTACHED_MAX} files at a time.") }
+            if known {} else if m.files.len() >= ATTACHED_MAX { m.note_once(TOO_MANY) }
             else if m.media_size() + f.media_size() > MEDIA_MAX { m.note_once("That is too much for one request. Send some of the files first.") }
             else { out.push(.Announce("Attached ${f.name}")); m.files.push(move f) }
         }

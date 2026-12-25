@@ -7,6 +7,8 @@ namespace nib.app
 const REST_MS: i64 = 500
 const TALK_MAX_MS: u64 = 60_000
 const PUMP_MS: i64 = 40
+/// A pipe holds 64 KB, so a picture or a PDF takes many turns.
+const SEND_MS: i64 = 2
 /// Clocks are corrected by less than this all the time.
 const CLOCK_SLACK_MS: i64 = 2000
 pub const HOTKEY: u32 = 1
@@ -35,7 +37,7 @@ pub fn declare(s: State, mut sh: ui.app.Shell<Win, Act>) {
     sh.on_close(.Quit)
     if s.moving() { sh.every("move", std.time.millis(if s.model.open { OPEN_FRAME_MS } else { FRAME_MS }), .Frame) }
     sh.every("sense", std.time.millis(SENSE_MS), .Tick)
-    if s.model.busy() { sh.every("pump", std.time.millis(PUMP_MS), .Pump) }
+    if s.model.busy() { sh.every("pump", std.time.millis(if s.sending { SEND_MS } else { PUMP_MS }), .Pump) }
     if s.wake_fd >= 0 { sh.fd(s.wake_fd, .Woken) }
 }
 
@@ -69,7 +71,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             }
             for _i in 0..nib.ATTACHED_MAX * 4 {
                 let .Some(path) = nib.Mac.dropped_file() else { break }
-                tell(mut s, attach(path, s.model.folder), wall)
+                // Reading a file that has no place would only make the owner wait.
+                tell(mut s, if s.model.files.len() < nib.ATTACHED_MAX { attach(path, s.model.folder) } else { .CannotAttach { why: nib.TOO_MANY.clone() } }, wall)
             }
             if s.recording { hear_keys(mut s, nib.Mac.recorded()) }
         }
@@ -108,7 +111,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             // Going back to another app puts the island away.
             let left = s.focused && !on
             s.focused = on
-            if !on { talk(mut s, false) }
+            if !on { talk(mut s, false); if s.recording { record(mut s, false) } }
             if left && s.model.open && !s.model.busy() && !s.model.choosing { tell(mut s, .Close, wall) }
         }
     }
@@ -202,7 +205,8 @@ fn watch_clock(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } 
 }
 
 fn pump(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
-    let nib.Pumped { lines, gone, ask, withdrawn } = nib.Agent.pump()
+    let nib.Pumped { lines, gone, ask, withdrawn, sending } = nib.Agent.pump()
+    s.sending = sending && gone.is_none()
     for l in lines { for h in nib.hear(l, s.model.run_folder) { tell(mut s, .Hear(h.clone()), wall) } }
     if withdrawn { tell(mut s, .Withdrawn, wall) }
     if move ask is .Some(a) { tell(mut s, .Asked(move a), wall) }
@@ -306,7 +310,9 @@ fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, st
                 let took = false
                 let recording = s.recording
                 let _ = r.with_window(.Island) { mut w => took = bind(mut w, k, !recording) }
+                let told = s.keys_trouble.clone()
                 if !recording && s.registered(k, took) is .Some(m) { tell(mut s, m.clone(), wall_ms()) }
+                if s.keys_trouble != told { nib.Mac.announce(s.keys_trouble) }
                 r.invalidate(.Island)
             }
             if s.ready { continue }

@@ -56,13 +56,20 @@ pub fn Shortcut.words(s: Shortcut) -> str {
 /// Whether this is Escape alone, which ends the recording.
 pub fn Shortcut.cancels(s: Shortcut) -> bool { s.code == 53u32 && !s.ctrl && !s.opt && !s.shift && !s.cmd }
 
+const Z: u32 = 6u32
+const V: u32 = 9u32
+const SPACE: u32 = 49u32
+
 /// Why Nib does not take `s`, or `None`. A shortcut works in every app, so it must not be one they all need.
 pub fn Shortcut.refused(s: Shortcut) -> Option<str> {
     if s.key() == "" { return .Some("Nib cannot use that key. Try another.") }
     let held: u64 = (if s.ctrl { 1 } else { 0 }) + (if s.opt { 1 } else { 0 }) + (if s.cmd { 1 } else { 0 })
     if find(FUNCTIONS, s.code) != "" { return if s.code == F5 && held == 0 && !s.shift { .Some("Nib listens with F5. Try another.") } else { .None } }
     if held == 0 { return .Some("Hold Control, Option or Command with it.") }
-    // Command C and Control C alone belong to the app in front.
-    if held == 1 && !s.opt && !s.shift { return .Some("Other apps need that one. Hold one more key, like Option.") }
+    // Two of them are rarely anyone's.
+    if held > 1 { return .None }
+    // One alone copies, types an accent or moves by a word, and with Shift it selects, redoes or pastes plain text.
+    if s.opt { return if s.code == SPACE { .None } else { .Some("Typing needs that one. Add Control or Command.") } }
+    if !s.shift || (find(NAMED, s.code) != "" && s.code != SPACE) || s.code == Z || s.code == V { return .Some("Other apps need that one. Hold one more key, like Option.") }
     .None
 }

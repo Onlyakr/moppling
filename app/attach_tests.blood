@@ -11,7 +11,7 @@ test "a dropped text file goes along as text, and a named one stays in its folde
         assert nib.app.attach("$base/a.txt", .None) == .Attach(nib.Attached { name: "a.txt", path: "$base/a.txt", text: .Some("สวัสดี") })
         assert nib.app.attach("$base/work/b.bin", .Some("$base/work")) == .Attach(nib.Attached { name: "b.bin", path: "$base/work/b.bin" })
         assert nib.app.attach("$base/c.bin", .Some("$base/work")) is .CannotAttach { .. }
-        assert nib.app.attach("$base/work", .None) is .CannotAttach { why } && why.contains("one folder at a time")
+        assert nib.app.attach("$base/work", .None) is .CannotAttach { why } && why.contains("cannot send a folder")
         assert nib.app.attach("$base/gone", .None) is .CannotAttach { .. }
     }
 }
@@ -30,6 +30,9 @@ test "a picture goes along as a JPEG and a PDF as it is, from anywhere" {
         assert picture.media is .Some(m) && m.kind == .Picture && m.base64.starts_with("/9j/")
         let .Attach(pdf) = nib.app.attach("$base/a.pdf", .None) else { assert false; return }
         assert pdf.media == .Some(nib.Media { kind: .Pdf, base64: "JVBERi0xLjQKAP8=" })
+        // A PDF can be plain text all through, and is still a PDF.
+        std.sys.write_text("$base/b.pdf", "%PDF-1.4\nplain")?
+        assert nib.app.attach("$base/b.pdf", .None) is .Attach(plain) && plain.media is .Some(_) && plain.text.is_none()
         let m = nib.Model {}
         let _ = m.on(.Attach(picture.clone()), 1)
         let _ = m.on(.Attach(pdf.clone()), 1)

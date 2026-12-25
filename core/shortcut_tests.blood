@@ -14,6 +14,8 @@ test "a shortcut other apps need is refused, and so is a key alone" {
     for bad in [
         keys(false, false, false, false, 45u32), keys(false, false, true, false, 45u32), keys(false, false, false, true, 8u32)
         keys(true, false, false, false, 8u32), keys(false, false, false, false, 96u32), keys(true, true, false, false, nib.NO_KEY), keys(true, true, false, false, 53u32)
+        // Option Left, Option Shift E, Command Shift Z, Command Shift Left.
+        keys(false, true, false, false, 123u32), keys(false, true, true, false, 14u32), keys(false, false, true, true, 6u32), keys(false, false, true, true, 123u32)
     ] { assert bad.refused().is_some() }
     for good in [nib.Shortcut {}, keys(false, true, false, false, 49u32), keys(false, false, true, true, 40u32), keys(false, false, false, false, 122u32), keys(true, false, false, true, 47u32)] { assert good.refused().is_none() }
     assert keys(false, false, false, false, 53u32).cancels() && !keys(false, true, false, false, 53u32).cancels()

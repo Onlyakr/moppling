@@ -104,7 +104,10 @@ pub service Store {
 }
 
 /// What came out of a run since the last look.
-pub struct Pumped { pub lines: Vec<str> = [], pub gone: Option<str> = .None, pub ask: Option<Ask> = .None, pub withdrawn: bool = false }
+pub struct Pumped { pub lines: Vec<str> = [], pub gone: Option<str> = .None, pub ask: Option<Ask> = .None, pub withdrawn: bool = false
+    /// Part of the request still waits to be sent.
+    pub sending: bool = false
+}
 
 /// Claude Code, one run at a time.
 pub service Agent {

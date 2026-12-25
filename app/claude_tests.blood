@@ -72,6 +72,8 @@ test "the request, its pictures and its PDFs arrive whole" {
             let m = nib.Model { run: .Starting }
             assert nib.Agent.start(nib.Job { prompt: "media \"สวัสดี\"\n", media: [nib.Media { kind: .Picture, base64: big.clone() }, nib.Media { kind: .Pdf, base64: "QQ==" }] }) is .None
             m.chat = [nib.Entry { who: .Owner, text: "media" }]
+            // The app pumps faster while this holds.
+            assert nib.Agent.pump().sending
             assert drive(mut m, { m => !m.busy() })
             assert last(m) == "[[\"image\", \"image/jpeg\", \"$big\"], [\"document\", \"application/pdf\", \"QQ==\"]]"
         }

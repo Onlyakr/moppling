@@ -41,6 +41,8 @@ pub struct State {
     pub held: str = ""
     /// A recorded shortcut that macOS has yet to accept.
     pub trying: Option<nib.Shortcut> = .None
+    /// A large request is on its way to Claude Code.
+    pub sending: bool = false
     pub keys_trouble: str = ""
     /// Where the owner is in the maker.
     pub step: Step = .Character
