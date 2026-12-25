@@ -37,4 +37,4 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **One Objective-C shim** lets the island take the keyboard while open, and places it in the notch row. Blood 0.0.23 can do neither. [Evidence](evidence/m0.md).
 - **Approved commands are sandboxed more tightly than SECURITY.md asks.** An approved `cat ../file` could read outside the folder, so reads of `/Users`, `/Volumes`, `/opt` and temporary folders are denied except for the picked folder, and commands have no network.
 - **The child's environment is a short allow list** (`HOME`, `USER`, `LOGNAME`, `PATH`, `TMPDIR`, `LANG`), so no `ANTHROPIC_*` variable can reach it.
-- **The secret scan also blocks home folder paths and email addresses.** Run `git config core.hooksPath .githooks` once in a new clone.
+- **The secret scan also blocks home folder paths and email addresses.** In a new clone, run `git config core.hooksPath .githooks` and set `user.email` to the GitHub noreply address.
