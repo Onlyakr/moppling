@@ -38,3 +38,4 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **Approved commands are sandboxed more tightly than SECURITY.md asks.** An approved `cat ../file` could read outside the folder, so reads of `/Users`, `/Volumes`, `/opt` and temporary folders are denied except for the picked folder, and commands have no network.
 - **The child's environment is a short allow list** (`HOME`, `USER`, `LOGNAME`, `PATH`, `TMPDIR`, `LANG`), so no `ANTHROPIC_*` variable can reach it.
 - **The secret scan also blocks home folder paths and email addresses.** In a new clone, run `git config core.hooksPath .githooks` and set `user.email` to the GitHub noreply address.
+- **Merge on this Mac, not on GitHub.** GitHub writes merge commits with the account's own email address. Run `git merge --no-ff <branch>` on `main` and push it, which also closes the pull request. The scan rejects any other address.
