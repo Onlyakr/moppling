@@ -8,7 +8,8 @@ const { home } = Astro.props;
 <header class:list={["bar", { home }]}>
   <nav aria-label="Main">
     <a class="brand" href="/">Nib</a>
-    <a href="/#demo">Watch it work</a>
+    <a href="/#demo">What it does</a>
+    <a href="/#safe">How it asks</a>
     <a href="/privacy">Privacy</a>
   </nav>
   <div class="right">
@@ -23,7 +24,8 @@ const { home } = Astro.props;
     <button type="button" class="ears" aria-expanded="false" aria-controls="menu" aria-label="Menu"><Monster /></button>
     <div id="menu" inert>
       <a href="/">Top</a>
-      <a href="/#demo">Watch it work</a>
+      <a href="/#demo">What it does</a>
+    <a href="/#safe">How it asks</a>
       <a href="/privacy">Privacy</a>
     </div>
   </div>
@@ -48,14 +50,14 @@ const { home } = Astro.props;
   #menu { position: absolute; inset: var(--bar) 0 auto; padding: 4px 12px 16px; opacity: 0; transition: opacity .12s; }
   #menu a { display: block; padding: 8px 12px; border-radius: 12px; font-size: 22px; font-weight: 550; text-decoration: none; }
   #menu a:hover { background: #262626; }
-  .island.open { width: 340px; margin-left: -170px; height: 210px; border-radius: 0 0 32px 32px; transition-duration: .32s; }
+  .island.open { width: 340px; margin-left: -170px; height: 254px; border-radius: 0 0 32px 32px; transition-duration: .32s; }
   .open #menu { opacity: 1; transition: opacity .18s .12s; }
 
   /* The film at the top of the first page has the island in it. */
   .home:not(.scrolled) .island { translate: 0 -100%; visibility: hidden; transition: translate .2s, visibility 0s .2s; }
   .bar.dark { background: #000; color: #fff; }
   .bar.dark nav a:not(.brand) { color: #a5a5a5; }
-  @media (max-width: 759px) {
+  @media (max-width: 959px) {
     nav a:not(.brand) { display: none; }
     .bar.home.scrolled nav, .bar:not(.home) nav { visibility: hidden; }
     .island { width: 230px; margin-left: -115px; }

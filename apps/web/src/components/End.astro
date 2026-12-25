@@ -4,14 +4,14 @@ import { PRESETS } from "../lib/monster";
 ---
 <footer class="end">
   <div class="words">
-    <h2>Now go do one thing for 25 minutes.</h2>
+    <h2>Close this tab. Do one thing.</h2>
     <ul aria-label="Characters">
       {PRESETS.map((p, i) => <li><button type="button" class="who" aria-pressed={i === 0 ? "true" : "false"}>{p.name}</button></li>)}
     </ul>
   </div>
   <div class="giant" id="giant"><Monster /></div>
   <div class="small">
-    <nav aria-label="Footer"><a href="/#demo">Watch it work</a><a href="/privacy">Privacy</a><a href="#main">Back to the notch</a></nav>
+    <nav aria-label="Footer"><a href="/#demo">What it does</a><a href="/#safe">How it asks</a><a href="/privacy">Privacy</a><a href="#main">Back to the notch</a></nav>
     <p>Nib is an independent project. It is not made by Anthropic or Apple.</p>
   </div>
 </footer>
@@ -19,7 +19,7 @@ import { PRESETS } from "../lib/monster";
 <style>
   .end { position: relative; min-height: 100svh; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
   .words { padding: clamp(72px, 12svh, 130px) 20px 0; text-align: center; display: grid; justify-items: center; }
-  h2 { font-size: clamp(40px, min(6.4vw, 11svh), 96px); max-width: 11em; }
+  h2 { font-size: clamp(40px, min(6.4vw, 11svh), 96px); max-width: 9em; }
   ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; margin-top: 24px; }
   .who { height: 44px; padding: 0 14px; font-size: 16px; color: #8f8f8f; transition: color .14s, scale .14s var(--out); }
   @media (max-width: 400px) { .who { padding: 0 9px; } }

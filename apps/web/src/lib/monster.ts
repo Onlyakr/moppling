@@ -3,7 +3,7 @@ type Shape = { d: string; eye: number; top: number; x: number; half: number };
 type Eyes = "Pill" | "Dot" | "Wide" | "One";
 type Extra = "None" | "Headphones" | "Beanie";
 export type Look = { name: string; shape: Shape; eyes: Eyes; ink: string; extra: Extra };
-export type Mood = "idle" | "done" | "sleep";
+export type Mood = "idle" | "focus" | "think" | "work" | "ask" | "done" | "oops" | "sleep";
 
 const NUB: Shape = { d: "M30 34C28 21 37 17 44 27C54 24 66 24 76 27C83 17 92 21 90 34C101 45 105 60 103 76C101 96 85 104 60 104C35 104 19 96 17 76C15 60 19 45 30 34Z", eye: 61, top: 26, x: 60, half: 43 };
 const PEBBLE: Shape = { d: "M50 28C76 20 104 42 106 70C108 94 88 104 60 104C30 104 12 94 14 72C16 50 30 34 50 28Z", eye: 62, top: 26, x: 58, half: 45 };
@@ -31,9 +31,16 @@ function eyes({ shape, eyes }: Look, mood: Mood): string {
   const r = eyes === "One" ? 11 : 6;
   if (mood === "done") return xs.map((x) => line(`M${x - r} ${y + 3}Q${x} ${y - r - 2} ${x + r} ${y + 3}`)).join("");
   if (mood === "sleep") return xs.map((x) => line(`M${x - r} ${y + 4}H${x + r}`)).join("");
-  if (eyes === "One") return `<circle cx="${shape.x}" cy="${y}" r="17" fill="#fff"/><circle cx="${shape.x}" cy="${y}" r="8.5" fill="${DARK}"/>`;
-  const [w, h] = eyes === "Pill" ? [4.3, 9.5] : [4.9, 4.9];
-  return xs.map((x) => `<rect x="${x - w}" y="${y - h}" width="${2 * w}" height="${2 * h}" rx="${w}" fill="${DARK}"/>`).join("");
+  if (mood === "oops") {
+    const [a, b] = [xs[0]!, xs[xs.length - 1]!];
+    if (eyes === "One") return line(`M${a - 8} ${y - 8}L${a + 8} ${y + 8}M${a + 8} ${y - 8}L${a - 8} ${y + 8}`);
+    return line(`M${a - 5} ${y - 6}L${a + 5} ${y}L${a - 5} ${y + 6}`) + line(`M${b + 5} ${y - 6}L${b - 5} ${y}L${b + 5} ${y + 6}`);
+  }
+  const k = mood === "ask" ? 1.2 : 1;
+  if (eyes === "One") return `<circle cx="${shape.x}" cy="${y}" r="${17 * k}" fill="#fff"/><circle cx="${shape.x}" cy="${y}" r="${8.5 * k}" fill="${DARK}"/>`;
+  const w = (eyes === "Pill" ? 4.3 : 4.9) * k;
+  const h = (eyes === "Pill" ? 9.5 : 4.9) * k * (mood === "focus" ? 0.42 : 1);
+  return xs.map((x) => `<rect x="${x - w}" y="${y - h}" width="${2 * w}" height="${2 * h}" rx="${Math.min(w, h)}" fill="${DARK}"/>`).join("");
 }
 
 function extra({ shape: b, extra }: Look): string {

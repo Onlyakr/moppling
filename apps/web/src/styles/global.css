@@ -16,9 +16,23 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .monster .gaze { transition: transform .12s ease-out; }
 .monster .lids { transform-box: fill-box; transform-origin: center; }
 .monster .body { transform-box: view-box; transform-origin: 50% 96%; }
-.monster.idle .lids { animation: blink 5s infinite; }
+.monster:is(.idle, .think, .ask) .lids { animation: blink 5s infinite; }
+.monster.think .gaze { transform: translate(7px, -9px); }
+.monster.think .body { animation: tilt 3s ease-in-out infinite; }
+.monster.work .gaze { transform: translateY(4px); }
+.monster.work .lids { animation: scan 1.5s ease-in-out infinite alternate; }
+.monster.work .body { animation: hum .5s ease-in-out infinite alternate; }
+.monster.ask .body { animation: call 1.6s ease-in-out infinite; }
+.monster.done .body { animation: hop 1.5s cubic-bezier(.3, 0, .4, 1) infinite; }
+.monster.oops .body { animation: shake 2.2s ease-in-out infinite; }
 .monster.sleep .body { animation: doze 5s ease-in-out infinite; }
 @keyframes blink { 0%, 95%, 100% { transform: none; } 97.5% { transform: scaleY(.08); } }
+@keyframes tilt { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes scan { from { transform: translateX(-7px); } to { transform: translateX(7px); } }
+@keyframes hum { to { transform: translateY(-2.5px); } }
+@keyframes call { 0%, 30%, 60%, 100% { transform: none; } 15%, 45% { transform: translateY(-7px) rotate(5deg); } }
+@keyframes hop { 0%, 50%, 100% { transform: none; } 8% { transform: scale(1.1, .86); } 24% { transform: translateY(-16px) scale(.94, 1.07); } 38% { transform: scale(1.06, .93); } }
+@keyframes shake { 0%, 40%, 100% { transform: none; } 8%, 24% { transform: translateX(-4px); } 16%, 32% { transform: translateX(4px); } }
 @keyframes doze { 0%, 100% { transform: scale(1.03, .92); } 50% { transform: scale(1.01, .96); } }
 .paused .monster * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {

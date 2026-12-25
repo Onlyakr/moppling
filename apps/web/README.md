@@ -19,6 +19,8 @@ It is not published anywhere yet. Before it is, set `site` in `astro.config.mjs`
 3. Film it: `build/record PID 760 560 D9D9D6 out.mov`, and interrupt it to finish. It sees Nib's window only. The film at the top of the page uses `FFFFFF`, the color of the page.
 4. Turn it into H.264 with `ffmpeg`, and cut out only waiting. Say on the page that it was cut.
 
+Still pictures are `screencapture -o -l WINDOW_ID` of the same app. The one with music comes from `build/preview OUT.png music`, with an invented song, because Spotify would show a real one.
+
 ## Libraries
 
 [Motion](https://motion.dev) for the jump and the springs, and [Phosphor](https://phosphoricons.com) for icons. The font is Hanken Grotesk, served from here, under the license in `src/assets`.

@@ -8,13 +8,13 @@ import chat from "../assets/chat.png";
 import look from "../assets/look.png";
 
 const SCENES = [
-  { id: "focus", name: "Focus", Icon: Timer, still: focus, text: "Say what you will do. Nib counts 25 minutes, then 5 of break, and adds up your day." },
-  { id: "chat", name: "Claude", Icon: Chat, still: chat, text: "Pick a folder and ask. Claude Code does the work there, and every command and edit waits for your Allow. This was a real run, with the waiting cut short." },
-  { id: "look", name: "Look", Icon: Palette, still: look, text: "Pick a character, then change its shape, eyes, color and extra." },
+  { id: "focus", name: "Keep time", Icon: Timer, still: focus, text: "Name one task and press play. You get 25 minutes of work, then 5 off. By the evening you can see where the day went." },
+  { id: "chat", name: "Run errands", Icon: Chat, still: chat, text: "Ask for the March total. Claude Code reads the file and does the sums, and Nib stops it twice to ask you. This is a real run with the waiting cut out." },
+  { id: "look", name: "Look good", Icon: Palette, still: look, text: "Six characters to start from. Change the shape, the eyes, the color and the extras until it is yours." },
 ];
 ---
 <section class="demo" id="demo" aria-labelledby="demo-title">
-  <h2 id="demo-title">This is the real app, filmed.</h2>
+  <h2 id="demo-title">It has three jobs.</h2>
   <div class="tabs" role="tablist" aria-label="Films">
     {SCENES.map(({ id, name, Icon }, i) => (
       <button type="button" role="tab" id={`tab-${id}`} aria-controls={`film-${id}`} aria-selected={i === 0 ? "true" : "false"} tabindex={i === 0 ? 0 : -1}>
@@ -35,13 +35,14 @@ const SCENES = [
   <div class="texts">
     {SCENES.map(({ id, text }, i) => <p id={`text-${id}`} class:list={{ on: i === 0 }}>{text}</p>)}
   </div>
+  <p class="note">All filmed in the real app.</p>
 </section>
 
 <style>
   .demo { padding: clamp(72px, 10vh, 120px) 20px clamp(96px, 18vh, 200px); display: grid; justify-items: center; }
   h2 { font-size: clamp(38px, 5.6vw, 80px); text-align: center; }
   .tabs { display: flex; gap: 4px; margin: 24px 0 20px; }
-  .tabs button { position: relative; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 12px; font-size: 16px; font-weight: 550; color: var(--quiet); overflow: hidden; transition: color .14s, scale .14s var(--out); }
+  .tabs button { position: relative; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 12px; font-size: 16px; font-weight: 550; white-space: nowrap; color: var(--quiet); overflow: hidden; transition: color .14s, scale .14s var(--out); }
   .tabs button:hover, .tabs [aria-selected="true"] { color: var(--ink); }
   .tabs button:active { scale: .97; }
   .tabs :global(svg) { width: 20px; height: 20px; fill: currentColor; }
@@ -57,8 +58,10 @@ const SCENES = [
   .screen video.on { opacity: 1; }
   .texts { display: grid; margin-top: 28px; max-width: 38em; text-align: center; }
   .texts p { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity .18s; }
+  .note { margin-top: 10px; font-size: 15px; color: var(--quiet); }
   .texts p.on { opacity: 1; visibility: visible; }
   /* On a phone the empty sides of the desktop go, so the island stays readable. */
+  @media (max-width: 480px) { .tabs :global(svg) { display: none; } .tabs { gap: 0; } }
   @media (max-width: 640px) {
     .mac { width: 100%; }
     .demo { padding-inline: 12px; }

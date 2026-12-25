@@ -1,0 +1,77 @@
+---
+import { monster } from "../lib/monster";
+import { MOODS } from "../lib/moods";
+---
+<section class="moods" aria-labelledby="moods-title">
+  <div class="head">
+    <h2 id="moods-title">One look is enough.</h2>
+    <p>Its face says how things are going, so you never have to open it to check.</p>
+  </div>
+  <ul>
+    {MOODS.map((m, i) => <li><button type="button" class="mood" aria-pressed={i === 0 ? "true" : "false"}>{m.name}</button></li>)}
+  </ul>
+  <div class="face">
+    <span class="monster-box" id="face" set:html={monster(MOODS[0]!.look, MOODS[0]!.mood)} />
+    <p id="says">{MOODS[0]!.says}</p>
+  </div>
+</section>
+
+<style>
+  .moods { background: #000; color: #fff; padding: clamp(72px, 11svh, 130px) max(20px, 7vw); display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; align-items: center; }
+  .head { margin-bottom: clamp(24px, 5svh, 56px); }
+  h2 { font-size: clamp(38px, 5.6vw, 80px); }
+  .head p { margin-top: 16px; max-width: 26em; color: #a5a5a5; }
+  ul { list-style: none; padding: 0; }
+  .mood { font-size: clamp(28px, min(4.3vw, 5.6svh), 60px); font-weight: 560; letter-spacing: -.035em; line-height: 1.16; color: #7d7d7d; transition: color .14s; }
+  .mood:hover, .mood[aria-pressed="true"] { color: #fff; }
+  .face { grid-area: 1 / 2 / 3; justify-self: center; width: min(480px, 100%); text-align: center; }
+  .face .monster-box { aspect-ratio: 120 / 108; }
+  .face p { margin-top: 28px; min-height: 3.1em; color: #d0d0d0; }
+  @media (max-width: 759px) {
+    .moods { grid-template-columns: 1fr; }
+    .face { grid-area: auto; width: 62%; order: 1; }
+    ul { order: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 18px; }
+    .mood { font-size: 26px; min-height: 44px; }
+    .face p { width: 80vw; margin-left: 50%; translate: -50%; }
+  }
+</style>
+
+<script>
+  import { animate } from "motion";
+  import { monster } from "../lib/monster";
+  import { MOODS } from "../lib/moods";
+  import { gaze } from "../lib/gaze";
+
+  const STAY_MS = 2600;
+  const face = document.querySelector<HTMLElement>("#face")!;
+  const says = document.querySelector<HTMLElement>("#says")!;
+  const names = [...document.querySelectorAll<HTMLButtonElement>(".mood")];
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let now = 0;
+  let timer = 0;
+
+  function show(i: number) {
+    if (i === now) return;
+    now = i;
+    const m = MOODS[i]!;
+    names.forEach((n, k) => n.setAttribute("aria-pressed", String(k === i)));
+    face.innerHTML = monster(m.look, m.mood);
+    says.textContent = m.says;
+    gaze();
+    if (!reduced) animate(face, { scaleY: [.86, 1], scaleX: [1.07, 1] }, { type: "spring", visualDuration: .22, bounce: .35 });
+  }
+  face.style.transformOrigin = "50% 96%";
+
+  // They take turns until the visitor picks one.
+  names.forEach((n, i) => {
+    const pick = () => { clearInterval(timer); turns.disconnect(); show(i); };
+    n.addEventListener("click", pick);
+    n.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") pick(); });
+  });
+  const turns = new IntersectionObserver(([e]) => {
+    clearInterval(timer);
+    if (!e!.isIntersecting || reduced) return;
+    timer = window.setInterval(() => { if (!document.documentElement.classList.contains("paused")) show((now + 1) % MOODS.length); }, STAY_MS);
+  }, { threshold: .5 });
+  turns.observe(face);
+</script>
