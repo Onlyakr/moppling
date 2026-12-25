@@ -140,7 +140,7 @@ fn opens_bold(s: str, at: u64) -> bool {
 fn bold_end(s: str, at: u64) -> Option<u64> {
     let end = at + 3
     while end + 1 < s.len() {
-        if stars(s, end) && touches(s, end - 1) && (end + 2 == s.len() || beside(s.byte(end + 2))) { return .Some(end) }
+        if stars(s, end) && touches(s, end - 1) && (end + 2 == s.len() || (beside(s.byte(end + 2)) && !(sign(s.byte(end - 1)) && letter(s.byte(end + 2))))) { return .Some(end) }
         end += 1
     }
     .None
@@ -149,6 +149,8 @@ fn bold_end(s: str, at: u64) -> Option<u64> {
 fn stars(s: str, at: u64) -> bool { at + 1 < s.len() && s.byte(at) == '*' && s.byte(at + 1) == '*' }
 fn beside(b: u8) -> bool { b != '*' && b != '/' }
 fn touches(s: str, at: u64) -> bool { at < s.len() && beside(s.byte(at)) && s.byte(at) != ' ' }
+/// ASCII that is neither a letter nor a digit. After one, two stars before a letter open something: `g(**b)`.
+fn sign(b: u8) -> bool { b < 128u8 && !letter(b) }
 fn letter(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') }
 
 @derive(Eq, Show) pub struct Span { pub text: str, pub bold: bool = false, pub mono: bool = false }

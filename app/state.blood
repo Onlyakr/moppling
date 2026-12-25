@@ -64,6 +64,8 @@ pub struct State {
     pub still_ms: u64 = 0
     /// The last change of size came from typing. The field stays in sight then.
     pub grew: bool = false
+    /// When Stop was last clicked.
+    pub stopped_ms: u64 = 0
     /// The message whose words were just copied.
     pub copied: Option<u64> = .None
     /// Tells pasted pictures apart.

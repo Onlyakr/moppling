@@ -12,7 +12,7 @@ test "a reply's signs become meaning" {
 }
 
 test "signs without their other half stay, and so do words that only look like signs" {
-    for s in ["**half", "a ` b", "2 ** 3", "-5 degrees", "#tag", "****", "3.14 is pi", "src/**/a.ts and test/**/b.ts", "2 ** 3 and 4 ** 5", "2**3 and 4**5", "ราคา 5 * 3 บาท"] {
+    for s in ["**half", "a ` b", "2 ** 3", "-5 degrees", "#tag", "****", "3.14 is pi", "src/**/a.ts and test/**/b.ts", "2 ** 3 and 4 ** 5", "2**3 and 4**5", "f(**a) or g(**b)", "f(x)**2 + g(x)**2", "ราคา 5 * 3 บาท"] {
         let l = nib.read_markdown(s)
         assert l.len() == 1 && l[0].text == s && l[0].block == .Text
     }
@@ -36,8 +36,8 @@ test "code keeps every word, on one line and inside other code" {
 }
 
 test "bold works between Thai letters, which have no spaces" {
-    let l = nib.read_markdown("ที่**สำคัญ**มาก และ **a**, **b**")[0]
-    assert l.text == "ที่สำคัญมาก และ a, b" && l.marks.len() == 3
+    let l = nib.read_markdown("ที่**สำคัญ**มาก และ **a**, **b** **หัวข้อ:**ต่อ")[0]
+    assert l.text == "ที่สำคัญมาก และ a, b หัวข้อ:ต่อ" && l.marks.len() == 4
 }
 
 test "a break is only where nothing later can change what came before" {

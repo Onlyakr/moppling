@@ -46,7 +46,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
+        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder | .Stop; if m is .Stop { s.stopped_ms = s.now_ms }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -76,7 +76,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             for _i in 0..nib.ATTACHED_MAX * 4 {
                 let .Some(path) = nib.Mac.dropped_file() else { break }
                 // Reading a file that has no place would only make the owner wait.
-                tell(mut s, if s.model.files.len() < nib.ATTACHED_MAX { attach(path, s.model.folder) } else { .CannotAttach { why: nib.TOO_MANY.clone() } }, wall)
+                tell(mut s, if s.model.files.len() + s.model.waiting_files().len() < nib.ATTACHED_MAX { attach(path, s.model.folder) } else { .CannotAttach { why: nib.TOO_MANY.clone() } }, wall)
             }
             if s.recording { hear_keys(mut s, nib.Mac.recorded()) }
         }
@@ -100,7 +100,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .Rested(id) => if id == s.pointed { s.hint = id }
         // A click moves the focus too, but then the pointer is there and knows the name.
         .Name(id) => if id != s.pointed { s.hint = id }
-        .Send => { nib.Mac.submit_field(); nib.Mac.focus_field(true) }
+        // Send takes the place of Stop when words come back, and a second click was still meant for Stop.
+        .Send => { if nib.since(s.now_ms, s.stopped_ms) >= nib.TOO_SOON_MS || s.stopped_ms == 0 { nib.Mac.submit_field() }; nib.Mac.focus_field(true) }
         .Type => nib.Mac.focus_field(true)
         .Suggest(words) => { write(mut s, words); nib.Mac.focus_field(true) }
         .Still => {}
@@ -115,7 +116,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .Copied(i) => if s.copied == .Some(i) { s.copied = .None }
         .TakeBack => tell(mut s, .TakeBack, wall)
         .Scroll(dy) => if s.model.ask.is_some() { s.ask_pane.scroll(dy / PANE_LINE) } else { s.thread.scroll(dy) }
-        .Latest => s.thread.up = 0.0
+        .Latest => { s.thread.up = 0.0; nib.Mac.focus_field(true) }
         .Music(c) => nib.Mac.control_music(c)
         .Pump => pump(mut s, wall)
         .Shrink(round) => s.shrink(round)
@@ -332,7 +333,12 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .SetLogin(on) => nib.Mac.set_login(on)
         .Pick => nib.Mac.pick()
         .ShowIsland => nib.Mac.offer_keys()
-        .WriteBack(words) => { write(mut s, if s.request.trim() == "" { words } else { "$words\n${s.request}" }); nib.Mac.focus_field(true) }
+        .WriteBack(words) => {
+            // From the field itself: letters typed a moment ago may not have been heard of yet.
+            let typed = nib.Mac.field_text()
+            write(mut s, if typed.trim() == "" { words.clone() } else { "$words\n$typed" })
+            nib.Mac.focus_field(true)
+        }
         .Announce(text) => nib.Mac.announce(text)
     }
 }

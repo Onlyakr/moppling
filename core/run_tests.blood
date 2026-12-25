@@ -163,3 +163,14 @@ test "what Nib did on the way stands in the chat in plain words" {
     assert nib.deed("Bash", "ls\nrm") == nib.Entry { who: .Did(.Run), text: "Command: ls" }
     assert nib.deed("Grep", "น้ำ") == nib.Entry { who: .Did(.Find), text: "Looking for น้ำ" }
 }
+
+test "files that wait count toward the limit, so requests that join never pass it" {
+    let m = started("a")
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    for i in 0..30u64 {
+        let _ = m.on(.Attach(nib.Attached { name: "f", path: "/f$i", text: .Some("x") }), T0)
+        if i % 5 == 4 { let _ = m.on(.Ask("more"), T0) }
+    }
+    let _ = m.on(.TakeBack, T0)
+    assert m.files.len() == nib.ATTACHED_MAX
+}

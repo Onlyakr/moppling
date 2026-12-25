@@ -245,7 +245,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             m.page = .Chat
             open(mut m, mut out)
             let known = for x in m.files { if x.path == f.path { break true } } else { false }
-            if known {} else if m.files.len() >= ATTACHED_MAX { let _ = m.note_once(TOO_MANY) }
+            if known {} else if m.files.len() + m.waiting_files().len() >= ATTACHED_MAX { let _ = m.note_once(TOO_MANY) }
             else if m.media_size() + f.media_size() > MEDIA_MAX { let _ = m.note_once("That is too much for one request. Send some of the files first.") }
             else { out.push(.Announce("Attached ${f.name}")); m.files.push(move f) }
         }
@@ -362,7 +362,15 @@ fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
 fn Model.keep_whole_files(mut m: Model) { m.files = [f.clone() for f in m.files if f.whole()] }
 
 fn Attached.media_size(a: Attached) -> u64 { if a.media is .Some(x) { x.base64.len() } else { 0 } }
-fn Model.media_size(m: Model) -> u64 { let sum: u64 = 0; for f in m.files { sum += f.media_size() }; sum }
+/// Files of the request that waits. They count too, because both may end up in one request.
+pub fn Model.waiting_files(m: Model) -> Vec<Attached> { if m.next is .Some(w) { w.files.clone() } else { [] } }
+
+fn Model.media_size(m: Model) -> u64 {
+    let sum: u64 = 0
+    for f in m.files { sum += f.media_size() }
+    for f in m.waiting_files() { sum += f.media_size() }
+    sum
+}
 
 fn Model.media(m: Model) -> Vec<Media> {
     let out: Vec<Media> = []
