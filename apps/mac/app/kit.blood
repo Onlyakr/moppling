@@ -142,9 +142,12 @@ pub fn bar(mut v: ui.View<Act>, part: f32, width: f32, color: u32) {
     v.decorative()
 }
 
+/// The caret fills what the padding leaves, so this makes it as tall as the letters.
+const FIELD_PAD: f32 = 9.0
+
 /// An empty field shows its hint, which is quieter than what the owner types.
 pub fn field_spec(mut v: ui.View<Act>, f: ui.TextField, ground: Option<ui.Color>, inset: f32) -> ui.FieldSpec {
-    ui.FieldSpec { h: .Fixed(36.0), style: v.style(ui.Style { bg: ground, radius: 18.0, pad: ui.Insets.xy(inset, 0.0), caret_ink: ink(TEXT), ..type_style(14.0, ui.FACE_REGULAR, if f.value == "" { MUTED } else { TEXT }) }) }
+    ui.FieldSpec { h: .Fixed(36.0), style: v.style(ui.Style { bg: ground, radius: 18.0, pad: ui.Insets.xy(inset, FIELD_PAD), caret_ink: ink(TEXT), ..type_style(14.0, ui.FACE_REGULAR, if f.value == "" { MUTED } else { TEXT }) }) }
 }
 
 pub const SETTING: f32 = 38.0

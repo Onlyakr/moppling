@@ -57,7 +57,7 @@ pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
 /// Makes the run's private folder anew, with a new token, and opens the gate.
 fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
     let socket = "${places.run}/s"
-    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "Your home folder's path is too long for Nib's socket." } }
+    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Nib's data folder is too long for macOS." } }
     try {
         if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
         let tmp = "${places.run}/tmp"

@@ -143,6 +143,8 @@ pub enum Act {
 
 pub const WIDTH: f32 = 470.0
 const EAR: f32 = 46.0
+/// The empty space at the foot of every page.
+const FOOT: f32 = 20.0
 
 pub fn State.closed_size(s: State) -> (f32, f32) {
     if s.notch.height > 0.0 { (s.notch.width + 2.0 * EAR, std.f32.ceil(s.notch.height)) } else { (150.0, 32.0) }
@@ -151,7 +153,7 @@ pub fn State.closed_size(s: State) -> (f32, f32) {
 /// The height of a page below the notch row. It adds up what `view.blood` lays out.
 fn State.page_height(s: State) -> f32 {
     let m = s.model
-    let (head, foot, gap): (f32, f32, f32) = (10.0, 20.0, 12.0)
+    let (head, foot, gap): (f32, f32, f32) = (10.0, FOOT, 12.0)
     if m.ask.is_some() { return head + 44.0 + gap + 20.0 + PANE_LINE * ask_rows(s).to_f32() + gap + 34.0 + foot }
     match m.page {
         .Focus => {

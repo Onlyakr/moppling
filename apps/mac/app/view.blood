@@ -49,14 +49,14 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
             // The row beside the notch depends on the width alone, so it stays put while pages change under it.
             let top = v.style(ui.Style { opacity: std.num.max(ui.clamp01((wide - 0.5) / 0.4), 0.02) })
             v.col("top", ui.Box { w: .Fixed(WIDTH), style: top }) { mut v => draw_tabs(mut v, s) }
-            // A page shows once the shape reaches nearly to its end, so nothing floats outside. The chat instead
-            // gives up as many lines as the shape is short, and its field rides down on the edge.
+            // A page shows once only the space at its foot is still missing, so nothing floats outside. A chat with
+            // messages instead gives up as many lines as the shape is short, and its field rides down on the edge.
             let short = std.num.max(th - tall, 0.0)
-            let chat = s.model.page == .Chat && s.model.ask.is_none()
-            let seen = if chat { (wide - 0.5) / 0.4 } else { ((tall - ch) / std.num.max(th - ch, 1.0) - 0.8) / 0.2 }
+            let chat = s.model.page == .Chat && s.model.ask.is_none() && s.model.chat.len() > 0
+            let seen = if chat { (wide - 0.5) / 0.4 } else { (FOOT - short) / 12.0 }
             let fade = v.style(ui.Style { opacity: std.num.max(ui.clamp01(seen), 0.02) })
             let side = if s.model.page == .Chats && !s.model.ask.is_some() { EDGE - RING } else { EDGE }
-            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade, pad: ui.Insets { left: side, top: 10.0, right: side, bottom: 20.0 } }) { mut v =>
+            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade, pad: ui.Insets { left: side, top: 10.0, right: side, bottom: FOOT } }) { mut v =>
                 v.col("body", ui.Box { h: .Fill }) { mut v => draw_page(mut v, s, short) }
             }
         }
