@@ -1,93 +1,89 @@
 ---
-import Monster from "./Monster.astro";
-import { PRESETS } from "../lib/monster";
+import Poke from "./Poke.astro";
+import { CAST } from "../lib/monster";
+const FRIENDS = [
+  { look: CAST.REX, at: "rex" }, { look: CAST.MOSS, at: "moss" }, { look: CAST.FIG, at: "fig" }, { look: CAST.OTTO, at: "otto" }, { look: CAST.BUN, at: "bun" },
+];
 ---
-<footer class="end">
+<footer class="end" data-dark>
   <div class="words">
     <h2>Close this tab. Do one thing.</h2>
-    <ul aria-label="Characters">
-      {PRESETS.map((p, i) => <li><button type="button" class="who" aria-pressed={i === 0 ? "true" : "false"}>{p.name}</button></li>)}
-    </ul>
+    <nav aria-label="Footer"><a href="/download">Download</a><a href="/privacy">Privacy</a><a href="#main">Back to the notch</a></nav>
+    <p>Independent. Not made by Anthropic or Apple.</p>
   </div>
-  <div class="giant" id="giant"><Monster /></div>
-  <div class="small">
-    <nav aria-label="Footer"><a href="/#demo">What it does</a><a href="/#safe">How it asks</a><a href="/privacy">Privacy</a><a href="#main">Back to the notch</a></nav>
-    <p>Nib is an independent project. It is not made by Anthropic or Apple.</p>
+  <div class="crowd">
+    {FRIENDS.map((f) => <Poke look={f.look} class={`friend ${f.at}`} />)}
+    <Poke look={CAST.NIB} class="giant" />
   </div>
 </footer>
 
 <style>
-  .end { position: relative; min-height: 100svh; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
-  .words { padding: clamp(72px, 12svh, 130px) 20px 0; text-align: center; display: grid; justify-items: center; }
-  h2 { font-size: clamp(40px, min(6.4vw, 11svh), 96px); max-width: 9em; }
-  ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; margin-top: 24px; }
-  .who { height: 44px; padding: 0 14px; font-size: 16px; color: #8f8f8f; transition: color .14s, scale .14s var(--out); }
-  @media (max-width: 400px) { .who { padding: 0 9px; } }
-  .who:hover, .who[aria-pressed="true"] { color: #fff; }
-  .who:active { scale: .96; }
-  /* Only the top of the head fits. The rest is below the page. */
-  .giant { position: relative; flex: 1; min-height: 300px; margin-top: 20px; cursor: pointer; }
-  .giant :global(.monster-box) { --tall: min(72svh, 112vw); position: absolute; bottom: calc(var(--tall) * -.04); left: 50%; height: var(--tall); width: calc(var(--tall) * 120 / 108); margin-left: calc(var(--tall) * -60 / 108); }
-  .small { position: absolute; inset: auto 0 0; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 4px 24px; justify-content: space-between; align-items: center; background: #000; font-size: 14px; color: #a5a5a5; }
-  .small nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
-  .small a { padding: 6px 0; text-decoration: none; }
-  .small a:hover { color: #fff; }
-  /* With room at the sides, the head comes straight out of the end of the page. */
-  @media (min-width: 1100px) {
-    .giant :global(.monster-box) { --tall: min(86svh, 56vw); bottom: calc(var(--tall) * -.33); }
-    .small { background: none; pointer-events: none; align-items: end; padding: 24px; }
-    .small a { pointer-events: auto; }
-    .small nav { flex-direction: column; }
-    .small p { max-width: 15em; text-align: right; }
+  .end { position: relative; z-index: 1; height: 100svh; min-height: 560px; background: #000; color: #fff; overflow: clip; }
+  .words { position: relative; z-index: 2; padding: clamp(64px, 10svh, 110px) 20px 0; text-align: center; display: grid; justify-items: center; pointer-events: none; }
+  .words a { pointer-events: auto; }
+  h2 { font-size: clamp(40px, min(6.4vw, 10.5svh), 96px); max-width: 9em; }
+  nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 26px; margin-top: 18px; font-size: 16px; }
+  nav a { padding: 10px 0; text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  p { font-size: 13px; color: #8f8f8f; }
+  /* Only the tops of their heads fit. The rest is below the page. */
+  .crowd { --tall: min(76svh, 54vw); position: absolute; inset: auto 0 0; height: 0; }
+  .crowd :global(.poke) { position: absolute; width: calc(var(--tall) * var(--size) * 1.111); left: calc(50% + var(--tall) * var(--x)); bottom: calc(var(--tall) * var(--size) * var(--down)); margin-left: calc(var(--tall) * var(--size) * -.5555); }
+  .crowd :global(.monster) { aspect-ratio: 120 / 108; height: auto; }
+  .crowd :global(.giant) { --size: 1; --x: 0; --down: -.36; }
+  .crowd :global(.rex) { --size: .42; --x: .72; --down: -.3; }
+  .crowd :global(.moss) { --size: .4; --x: -.74; --down: -.32; }
+  .crowd :global(.fig) { --size: .5; --x: -.52; --down: -.08; z-index: -1; }
+  .crowd :global(.otto) { --size: .46; --x: .5; --down: -.2; z-index: -1; }
+  .crowd :global(.bun) { --size: .34; --x: 1.02; --down: -.24; }
+  .crowd { z-index: 1; isolation: isolate; }
+  .crowd :global(.friend.hidden) { visibility: hidden; }
+  @media (max-width: 759px) {
+    .crowd { --tall: min(52svh, 92vw); }
+    .crowd :global(.rex) { --size: .4; --x: .4; --down: .28; z-index: -1; }
+    .crowd :global(.moss) { --size: .4; --x: -.42; --down: .24; z-index: -1; }
+    .crowd :global(.fig) { --size: .36; --x: -.02; --down: .92; z-index: -2; }
+    .crowd :global(.otto) { --size: .3; --x: -.5; --down: -.2; z-index: 1; }
+    .crowd :global(.bun) { --size: .3; --x: .5; --down: -.2; z-index: 1; }
   }
 </style>
 
 <script>
   import { animate } from "motion";
-  import { monster, PRESETS, type Mood } from "../lib/monster";
-  import { paused } from "../lib/film";
-  import { gaze } from "../lib/gaze";
+  import { alive, still } from "../lib/alive";
+  import { PRESETS } from "../lib/monster";
 
-  const NAP_MS = 7000;
-  const giant = document.querySelector<HTMLElement>("#giant")!;
-  const box = giant.querySelector<HTMLElement>(".monster-box")!;
-  const names = [...document.querySelectorAll<HTMLButtonElement>(".end .who")];
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const still = () => reduced || paused();
-  let who = 0;
-  let mood: Mood = "idle";
+  const NAP_MS = 8000;
+  const RISE = { type: "spring", visualDuration: .5, bounce: .3 } as const;
+  const crowd = document.querySelector<HTMLElement>(".crowd")!;
+  const all = [...crowd.querySelectorAll<HTMLElement>(".poke")];
+  const giant = crowd.querySelector<HTMLElement>(".giant")!;
+  const friends = all.filter((b) => b !== giant);
+  friends.slice(1).forEach((f) => f.classList.add("hidden"));
+
+  function rise(b: HTMLElement) {
+    b.classList.remove("hidden");
+    if (!still()) animate(b, { y: ["110%", "0%"] }, RISE);
+  }
+  /** Every poke brings one more friend up to see what is going on. */
+  function call() {
+    const next = friends.find((f) => f.classList.contains("hidden"));
+    if (next) rise(next);
+  }
+  const bodies = all.map((b) => alive(b, PRESETS.find((p) => p.name === b.dataset.name)!, () => { call(); wake(); }));
+
   let nap = 0;
-  let glad = 0;
-
-  function draw(next: Mood) {
-    mood = next;
-    box.innerHTML = monster(PRESETS[who]!, mood);
-    gaze();
-  }
-  /** Awake for a while, then asleep again when nobody moves. */
+  /** Awake for a while, then asleep when nobody moves. */
   function wake() {
-    if (mood === "sleep") draw("idle");
+    for (const b of bodies) if (b.mood === "sleep") b.be("idle");
     clearTimeout(nap);
-    nap = window.setTimeout(() => { if (!paused()) draw("sleep"); }, NAP_MS);
+    nap = window.setTimeout(() => { if (!still()) for (const b of bodies) b.be("sleep"); }, NAP_MS);
   }
-  function meet(i: number) {
-    who = i;
-    names.forEach((n, k) => n.setAttribute("aria-pressed", String(k === i)));
-    clearTimeout(glad);
-    clearTimeout(nap);
-    draw("done");
-    glad = window.setTimeout(() => { draw("idle"); wake(); }, 900);
-    // Ducks under the edge as one, and comes up as another.
-    if (!still()) animate(box, { y: ["45%", "0%"] }, { type: "spring", visualDuration: .38, bounce: .32 });
-  }
-  names.forEach((n, i) => n.addEventListener("click", () => meet(i)));
-  giant.addEventListener("click", () => meet((who + 1) % PRESETS.length));
-
   new IntersectionObserver(([e], eye) => {
     if (!e!.isIntersecting) return;
     eye.disconnect();
     addEventListener("pointermove", wake, { passive: true });
     wake();
-    if (!still()) animate(box, { y: ["60%", "0%"] }, { type: "spring", visualDuration: .7, bounce: .28 });
-  }, { threshold: .35 }).observe(giant);
+    rise(giant);
+  }, { threshold: .3 }).observe(document.querySelector(".end")!);
 </script>

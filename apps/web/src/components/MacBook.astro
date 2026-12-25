@@ -1,0 +1,14 @@
+<div class="macbook">
+  <div class="lid"><div class="glass"><slot /></div></div>
+  <div class="deck"><i></i></div>
+</div>
+
+<style>
+  /* Sizes are parts of the width, so it stays one object at every size. */
+  .macbook { container-type: inline-size; width: 100%; }
+  .lid { margin: 0 9cqw; padding: .22cqw; border-radius: 2.5cqw 2.5cqw 0 0; background: linear-gradient(#c9cbce, #8f9296); }
+  .glass { padding: 1.05cqw 1.05cqw 1.5cqw; border-radius: 2.3cqw 2.3cqw 0 0; background: #050505; }
+  .deck { position: relative; height: 2.3cqw; border-radius: .25cqw .25cqw 2.4cqw 2.4cqw / .25cqw .25cqw 1.7cqw 1.7cqw; background: linear-gradient(#f3f4f5 0, #cfd1d4 12%, #b9bbbf 45%, #85888d 82%, #5e6166 100%); box-shadow: inset 1.2cqw 0 1.4cqw -1cqw #7b7e83, inset -1.2cqw 0 1.4cqw -1cqw #7b7e83, 0 1.6cqw 2.6cqw -1.2cqw rgb(0 0 0 / .45); }
+  /* The dip for a thumb. */
+  .deck i { position: absolute; left: 50%; top: 0; width: 14cqw; height: .85cqw; margin-left: -7cqw; border-radius: 0 0 1cqw 1cqw; background: linear-gradient(#8a8d92, #c4c6c9); box-shadow: inset .3cqw 0 .3cqw -.2cqw #6d7075, inset -.3cqw 0 .3cqw -.2cqw #6d7075; }
+</style>

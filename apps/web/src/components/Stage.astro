@@ -1,0 +1,31 @@
+---
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
+import Poke from "./Poke.astro";
+import type { Look } from "../lib/monster";
+type Props = { title: string; line?: string; ground: string; look: Look; shot: ImageMetadata; alt: string };
+const { title, line, ground, look, shot, alt } = Astro.props;
+---
+<section class="stage" style={`background:${ground};--ratio:${shot.width / shot.height}`} aria-label={title}>
+  <Image class="shot" src={shot} alt={alt} widths={[470, 940]} sizes="(max-width: 500px) 94vw, 470px" />
+  <div class="words">
+    <h2>{title}</h2>
+    {line && <p>{line}</p>}
+  </div>
+  <Poke look={look} class="who" />
+</section>
+
+<style>
+  .stage { display: grid; justify-items: center; align-content: start; }
+  /* The app hangs from the top edge at its real size, or smaller when the window is short. */
+  .shot { display: block; width: min(470px, 94vw, 56svh * var(--ratio)); height: auto; border-radius: 0 0 32px 32px; }
+  .words { position: absolute; left: max(20px, 4vw); bottom: max(24px, 5svh); z-index: 1; max-width: 50%; pointer-events: none; }
+  h2 { font-size: clamp(44px, min(8vw, 14svh), 128px); }
+  p { margin-top: 14px; font-size: clamp(18px, 1.6vw, 24px); font-weight: 550; }
+  .stage :global(.who) { position: absolute; right: 3vw; bottom: -12svh; width: min(38vw, 56svh); }
+  @media (max-width: 759px) {
+    .words { max-width: none; right: 20px; bottom: auto; top: calc(min(94vw / var(--ratio), 56svh) + 22px); }
+    h2 { font-size: min(13vw, 8svh); }
+    .stage :global(.who) { right: auto; width: min(64vw, 34svh); bottom: -7svh; }
+  }
+</style>

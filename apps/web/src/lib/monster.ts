@@ -53,3 +53,18 @@ function extra({ shape: b, extra }: Look): string {
 export function monster(look: Look, mood: Mood = "idle"): string {
   return `<svg class="monster ${mood}" viewBox="0 0 120 108" aria-hidden="true"><g class="body"><path d="${look.shape.d}" fill="${look.ink}"/>${extra(look)}<g class="gaze"><g class="lids">${eyes(look, mood)}</g></g></g></svg>`;
 }
+
+const [NIB, MOSS, OTTO, FIG, REX, BUN] = PRESETS as readonly [Look, Look, Look, Look, Look, Look];
+export const CAST = { NIB, MOSS, OTTO, FIG, REX, BUN };
+
+/** The states of the app, each on another character. */
+export const FACES: readonly { name: string; mood: Mood; look: Look }[] = [
+  { name: "Free", mood: "idle", look: FIG },
+  { name: "Focusing", mood: "focus", look: MOSS },
+  { name: "Thinking", mood: "think", look: OTTO },
+  { name: "Working", mood: "work", look: NIB },
+  { name: "Needs you", mood: "ask", look: REX },
+  { name: "Done", mood: "done", look: FIG },
+  { name: "Oops", mood: "oops", look: BUN },
+  { name: "Asleep", mood: "sleep", look: MOSS },
+];

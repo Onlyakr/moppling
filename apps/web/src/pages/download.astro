@@ -1,0 +1,33 @@
+---
+import Page from "../layouts/Page.astro";
+import Monster from "../components/Monster.astro";
+import { RELEASE } from "../lib/release";
+import { CAST } from "../lib/monster";
+---
+<Page title="Download Nib" description="Get Nib for Macs with Apple silicon and macOS 15 or newer.">
+  <section>
+    <div class="bun"><Monster look={CAST.BUN} /></div>
+    <h1>{RELEASE ? "Take one home." : "Not out yet."}</h1>
+    {RELEASE
+      ? <a class="get" href={RELEASE.url}>Download Nib {RELEASE.version}</a>
+      : <p class="soon">Bun is still packing. The download will be here.</p>}
+    <dl>
+      <div><dt>Mac</dt><dd>Apple silicon, macOS 15 or newer. No notch needed.</dd></div>
+      <div><dt>Errands</dt><dd><a href="https://code.claude.com/docs/en/setup">Claude Code</a>, with your own account. The timer works without it.</dd></div>
+      <div><dt>First time</dt><dd>macOS will stop it once, because Nib is not in Apple's paid program. Open System Settings, then Privacy &amp; Security, and press <b>Open Anyway</b>.</dd></div>
+    </dl>
+  </section>
+</Page>
+
+<style>
+  section { min-height: 100svh; padding: 110px 20px 90px; display: grid; justify-items: center; align-content: center; text-align: center; background: #ff5a36; color: #0a0a0a; }
+  .bun { width: min(260px, 52vw); }
+  h1 { font-size: clamp(50px, 9vw, 128px); margin-top: 20px; }
+  .soon { margin-top: 18px; font-size: 20px; font-weight: 550; }
+  .get { margin-top: 26px; background: #0a0a0a; color: #fff; font-weight: 550; text-decoration: none; padding: 13px 26px; border-radius: 26px; }
+  dl { margin-top: 52px; display: grid; gap: 14px; max-width: 36em; text-align: left; font-size: 17px; }
+  dl div { display: grid; grid-template-columns: 6.5em 1fr; }
+  dt { font-weight: 650; }
+  dd { margin: 0; }
+  @media (max-width: 500px) { dl div { grid-template-columns: 1fr; } }
+</style>

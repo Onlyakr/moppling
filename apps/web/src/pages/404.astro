@@ -1,10 +1,11 @@
 ---
 import Page from "../layouts/Page.astro";
 import Monster from "../components/Monster.astro";
+import { CAST } from "../lib/monster";
 ---
 <Page title="Not here. Nib" description="This page does not exist.">
   <section>
-    <div class="nib"><Monster /></div>
+    <div class="nib"><Monster look={CAST.REX} /></div>
     <h1>Wrong notch.</h1>
     <p>Nobody lives here. <a href="/">Go back to the start</a>.</p>
   </section>

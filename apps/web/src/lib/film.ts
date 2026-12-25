@@ -28,6 +28,15 @@ export function rest(v: HTMLVideoElement) {
   films.delete(v);
   settle(v);
 }
+/** Waits until the visitor can see `el` and has not paused the page. */
+export async function ready(el: Element) {
+  for (;;) {
+    const box = el.getBoundingClientRect();
+    if (!paused() && !document.hidden && box.bottom > 0 && box.top < innerHeight) return;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+}
+
 function pause(on: boolean) {
   root.classList.toggle("paused", on);
   document.querySelector("#motion")?.setAttribute("aria-pressed", String(on));
