@@ -12,6 +12,8 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **7. Polish.** [Evidence](evidence/m7.md). Asked for by the owner after milestone 6: icons, grouping, space and motion.
 - [x] **8. After the owner's first look.** [Evidence](evidence/m8.md). The maker in steps, files and pictures, a recorded shortcut.
 - [x] **9. A chat that is easy to follow.** [Evidence](evidence/m9.md). Who said what, many-line requests, and a turn that flows into the next.
+- [ ] **10. A website.** One repository for the app and the site, then a page that shows recordings of the real app, with a privacy page beside it. Publishing it waits for the owner.
+- [ ] **11. Codex as a second agent.** What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## Security audit skill
 
@@ -69,7 +71,7 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **Letters written from right to left are shown as codes in questions**, because they reorder a command on the screen.
 - **Strays are found by the app macOS holds responsible for them.** That works when Nib is opened as an app, not from a terminal.
 - **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
-- **`scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
+- **`apps/mac/scripts/bundle.sh` builds `build/Nib.app`**, signed ad hoc with the hardened runtime, so no other program can load code into Nib.
 - **macOS keeps the login setting.** Nib reads it each time Settings is open, because the owner can change it in System Settings.
 - **A dropped or picked file goes along as a copy.** Text up to 200 KB, PDFs up to 10 MB, and pictures, which Nib makes smaller and strips of place and camera. Claude Code gets no access to where it came from. Any other file must be in the folder.
 - **Requests go to Claude Code as one line of JSON on stdin**, because plain text cannot carry a picture.
@@ -78,7 +80,7 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **Replies show the Markdown Claude uses most:** headings, lists, bold and code. Anything else stays as written, so nothing is lost.
 - **The maker asks one thing at a time:** a character first, then shape, eyes, colour and extra. All at once was too much to choose from.
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
-- **Sounds are made from notes in `core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
+- **Sounds are made from notes in `packages/core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
 - **Spotify tells every app what it plays**, so showing the track needs no permission. macOS asks only when a button is first pressed.
 - **Text that comes from a file travels as JSON**, so it cannot pass for the owner's words.
 - **Voice starts with a held button or a held F5**, and the words wait in the field to be edited. Losing the keyboard, or a minute, closes the microphone.

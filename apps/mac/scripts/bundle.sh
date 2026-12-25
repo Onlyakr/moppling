@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds build/Nib.app, signed ad hoc for this Mac.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../../.."
 PATH="$HOME/.blood/bin:$PATH"
 
 blood build nib.app.main -o build/nib
@@ -11,7 +11,7 @@ blood build nib.app.preview.main -o build/preview
 app=build/Nib.app
 new=$(mktemp -d build/bundle.XXXXXX)/Nib.app
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
-cp bundle/Info.plist "$new/Contents/Info.plist"
+cp apps/mac/bundle/Info.plist "$new/Contents/Info.plist"
 cp build/nib build/nib-approve "$new/Contents/MacOS/"
 
 icons="$(dirname "$new")/Nib.iconset"
@@ -26,7 +26,7 @@ iconutil -c icns "$icons" -o "$new/Contents/Resources/Nib.icns"
 
 # The hardened runtime keeps other programs from loading code into Nib.
 codesign --force --sign - --options runtime "$new/Contents/MacOS/nib-approve"
-codesign --force --sign - --options runtime --entitlements bundle/entitlements.plist "$new"
+codesign --force --sign - --options runtime --entitlements apps/mac/bundle/entitlements.plist "$new"
 codesign --verify --strict --deep "$new"
 
 rm -rf "$app"

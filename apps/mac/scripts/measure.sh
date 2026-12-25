@@ -1,13 +1,13 @@
 #!/bin/bash
 # Measures criterion 8 on build/Nib.app: three idle runs, then three runs of 12 expansions.
-#   scripts/measure.sh          everything
-#   scripts/measure.sh frames   only the expansions
+#   apps/mac/scripts/measure.sh          everything
+#   apps/mac/scripts/measure.sh frames   only the expansions
 # The terminal needs the Accessibility permission, to press Nib's buttons.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../../.."
 only=${1:-all}
 press=build/press
-clang -fobjc-arc -framework ApplicationServices -framework Foundation scripts/press.m -o "$press"
+clang -fobjc-arc -framework ApplicationServices -framework Foundation apps/mac/scripts/press.m -o "$press"
 seconds=60
 nib=build/Nib.app/Contents/MacOS/nib
 

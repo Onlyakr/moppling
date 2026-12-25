@@ -1,4 +1,4 @@
-/// Times frames for `scripts/measure.sh`. Off unless `NIB_FRAMES` is set.
+/// Times frames for `apps/mac/scripts/measure.sh`. Off unless `NIB_FRAMES` is set.
 namespace nib.app
 
 /// A longer gap means Nib was resting, not that a frame was late.

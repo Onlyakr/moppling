@@ -16,7 +16,7 @@ You need:
 ```sh
 git config core.hooksPath .githooks
 git config user.email "<your GitHub noreply address>"
-scripts/bundle.sh
+apps/mac/scripts/bundle.sh
 open build/Nib.app
 ```
 
@@ -39,7 +39,7 @@ To quit, open **Settings** and press **Quit Nib**, or press Command Q while Nib 
 
 ## Work on it
 
-`scripts/check.sh` runs every check. `scripts/measure.sh` measures its cost. `build/preview OUT.png NAME` renders a screen without opening the app.
+`scripts/check.sh` runs every check. `apps/mac/scripts/measure.sh` measures its cost. `build/preview OUT.png NAME` renders a screen without opening the app.
 
 - What it is for: [docs/BRIEF.md](docs/BRIEF.md)
 - How it looks: [DESIGN.md](DESIGN.md)
