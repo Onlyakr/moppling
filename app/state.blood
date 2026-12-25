@@ -17,6 +17,8 @@ pub struct State {
     pub held_ms: Option<u64> = .None
     /// What was typed before the words now being heard. Typing again lets go of them.
     pub before_words: Option<str> = .None
+    /// The words last put in the field, so the same ones are not put there twice.
+    pub heard: str = ""
     pub music: nib.Music = nib.Music {}
     pub home: str = ""
     /// Readable when something outside the window happened.
@@ -53,9 +55,22 @@ pub struct State {
     pub day_ms: u64 = 0
     /// What the owner is typing as the next task.
     pub draft: ui.TextField = ui.TextField {}
-    /// What the owner is typing to Nib.
-    pub request: ui.TextField = ui.TextField {}
-    pub pane: Pane = Pane {}
+    /// What the owner is typing to Nib, and the rows it takes. macOS keeps the text itself.
+    pub request: str = ""
+    pub request_rows: u64 = 1
+    /// The field over the island is there. Pictures of the app are drawn without it.
+    pub native: bool = false
+    /// Until then the island's shape still moves, and the field waits with showing itself.
+    pub still_ms: u64 = 0
+    /// The last change of size came from typing. The field stays in sight then.
+    pub grew: bool = false
+    /// When Stop was last clicked.
+    pub stopped_ms: u64 = 0
+    /// The message whose words were just copied.
+    pub copied: Option<u64> = .None
+    /// Tells pasted pictures apart.
+    pub pastes: u64 = 0
+    pub thread: Thread = Thread {}
     /// The question on show, and which one it is.
     pub ask_pane: Pane = Pane {}
     pub ask_id: Option<u64> = .None
@@ -94,9 +109,20 @@ pub enum Act {
     Focused(bool)
     Draft(ui.FieldChange)
     Begin
-    Request(ui.FieldChange)
     Send
+    /// Gives the keyboard to the field for requests.
+    Type
+    /// Begins a request with these words, for the owner to finish.
+    Suggest(str)
+    /// The island's shape has come to rest.
+    Still
+    /// Copies this message.
+    Copy(u64)
+    Copied(u64)
+    TakeBack
+    /// Points down the page.
     Scroll(f32)
+    Latest
     Pump
     Music(nib.Control)
     /// The talk key went down or came up.
@@ -132,7 +158,7 @@ fn State.page_height(s: State) -> f32 {
             let rows = std.num.min(s.today().len(), TODAY_ROWS).to_f32()
             head + 124.0 + (if s.music.here { gap + 48.0 } else { 0.0 }) + (if rows > 0.0 { gap + 20.0 + 26.0 + rows * TODAY_ROW } else { 0.0 }) + foot
         }
-        .Chat => head + 44.0 + gap + PANE_LINE * chat_rows(s).to_f32() + gap + 88.0 + (if m.files.len() > 0 { 34.0 } else { 0.0 }) + (if s.voice.trouble(m.language) != "" { VOICE_NOTE + gap } else { 0.0 }) + foot
+        .Chat => s.composer_top() + 12.0 + (if m.files.len() > 0 { 34.0 } else { 0.0 }) + field_height(s) + 40.0 + foot
         .Chats => head + 32.0 + gap + 4.0 + 44.0 * std.num.clamp(m.threads.len(), 2, 6).to_f32() + foot
         .Look => head + 32.0 + 2.0 * gap + 2.0 * PICK_H + 8.0 + 32.0 + foot
         .Settings => head + 20.0 + SETTING + 20.0 + gap + 20.0 + 3.0 * SETTING + (if m.login is .Waiting | .Unavailable { 20.0 } else { 0.0 }) + gap + 28.0 + foot
@@ -142,7 +168,24 @@ fn State.page_height(s: State) -> f32 {
 pub fn State.open_height(s: State) -> f32 { let (_, row) = s.closed_size(); std.f32.ceil(row + s.page_height()) }
 
 /// An empty chat takes little room. The first message opens it fully, once, so the field under it stays put after that.
-pub fn chat_rows(s: State) -> u64 { if s.model.chat.len() == 0 { 1 } else { PANE_ROWS } }
+pub fn thread_height(s: State) -> f32 { if s.model.chat.len() == 0 { START_H } else { THREAD_H } }
+
+pub const CHAT_HEAD: f32 = 36.0
+/// One row of a request, and the most rows before it scrolls.
+pub const FIELD_LINE: f32 = 22.0
+pub const FIELD_ROWS: u64 = 5
+pub fn field_height(s: State) -> f32 { 14.0 + FIELD_LINE * std.num.clamp(s.request_rows, 1, FIELD_ROWS).to_f32() }
+
+/// Where the card for the next request begins, below the notch row.
+fn State.composer_top(s: State) -> f32 { 10.0 + CHAT_HEAD + 12.0 + thread_height(s) + 12.0 + (if s.voice.trouble(s.model.language) != "" { VOICE_NOTE + 12.0 } else { 0.0 }) }
+
+/// The place for the words of the next request, from the island's top left, or `None` when there is no field.
+pub fn State.field_place(s: State) -> Option<ui.Rect> {
+    if !s.model.open || s.model.page != .Chat || s.model.ask.is_some() { return .None }
+    let (_, row) = s.closed_size()
+    let y = row + s.composer_top() + 6.0 + (if s.model.files.len() > 0 { 34.0 } else { 0.0 }) + 7.0
+    .Some(ui.Rect.new(EDGE + 18.0, y, WIDTH - 2.0 * EDGE - 36.0, field_height(s) - 14.0))
+}
 
 /// A question is as tall as what it asks, up to what fits.
 pub fn ask_rows(s: State) -> u64 { std.num.clamp(s.ask_pane.lines.len(), 3, PANE_ROWS) }
@@ -164,14 +207,16 @@ pub fn State.today(s: State) -> Vec<nib.Total> {
     nib.totals(all, s.day_ms)
 }
 
+pub fn composer() -> ui.Id { ui.key("root").child("island").child("page").child("body").child("chat").child("composer") }
+
 /// The text field on show, which takes the keyboard as soon as it appears.
 pub fn State.field(s: State) -> Option<ui.Id> {
     if !s.model.open || s.model.ask.is_some() { return .None }
     let page = ui.key("root").child("island").child("page").child("body")
     match s.model.page {
         .Focus => if s.model.timer is .Off { .Some(page.child("focus").child("now").child("panel").child("ask").child("task")) } else { .None }
-        .Chat => .Some(page.child("chat").child("composer").child("request"))
-        .Chats | .Look | .Settings => .None
+        // The field for requests is macOS's own, and takes the keyboard as it shows.
+        .Chat | .Chats | .Look | .Settings => .None
     }
 }
 
@@ -210,6 +255,7 @@ pub fn State.resize(mut s: State) -> Option<u64> {
     if w == s.wanted.w && h == s.wanted.h { return .None }
     s.wanted = ui.Size { w, h }
     s.round += 1
+    if !s.grew { s.still_ms = s.now_ms + (if s.reduced { 0 } else if s.by_key { 120 } else { 340 }) }
     if s.reduced || (was_w <= w && was_h <= h) { s.width = w; s.height = h; return .None }
     .Some(s.round)
 }
@@ -232,6 +278,9 @@ pub fn State.registered(mut s: State, k: nib.Shortcut, ok: bool) -> Option<nib.M
     s.bind = tried
     .None
 }
+
+/// Send takes the place of Stop when words come back, and a second click was still meant for Stop.
+pub fn State.may_send(s: State, wall: u64) -> bool { nib.since(wall, s.stopped_ms) >= nib.TOO_SOON_MS }
 
 pub fn State.shrink(mut s: State, round: u64) {
     if round == s.round { let (w, h) = s.wanted_size(); s.width = w; s.height = h }

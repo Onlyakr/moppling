@@ -46,7 +46,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) } }
+        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder | .Stop; if m is .Stop { s.stopped_ms = wall }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -61,7 +61,11 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         }
         .Woken => {
             nib.Mac.drain()
+            let events: u64 = 0
+            while events < 256 && nib.Mac.typed() is .Some(t) { events += 1; heed(mut s, t, wall, mut cmds) }
+            // After what was typed, or the words would go over it.
             hear_words(mut s)
+            take_pasted(mut s, wall)
             if nib.Mac.quitting() { cmds.quit() }
             sense(mut s)
             // The folder first: files that came with it may be inside.
@@ -72,7 +76,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             for _i in 0..nib.ATTACHED_MAX * 4 {
                 let .Some(path) = nib.Mac.dropped_file() else { break }
                 // Reading a file that has no place would only make the owner wait.
-                tell(mut s, if s.model.files.len() < nib.ATTACHED_MAX { attach(path, s.model.folder) } else { .CannotAttach { why: nib.TOO_MANY.clone() } }, wall)
+                tell(mut s, if s.model.files.len() + s.model.waiting_files().len() < nib.ATTACHED_MAX { attach(path, s.model.folder) } else { .CannotAttach { why: nib.TOO_MANY.clone() } }, wall)
             }
             if s.recording { hear_keys(mut s, nib.Mac.recorded()) }
         }
@@ -96,14 +100,22 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .Rested(id) => if id == s.pointed { s.hint = id }
         // A click moves the focus too, but then the pointer is there and knows the name.
         .Name(id) => if id != s.pointed { s.hint = id }
-        .Request(c) => { s.before_words = .None; let _ = s.request.apply_change(c) }
-        .Send => if s.held_ms.is_none() && !s.model.busy() && s.request.value.trim() != "" {
-            tell(mut s, .Ask(s.request.value.clone()), wall)
-            s.request = ui.TextField {}
-            s.before_words = .None
-            s.pane.up = 0.0
+        .Send => { if s.may_send(wall) { nib.Mac.submit_field() }; nib.Mac.focus_field(true) }
+        .Type => nib.Mac.focus_field(true)
+        .Suggest(words) => { write(mut s, words); nib.Mac.focus_field(true) }
+        .Still => {}
+        .Copy(i) => if i < s.model.chat.len() {
+            nib.Mac.copy(s.model.chat[i].text)
+            nib.Mac.announce("Copied")
+            s.copied = .Some(i)
+            // With the pointer there is no reason to leave the field. With the keyboard, the owner may go on from here.
+            if s.pointed != 0 { nib.Mac.focus_field(true) }
+            cmds.after(std.time.millis(COPIED_MS), .Copied(i))
         }
-        .Scroll(lines) => if s.model.ask.is_some() { s.ask_pane.scroll(lines) } else { s.pane.scroll(lines) }
+        .Copied(i) => if s.copied == .Some(i) { s.copied = .None }
+        .TakeBack => tell(mut s, .TakeBack, wall)
+        .Scroll(dy) => if s.model.ask.is_some() { s.ask_pane.scroll(dy / PANE_LINE) } else { s.thread.scroll(dy) }
+        .Latest => { s.thread.up = 0.0; nib.Mac.focus_field(true) }
         .Music(c) => nib.Mac.control_music(c)
         .Pump => pump(mut s, wall)
         .Shrink(round) => s.shrink(round)
@@ -115,7 +127,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             if left && s.model.open && !s.model.busy() && !s.model.choosing { tell(mut s, .Close, wall) }
         }
     }
-    s.pane.show(s.model.chat, s.model.chat_round)
+    s.thread.show(s.model)
     // Whatever the owner was typing or about to press, it was not an answer to this question.
     if s.show_ask() { cmds.focus(ui.Id.none()); s.model.ask_shown(wall_ms()) }
     // Whatever hides the talk button also hides its release, so the microphone closes with it.
@@ -125,7 +137,77 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     s.settle(std.sys.Clock.now() / 1_000_000, wall)
     nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
     if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
+    let still = s.still_ms
     if s.resize() is .Some(round) { cmds.after(std.time.millis(400), .Shrink(round)) }
+    s.grew = false
+    if s.still_ms != still && s.still_ms > s.now_ms { cmds.after(std.time.millis((s.still_ms - s.now_ms).to_i64() + 10), .Still) }
+    place_field(s)
+}
+
+const COPIED_MS: i64 = 1500
+
+fn place_field(s: State) needs { nib.Mac } {
+    if !s.native { return }
+    let .Some(r) = s.field_place() else { nib.Mac.hide_field(); return }
+    nib.Mac.show_field((s.width - WIDTH) / 2.0 + r.x, r.y, r.w, r.h, s.now_ms >= s.still_ms)
+}
+
+/// Puts `text` in the field, for the owner to go on with.
+fn write(mut s: State, text: str) needs { nib.Mac } {
+    nib.Mac.write_field(text)
+    s.request = text.clone()
+    s.before_words = .None
+    s.measure()
+}
+
+fn State.measure(mut s: State) needs { nib.Mac } {
+    let rows = nib.Mac.field_rows()
+    if rows == s.request_rows { return }
+    s.request_rows = rows
+    // A new row comes with the letter that needs it.
+    s.by_key = true
+    s.grew = true
+}
+
+/// Sends `words`, or lets them wait for the run that still goes on.
+fn send(mut s: State, words: str, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
+    if s.held_ms.is_some() { talk(mut s, false) }
+    s.before_words = .None
+    tell(mut s, .Ask(words.clone()), wall)
+    s.measure()
+    s.grew = false
+    s.thread.up = 0.0
+}
+
+/// Obeys the keys that mean more than text in the field for requests.
+fn heed(mut s: State, t: nib.Typed, wall: u64, mut cmds: ui.Cmds<Act>) needs { nib.Mac, nib.Store, nib.Agent } {
+    match t {
+        .Changed => { s.request = nib.Mac.field_text(); s.before_words = .None; s.measure() }
+        .Send => {
+            let words = nib.Mac.sent()
+            s.request = nib.Mac.field_text()
+            send(mut s, words, wall)
+        }
+        .Escape => { s.by_key = true; tell(mut s, .Escape, wall) }
+        .PageUp => s.thread.scroll(40.0 - THREAD_H)
+        .PageDown => s.thread.scroll(THREAD_H - 40.0)
+        .Talk => talk(mut s, true)
+        .Hush => talk(mut s, false)
+        .Leave => { nib.Mac.focus_field(false); cmds.focus(composer().child("tools").child("add").child("hit")) }
+        .LeaveBack => { nib.Mac.focus_field(false); cmds.focus(ui.key("root").child("island").child("top").child("tabs").child("settings").child("hit")) }
+        .Recall => if s.model.asked != "" { write(mut s, s.model.asked.clone()) }
+        .NewChat => tell(mut s, .NewChat, wall)
+        // Blood marks nothing as focused while macOS's field has the keyboard.
+        .Here => cmds.focus(ui.Id.none())
+    }
+}
+
+fn take_pasted(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
+    for _i in 0..nib.ATTACHED_MAX {
+        let .Some(jpeg) = nib.Mac.pasted() else { break }
+        s.pastes += 1
+        tell(mut s, if jpeg.len() > 0 { .Attach(nib.Attached { name: "Pasted picture", path: "pasted ${s.pastes}", media: .Some(nib.Media { kind: .Picture, base64: base64(jpeg.view_of()) }) }) } else { .CannotAttach { why: "Nib cannot read that picture." } }, wall)
+    }
 }
 
 fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
@@ -168,11 +250,14 @@ fn talk(mut s: State, down: bool) needs { nib.Mac } {
     if down == s.held_ms.is_some() { return }
     if down {
         s.held_ms = .Some(s.now_ms)
-        s.before_words = .Some(s.request.value.clone())
+        s.before_words = .Some(s.request.clone())
         nib.Mac.listen(s.model.language)
+        s.heard = ""
     } else {
         s.held_ms = .None
         nib.Mac.stop_listening()
+        // The words wait in the field, and Return sends them.
+        nib.Mac.focus_field(true)
     }
     s.voice = nib.Mac.voice()
 }
@@ -184,8 +269,13 @@ fn hear_words(mut s: State) needs { nib.Mac } {
     let trouble = s.voice.trouble(s.model.language)
     if s.voice != was && trouble != "" { nib.Mac.announce(trouble) }
     let words = nib.Mac.heard()
-    if words == "" { return }
-    if s.before_words is .Some(b) { s.request.set(if b == "" || b.ends_with(" ") { "$b$words" } else { "$b $words" }) }
+    if words == "" || words == s.heard { return }
+    s.heard = words.clone()
+    if s.before_words is .Some(b) {
+        let before = b.clone()
+        write(mut s, if before == "" || before.ends_with(" ") { "$before$words" } else { "$before $words" })
+        s.before_words = .Some(before)
+    }
 }
 
 fn chosen(path: str, home: str) -> nib.Msg needs { nib.Mac } {
@@ -242,6 +332,12 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .SetLogin(on) => nib.Mac.set_login(on)
         .Pick => nib.Mac.pick()
         .ShowIsland => nib.Mac.offer_keys()
+        .WriteBack(words) => {
+            // From the field itself: letters typed a moment ago may not have been heard of yet.
+            let typed = nib.Mac.field_text()
+            write(mut s, if typed.trim() == "" { words.clone() } else { "$words\n$typed" })
+            nib.Mac.focus_field(true)
+        }
         .Announce(text) => nib.Mac.announce(text)
     }
 }
@@ -319,6 +415,7 @@ fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, st
             if r.open_error_count() > 0 { return 2 }
             let _ = r.with_window(.Island) { mut w => let _ = w.set_dock_icon_visible(false) }
             s.ready = nib.Mac.adopt_island()
+            s.native = s.ready
             s.bind = true
             s.wake_fd = nib.Mac.wake_fd()
             r.wake_now()

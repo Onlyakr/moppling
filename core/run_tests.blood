@@ -108,3 +108,69 @@ test "long names keep both ends" {
     assert nib.middle("quarterly-report-2026-final.txt", 15) == "quarter…nal.txt"
     assert nib.middle("ผู้ใหญ่ที่ปั๊มน้ำ", 40) == "ผู้ใหญ่ที่ปั๊มน้ำ"
 }
+
+test "a request sent during a run waits its turn with its own files" {
+    let m = started("a")
+    let f = nib.Attached { name: "f", path: "/f", text: .Some("x") }
+    let g = nib.Attached { name: "g", path: "/g", text: .Some("y") }
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    let _ = m.on(.Attach(f.clone()), T0)
+    let _ = m.on(.Ask(" b "), T0)
+    let _ = m.on(.Attach(g.clone()), T0)
+    assert m.next == .Some(nib.Waiting { text: "b", files: [f.clone()] })
+    let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
+    let went = m.on(.Gone { why: "" }, T0)
+    assert went.contains(.StartRun(nib.Job { prompt: nib.with_files("b", [f.clone()]), resume: .Some("s") }))
+    assert m.next is .None && m.asked == "b" && m.files == [g.clone()]
+}
+
+test "after anything but a reply, what waited goes back to the owner and nothing starts" {
+    for end in [nib.Msg.Stop, nib.Msg.Gone { why: "crash" }, nib.Msg.Hear(.Trouble { why: "x" }), nib.Msg.Hear(.Over { ok: false, note: "limit" }), nib.Msg.TakeBack] {
+        let m = started("a")
+        let _ = m.on(.Hear(.Began { session: "s" }), T0)
+        let _ = m.on(.Ask("b"), T0)
+        let _ = m.on(.Ask("c"), T0)
+        assert m.on(end.clone(), T0).contains(.WriteBack("b\nc")) && m.next is .None
+        for o in m.on(.Gone { why: "" }, T0) { assert !(o is .StartRun(_)) }
+        assert !m.busy()
+    }
+}
+
+test "another conversation gives back what waited for the last one" {
+    for leave in [nib.Msg.NewChat, nib.Msg.Chose { path: "/v", why: "" }] {
+        let m = started("a")
+        let _ = m.on(.Hear(.Began { session: "s" }), T0)
+        let _ = m.on(.Ask("b"), T0)
+        let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
+        assert m.on(leave.clone(), T0).contains(.WriteBack("b"))
+        let _ = m.on(.Gone { why: "" }, T0)
+        assert !m.busy() && m.chat.len() == 0
+    }
+}
+
+test "trying again sends the same words and files" {
+    let m = nib.Model {}
+    let _ = m.on(.Attach(nib.Attached { name: "f", path: "/f", text: .Some("x") }), T0)
+    let first = m.on(.Ask("a"), T0)
+    let _ = m.on(.Gone { why: "no luck" }, T0)
+    let later = nib.Attached { name: "g", path: "/g", text: .Some("y") }
+    let _ = m.on(.Attach(later.clone()), T0)
+    assert m.on(.Again, T0) == first && m.files == [later.clone()]
+}
+
+test "what Nib did on the way stands in the chat in plain words" {
+    assert nib.deed("Edit", "/w/a b/note.txt") == nib.Entry { who: .Did(.Write), text: "Writing note.txt" }
+    assert nib.deed("Bash", "ls\nrm") == nib.Entry { who: .Did(.Run), text: "Command: ls" }
+    assert nib.deed("Grep", "น้ำ") == nib.Entry { who: .Did(.Find), text: "Looking for น้ำ" }
+}
+
+test "files that wait count toward the limit, so requests that join never pass it" {
+    let m = started("a")
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    for i in 0..30u64 {
+        let _ = m.on(.Attach(nib.Attached { name: "f", path: "/f$i", text: .Some("x") }), T0)
+        if i % 5 == 4 { let _ = m.on(.Ask("more"), T0) }
+    }
+    let _ = m.on(.TakeBack, T0)
+    assert m.files.len() == nib.ATTACHED_MAX
+}

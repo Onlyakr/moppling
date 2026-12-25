@@ -1,0 +1,48 @@
+namespace nib.markdown_tests
+
+test "a reply's signs become meaning" {
+    let l = nib.read_markdown("# Plan\n\n\nSay **`hi` now** and `x*`\n- one\n  - two\n12. twelve\n```sh\n# not a heading\n  ls **\n```\n")
+    assert [x.block for x in l] == [nib.Block.Heading, .Space, .Text, .Item, .Item, .Item, .Code, .Code]
+    assert l[2].text == "Say hi now and x*"
+    assert nib.spans(l[2].text, l[2].marks, 0, l[2].text.len()) == [
+        nib.Span { text: "Say " }, nib.Span { text: "hi", bold: true, mono: true }, nib.Span { text: " now", bold: true }, nib.Span { text: " and " }, nib.Span { text: "x*", mono: true }
+    ]
+    assert l[3].lead == "•" && l[3].depth == 0 && l[4].depth == 1 && l[5].lead == "12." && l[5].text == "twelve"
+    assert l[7].text == "  ls **"
+}
+
+test "signs without their other half stay, and so do words that only look like signs" {
+    for s in ["**half", "a ` b", "2 ** 3", "-5 degrees", "#tag", "****", "3.14 is pi", "src/**/a.ts and test/**/b.ts", "2 ** 3 and 4 ** 5", "2**3 and 4**5", "f(**a) or g(**b)", "f(x)**2 + g(x)**2", "ราคา 5 * 3 บาท"] {
+        let l = nib.read_markdown(s)
+        assert l.len() == 1 && l[0].text == s && l[0].block == .Text
+    }
+}
+
+test "every row's spans put the row back together" {
+    let l = nib.read_markdown("ก **น้ำใจ** ข `โค้ด` ค")
+    let t = l[0].text
+    for at in 0..t.len() {
+        if t.floor_char_boundary(at) != at { continue }
+        assert std.text.join([s.text.clone() for s in nib.spans(t, l[0].marks, at, t.len())], "") == t[at..t.len()]
+    }
+}
+
+test "code keeps every word, on one line and inside other code" {
+    let one = nib.read_markdown("```npm install```\nthen this")
+    assert one.len() == 2 && one[0].text == "npm install" && one[1].block == .Text
+    let two = nib.read_markdown("````\n```\nx\n```\n````\nafter")
+    assert [l.text.clone() for l in two] == ["```", "x", "```", "after"] && two[3].block == .Text
+    assert nib.read_markdown("``a`b``")[0].text == "a`b"
+}
+
+test "bold works between Thai letters, which have no spaces" {
+    let l = nib.read_markdown("ที่**สำคัญ**มาก และ **a**, **b** **หัวข้อ:**ต่อ")[0]
+    assert l.text == "ที่สำคัญมาก และ a, b หัวข้อ:ต่อ" && l.marks.len() == 4
+}
+
+test "a break is only where nothing later can change what came before" {
+    let t = "a\n\n```\nb\n\nc\n```\nd\n\ne"
+    let at = nib.last_break(t, 0)
+    assert t[at..t.len()] == "e"
+    assert nib.last_break(t[0..12], 0) == 3
+}

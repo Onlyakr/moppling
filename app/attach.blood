@@ -32,7 +32,7 @@ fn read(path: str, max: u64) -> Option<std.bytes.Bytes> needs { std.sys.Fs } {
 
 fn is_pdf(bytes: [u8]) -> bool { bytes.len > 4 && bytes[0..5] == b"%PDF-" }
 
-fn base64(bytes: [u8]) -> str {
+pub fn base64(bytes: [u8]) -> str {
     let n = std.enc.base64_encoded_len(bytes.len, .Standard)
     let out = Vec.filled<u8>(n, 0u8)
     let _ = std.enc.base64_encode_into(bytes, .Standard, mut out.items.slice_mut(0, n))

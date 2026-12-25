@@ -31,7 +31,20 @@ pub extern service Native {
     fn voice_text(mut into: [u8]) -> i64 = "nib_voice_text"
     fn login_state() -> i32 = "nib_login_state"
     fn set_login(on: i32) = "nib_set_login"
-    fn wrap(text: [u8], width: f32, size: f32, bold: i32, mut ends: [u32]) -> u32 = "nib_wrap"
+    fn wrap(text: [u8], width: f32, size: f32, marks: [u32], mut ends: [u32]) -> u32 = "nib_wrap"
+    fn width(text: [u8], size: f32) -> f32 = "nib_width"
+    fn field_show(x: f32, y: f32, w: f32, h: f32, seen: i32) = "nib_field_show"
+    fn field_hide() = "nib_field_hide"
+    fn field_focus(on: i32) = "nib_field_focus"
+    fn field_event() -> i32 = "nib_field_event"
+    fn field_rows() -> u32 = "nib_field_rows"
+    fn field_read() -> i64 = "nib_field_read"
+    fn field_submit() = "nib_field_submit"
+    fn field_sent() -> i64 = "nib_field_sent"
+    fn field_take(mut into: [u8]) = "nib_field_take"
+    fn field_write(text: [u8]) = "nib_field_write"
+    fn pasted_picture() -> i64 = "nib_pasted_picture"
+    fn copy(text: [u8]) = "nib_copy"
     fn private_dir(path: [u8]) -> i32 = "nib_private_dir"
     fn offer_keys() = "nib_island_offer_keys"
     fn pick() = "nib_pick"
@@ -55,11 +68,7 @@ pub layer Live: nib.Mac needs { Native } {
     fn offer_keys() { Native.offer_keys() }
     fn pick() { Native.pick() }
     fn picture(bytes: [u8]) -> Vec<u8> {
-        let n = Native.picture_make(bytes)
-        if n <= 0 { return [] }
-        let out = Vec.filled<u8>(n.to_u64(), 0u8)
-        Native.picture_take(mut out.items.slice_mut(0, n.to_u64()))
-        out
+        taken_picture(Native.picture_make(bytes))
     }
     fn record_keys(on: bool) { Native.record_keys(if on { 1 } else { 0 }) }
     fn recorded() -> nib.Recorded {
@@ -104,32 +113,35 @@ pub layer Live: nib.Mac needs { Native } {
     fn started(pid: u64) -> u64 { Native.started(pid) }
     fn end_strays(nib: u64, started: u64) { Native.end_strays(nib, started) }
     fn follow_pointer(on: bool) { Native.follow_pointer(if on { 1 } else { 0 }) }
-    fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> {
+    fn wrap(text: str, width: f32, size: f32) -> Vec<str> {
         let out: Vec<str> = []
         for line in text.split("\n") {
             let from: u64 = 0
-            loop {
-                let ends: [u32; 256] = [0u32; 256]
-                // A piece at a time, or one very long line would be laid out again for every part of it.
-                let stop = line.floor_char_boundary(std.num.min(from + PIECE, line.len()))
-                let rest = line[from..stop]
-                let n = Native.wrap(std.bytes.of_str(rest).view_of(), width, size, if bold { 1 } else { 0 }, mut ends).to_u64()
-                let start: u64 = 0
-                // The last line of a piece may go on in the next one, so it waits.
-                let sure = if stop < line.len() && n > 1 { n - 1 } else { n }
-                for i in 0..sure {
-                    // A cut inside a character would stop the app, so native offsets are not trusted.
-                    let end = line.floor_char_boundary(std.num.min(from + ends[i].to_u64(), line.len())) - from
-                    if end > start { out.push(line[from + start..from + end].clone()); start = end }
-                }
-                if start == 0 { out.push(line[from..line.len()].clone()); break }
-                if from + start >= line.len() { break }
-                from += start
-                continue()
-            }
+            for end in wrap_line(line, [], width, size) { out.push(line[from..end].clone()); from = end }
         }
         out
     }
+    fn wrap_marked(line: str, marks: Vec<nib.Styled>, width: f32, size: f32) -> Vec<u64> { wrap_line(line, marks, width, size) }
+    fn width(text: str, size: f32) -> f32 { Native.width(std.bytes.of_str(text).view_of(), size) }
+    fn show_field(x: f32, y: f32, w: f32, h: f32, seen: bool) { Native.field_show(x, y, w, h, if seen { 1 } else { 0 }) }
+    fn hide_field() { Native.field_hide() }
+    fn focus_field(on: bool) { Native.field_focus(if on { 1 } else { 0 }) }
+    fn typed() -> Option<nib.Typed> {
+        match Native.field_event() {
+            1 => .Some(.Changed), 2 => .Some(.Send), 3 => .Some(.Escape), 4 => .Some(.PageUp), 5 => .Some(.PageDown), 6 => .Some(.Talk), 7 => .Some(.Hush)
+            8 => .Some(.Leave), 9 => .Some(.LeaveBack), 10 => .Some(.Recall), 11 => .Some(.NewChat), 12 => .Some(.Here), _ => .None
+        }
+    }
+    fn field_rows() -> u64 { Native.field_rows().to_u64() }
+    fn field_text() -> str { taken_text(Native.field_read()) }
+    fn submit_field() { Native.field_submit() }
+    fn sent() -> str { taken_text(Native.field_sent()) }
+    fn write_field(text: str) { Native.field_write(std.bytes.of_str(text).view_of()) }
+    fn pasted() -> Option<Vec<u8>> {
+        let n = Native.pasted_picture()
+        if n < 0 { .None } else { .Some(taken_picture(n)) }
+    }
+    fn copy(text: str) { Native.copy(std.bytes.of_str(text).view_of()) }
     fn play(wav: Vec<u8>) { Native.play(wav.view_of()) }
     fn music() -> nib.Music {
         let state = Native.spotify_state()
@@ -166,3 +178,57 @@ fn text_or_none(bytes: [u8; 1024], n: i64) -> Option<str> {
 
 /// Makes `path` a real folder only the owner can open. False when it cannot be one.
 pub fn private_dir(path: str) -> bool needs { Native } { Native.private_dir(std.bytes.of_str(path).view_of()) == 1 }
+
+/// The text of `n` bytes that waits on the other side.
+fn taken_text(n: i64) -> str needs { Native } {
+    if n <= 0 { return "" }
+    let into = Vec.filled<u8>(n.to_u64(), 0u8)
+    Native.field_take(mut into.items.slice_mut(0, n.to_u64()))
+    into.to_str() ?? ""
+}
+
+/// The JPEG of `n` bytes that waits on the other side.
+fn taken_picture(n: i64) -> Vec<u8> needs { Native } {
+    if n <= 0 { return [] }
+    let out = Vec.filled<u8>(n.to_u64(), 0u8)
+    Native.picture_take(mut out.items.slice_mut(0, n.to_u64()))
+    out
+}
+
+/// Pairs of an offset and a face, for `piece` of a line that starts at `from`.
+fn faces(line: str, marks: Vec<nib.Styled>, from: u64, to: u64) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let at: u64 = 0
+    for s in nib.spans(line, marks, from, to) {
+        out.push(at.to_u32())
+        out.push((if s.bold { 1u32 } else { 0u32 }) | (if s.mono { 2u32 } else { 0u32 }))
+        at += s.text.len()
+    }
+    out
+}
+
+/// Where each row of one line ends, in bytes.
+fn wrap_line(line: str, marks: Vec<nib.Styled>, width: f32, size: f32) -> Vec<u64> needs { Native } {
+    let out: Vec<u64> = []
+    let from: u64 = 0
+    loop {
+        let ends: [u32; 256] = [0u32; 256]
+        // A piece at a time, or one very long line would be laid out again for every part of it.
+        let stop = line.floor_char_boundary(std.num.min(from + PIECE, line.len()))
+        let look = faces(line, marks, from, stop)
+        let n = Native.wrap(std.bytes.of_str(line[from..stop]).view_of(), width, size, look.view_of(), mut ends).to_u64()
+        let start: u64 = 0
+        // The last row of a piece may go on in the next one, so it waits.
+        let sure = if stop < line.len() && n > 1 { n - 1 } else { n }
+        for i in 0..sure {
+            // A cut inside a character would stop the app, so native offsets are not trusted.
+            let end = line.floor_char_boundary(std.num.min(from + ends[i].to_u64(), line.len())) - from
+            if end > start { out.push(from + end); start = end }
+        }
+        if start == 0 { out.push(line.len()); break }
+        if from + start >= line.len() { break }
+        from += start
+        continue()
+    }
+    out
+}

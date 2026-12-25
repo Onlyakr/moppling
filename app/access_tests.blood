@@ -1,7 +1,7 @@
 /// Criterion 7, on every screen: names, keyboard, contrast and Reduce Motion.
 namespace nib.app.access_tests
 
-const SCREENS: [str; 17] = ["closed", "ready", "focus", "paused", "music", "chat", "files", "chats", "ask", "look Characters", "look Shape", "look Eyes", "look Color", "look Extra", "settings", "recording", "folder"]
+const SCREENS: [str; 19] = ["closed", "ready", "focus", "paused", "music", "chat", "files", "chats", "ask", "look Characters", "look Shape", "look Eyes", "look Color", "look Extra", "settings", "recording", "folder", "talk", "waits"]
 
 struct Seen { controls: Vec<(u64, str)>, unnamed: u64, reached: Vec<u64> }
 
@@ -45,7 +45,7 @@ test "every control has a name and can be reached with Tab" {
 
 test "the controls that matter are there under their names" {
     provide { nib.mac.Native, nib.mac.Live } {
-        for (screen, label) in [("closed", "Open Nib. Focus, 18:42 left"), ("ask", "Allow"), ("ask", "Deny"), ("chat", "Close Nib"), ("files", "Send"), ("chat", "Hold to talk"), ("focus", "Pause"), ("look Characters", "Moss"), ("look Color", "Tomato"), ("look Extra", "Done"), ("chat", "Add files, pictures or a folder"), ("folder", "Add files, pictures or a folder"), ("settings", "Open at login")] {
+        for (screen, label) in [("closed", "Open Nib. Focus, 18:42 left"), ("ask", "Allow"), ("ask", "Deny"), ("chat", "Close Nib"), ("files", "Send"), ("chat", "Hold to talk"), ("focus", "Pause"), ("talk", "Copy"), ("talk", "Try again"), ("waits", "Take back"), ("waits", "Send next"), ("look Characters", "Moss"), ("look Color", "Tomato"), ("look Extra", "Done"), ("chat", "Add files, pictures or a folder"), ("folder", "Add files"), ("settings", "Open at login")] {
             let found = for c in walk(screen).controls { if c.1 == label { break true } } else { false }
             assert found
         }
@@ -70,7 +70,7 @@ test "text meets WCAG AA, and so do the parts that carry meaning" {
     // Every pair of text and ground in `kit.blood` and `view.blood`, resting, under the pointer and pressed.
     for (ink, ground) in [
         (text, 0u32), (muted, 0u32), (text, field), (muted, field), (text, chip), (text, over), (text, 0x4a4a4au32)
-        (muted, chip), (muted, over), (text, nib.app.CARD), (muted, nib.app.CARD), (0u32, text), (0u32, 0xe2e2e2u32), (0u32, 0xc8c8c8u32)
+        (muted, chip), (muted, over), (text, nib.app.CARD), (muted, nib.app.CARD), (0u32, text), (0u32, 0xe2e2e2u32), (0u32, 0xc8c8c8u32), (text, nib.app.BUBBLE), (muted, nib.app.BUBBLE)
     ] { assert contrast(ink, ground) >= 4.5 }
     // The body against the island, and the eyes against the body.
     for i in nib.INKS { assert contrast(i.rgb(), 0u32) >= 3.0 && contrast(i.rgb(), 0x121212u32) >= 3.0 }

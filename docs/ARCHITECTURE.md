@@ -21,10 +21,10 @@ What Blood 0.0.23 gave, and what needed a shim in `mac`:
 |---|---|
 | Notch size, floating overlay, global shortcut | Blood |
 | Placing the island in the notch row, and giving it the keyboard | Shim: Blood's overlay can do neither |
-| Thai input | Blood. Checked with stacked marks |
+| Thai input | Blood for one line. For requests of many lines, a shim over `NSTextView` |
 | Thai line breaks | Shim over CoreText. Blood does not wrap text |
 | VoiceOver tree, headless rendering | Blood |
-| Announcements, file drop, file and folder panel, smaller pictures, recording a shortcut, sound, speech, login item, Spotify | Shims |
+| Announcements, file drop, file and folder panel, smaller pictures, recording a shortcut, the clipboard, sound, speech, login item, Spotify | Shims |
 | Where a path really is, private folders, processes that outlive a run | Shims |
 
 The packages: `core` decides and touches nothing, `mac` holds the shims, `app` draws and does the system calls, and `approve` is the program Claude Code asks for permission.

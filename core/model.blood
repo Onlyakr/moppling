@@ -3,9 +3,25 @@ namespace nib
 
 @derive(Copy, Eq, Show) pub enum Page { Focus, Chat, Chats, Look, Settings }
 
-@derive(Copy, Eq, Show) pub enum Who { Owner, Nib, Note }
+/// A request that waits for the run before it, with its files.
+@derive(Eq, Show) pub struct Waiting { pub text: str, pub files: Vec<Attached> = [] }
 
-@derive(Eq, Show) pub struct Entry { pub who: Who, pub text: str }
+/// `Did` is something Nib did on the way to its reply.
+@derive(Copy, Eq, Show) pub enum Who { Owner, Nib, Note, Did(Deed) }
+
+@derive(Copy, Eq, Show) pub enum Deed { Read, Find, Run, Write }
+
+/// What a tool does, as an entry in the chat.
+pub fn deed(tool: str, what: str) -> Entry {
+    let short = clip(what.split("\n")[0], 120)
+    if tool == "Read" { return Entry { who: .Did(.Read), text: "Reading ${base_name(what)}" } }
+    if tool == "Edit" || tool == "Write" { return Entry { who: .Did(.Write), text: "Writing ${base_name(what)}" } }
+    if tool == "Bash" { return Entry { who: .Did(.Run), text: "Command: $short" } }
+    Entry { who: .Did(.Find), text: "Looking for $short" }
+}
+
+/// `files` are the names of what went along with the owner's words.
+@derive(Eq, Show) pub struct Entry { pub who: Who, pub text: str, pub files: Vec<str> = [] }
 
 /// A conversation. Claude Code keeps what was said in it.
 @derive(Eq, Show, std.Json)
@@ -51,6 +67,10 @@ pub struct Model {
     /// The folder of the current run, and the call that waits for the owner.
     pub run_folder: Option<str> = .None
     pub ask: Option<Ask> = .None
+    /// A request sent while the last run was still busy. It goes as soon as that one is over.
+    pub next: Option<Waiting> = .None
+    /// Files that went with the request before, to try it again.
+    pub asked_files: Vec<Attached> = []
     /// Files that go with the next request.
     pub files: Vec<Attached> = []
     /// The owner is choosing files or a folder in a macOS panel.
@@ -94,6 +114,10 @@ pub enum Msg {
     Finish
     /// Sends a request to Claude Code.
     Ask(str)
+    /// Sends the last request once more, with its files.
+    Again
+    /// Takes back the request that waits.
+    TakeBack
     Stop
     NewChat
     Continue(str)
@@ -123,7 +147,7 @@ pub enum Msg {
 
 /// Work for the outside world, in order.
 @derive(Eq, Show)
-pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), Pick, SetLogin(bool), Play(Cue), Reply { id: u64, allow: bool }, ShowIsland }
+pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), Pick, SetLogin(bool), Play(Cue), Reply { id: u64, allow: bool }, ShowIsland, WriteBack(str) }
 
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
@@ -203,11 +227,13 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             if kind == .Focus { m.happy_until = now + HAPPY_MS; out.push(.Announce("Focus finished")) }
             else { out.push(.Announce("Break finished")) }
         }
-        .Ask(text) => m.ask(text.trim(), now, mut out)
+        .Ask(text) => if m.run is .None { m.ask(text.trim(), now, mut out) } else if text.trim() != "" { m.wait(text.trim()); out.push(.Announce("Nib gets to this next")) }
+        .Again => if m.run is .None && m.asked != "" { m.ask_with(m.asked.clone(), m.asked_files.clone(), now, mut out) }
+        .TakeBack => m.write_back(mut out)
         .Stop => m.stop(now, mut out)
-        .NewChat => if m.settled() { m.thread = .None; m.chat.clear(); m.chat_round += 1; m.page = .Chat }
+        .NewChat => if m.settled() { m.thread = .None; m.forget(mut out); m.page = .Chat }
         .Continue(id) => if m.settled() {
-            m.chat_round += 1
+            m.forget(mut out)
             m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
             for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.keep_whole_files() } }
             m.thread = .Some(id)
@@ -219,7 +245,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             m.page = .Chat
             open(mut m, mut out)
             let known = for x in m.files { if x.path == f.path { break true } } else { false }
-            if known {} else if m.files.len() >= ATTACHED_MAX { let _ = m.note_once(TOO_MANY) }
+            if known {} else if m.files.len() + m.waiting_files().len() >= ATTACHED_MAX { let _ = m.note_once(TOO_MANY) }
             else if m.media_size() + f.media_size() > MEDIA_MAX { let _ = m.note_once("That is too much for one request. Send some of the files first.") }
             else { out.push(.Announce("Attached ${f.name}")); m.files.push(move f) }
         }
@@ -244,9 +270,11 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Gone { why } => if !(m.run is .None) {
             m.ask = .None
             if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else if m.run is .Closing { .. } { m.run = .None } else { m.fail(if why == "" { "Claude Code ended without an answer." } else { why }, now, mut out) }
+            // Anything but a reply gave the request back already.
+            m.go_on(now, mut out)
         }
         .Tick => {
-            if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)) }
+            if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)); m.go_on(now, mut out) }
             if m.ask is .Some(a) && since(now, a.since) >= ASK_MS {
                 m.deny(mut out)
                 m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Nib said no." })
@@ -265,9 +293,7 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     if text == "" || !(m.run is .None) { return }
     m.page = .Chat
     m.asked = text.clone()
-    let shown = text.clone()
-    for f in m.files { shown.push("\n+ ${visible(f.name)}") }
-    m.chat.push(Entry { who: .Owner, text: move shown })
+    m.chat.push(Entry { who: .Owner, text: text.clone(), files: [f.name.clone() for f in m.files] })
     m.trim_chat()
     m.run = .Starting
     m.run_folder = m.folder.clone()
@@ -275,7 +301,51 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     m.happy_until = 0
     let _ = now
     out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone() }))
-    m.files.clear()
+    m.asked_files = std.mem.take(mut m.files)
+}
+
+/// Asks with these files. The ones that lie ready for a later request stay.
+fn Model.ask_with(mut m: Model, text: str, move files: Vec<Attached>, now: u64, mut out: Vec<Order>) {
+    let ready = std.mem.replace(mut m.files, move files)
+    m.ask(text, now, mut out)
+    m.files = move ready
+}
+
+/// Keeps a request for later. One that came before it goes along, so both are answered in order.
+fn Model.wait(mut m: Model, text: str) {
+    let files = std.mem.take(mut m.files)
+    let before = std.mem.replace(mut m.next, .None)
+    m.next = .Some(if move before is .Some(w) {
+        let Waiting { text: first, files: all } = move w
+        for f in files { all.push(f.clone()) }
+        Waiting { text: "$first\n$text", files: move all }
+    } else { Waiting { text: text.clone(), files: move files } })
+}
+
+/// Sends the request that waited, once the run before it ended well.
+fn Model.go_on(mut m: Model, now: u64, mut out: Vec<Order>) {
+    let next = std.mem.replace(mut m.next, .None)
+    if move next is .Some(w) { let Waiting { text, files } = move w; m.ask_with(text, move files, now, mut out) }
+}
+
+/// Gives the waiting request back to the owner. After a stop or a failure nothing goes out by itself.
+fn Model.write_back(mut m: Model, mut out: Vec<Order>) {
+    let next = std.mem.replace(mut m.next, .None)
+    if move next is .Some(w) {
+        let Waiting { text, files } = move w
+        for f in m.files { files.push(f.clone()) }
+        m.files = move files
+        out.push(.WriteBack(text))
+    }
+}
+
+/// Empties the screen for another conversation.
+fn Model.forget(mut m: Model, mut out: Vec<Order>) {
+    m.write_back(mut out)
+    m.chat.clear()
+    m.chat_round += 1
+    m.asked = ""
+    m.asked_files.clear()
 }
 
 /// Another folder means another conversation, because Claude Code keeps them per folder.
@@ -283,8 +353,7 @@ fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
     if m.folder == folder { return }
     m.folder = move folder
     m.thread = .None
-    m.chat.clear()
-    m.chat_round += 1
+    m.forget(mut out)
     m.keep_whole_files()
     out.push(.SaveState)
 }
@@ -293,7 +362,15 @@ fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
 fn Model.keep_whole_files(mut m: Model) { m.files = [f.clone() for f in m.files if f.whole()] }
 
 fn Attached.media_size(a: Attached) -> u64 { if a.media is .Some(x) { x.base64.len() } else { 0 } }
-fn Model.media_size(m: Model) -> u64 { let sum: u64 = 0; for f in m.files { sum += f.media_size() }; sum }
+/// Files of the request that waits. They count too, because both may end up in one request.
+pub fn Model.waiting_files(m: Model) -> Vec<Attached> { if m.next is .Some(w) { w.files.clone() } else { [] } }
+
+fn Model.media_size(m: Model) -> u64 {
+    let sum: u64 = 0
+    for f in m.files { sum += f.media_size() }
+    for f in m.waiting_files() { sum += f.media_size() }
+    sum
+}
 
 fn Model.media(m: Model) -> Vec<Media> {
     let out: Vec<Media> = []
@@ -314,6 +391,7 @@ fn Model.answer(mut m: Model, id: u64, allow: bool, now: u64, mut out: Vec<Order
     // The Mac may have slept past the limit before the clock could say no.
     let in_time = since(now, a.since) < ASK_MS
     m.ask = .None
+    if !allow { m.chat.push(Entry { who: .Note, text: "You said no." }) }
     out.push(.Reply { id, allow: allow && in_time })
 }
 
@@ -329,6 +407,7 @@ fn Model.deny(mut m: Model, mut out: Vec<Order>) {
 fn Model.stop(mut m: Model, now: u64, mut out: Vec<Order>) {
     if m.run is .None | .Stopping { .. } | .Closing { .. } { return }
     m.deny(mut out)
+    m.write_back(mut out)
     m.run = .Stopping { asked: now, step: .Interrupt }
     out.push(.StopRun(.Interrupt))
     out.push(.Announce("Stopping"))
@@ -358,7 +437,7 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
             m.chat[m.chat.len() - 1].text.push(text)
             m.trim_chat()
         }
-        .Using { tool, what } => m.run = .Working { what: if what == "" { tool } else { "$tool $what" } }
+        .Using { tool, what } => { let d = deed(tool, what); m.run = .Working { what: d.text.clone() }; m.chat.push(move d) }
         .Over { ok, note } => if ok {
             m.deny(mut out)
             if note != "" && (m.chat.len() == 0 || m.chat[m.chat.len() - 1].who != .Nib) { m.chat.push(Entry { who: .Nib, text: note }) }
@@ -384,6 +463,7 @@ fn Model.over(mut m: Model, who: Who, text: str) {
 
 fn Model.fail(mut m: Model, why: str, now: u64, mut out: Vec<Order>) {
     m.deny(mut out)
+    m.write_back(mut out)
     m.over(.Note, why)
     m.sad_until = now + SAD_MS
     m.play(.Oops, mut out)
