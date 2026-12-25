@@ -11,7 +11,7 @@ test "a dropped text file goes along as text, and a named one stays in its folde
         assert nib.app.attach("$base/a.txt", .None) == .Attach(nib.Attached { name: "a.txt", path: "$base/a.txt", text: .Some("สวัสดี") })
         assert nib.app.attach("$base/work/b.bin", .Some("$base/work")) == .Attach(nib.Attached { name: "b.bin", path: "$base/work/b.bin" })
         assert nib.app.attach("$base/c.bin", .Some("$base/work")) is .CannotAttach { .. }
-        assert nib.app.attach("$base/work", .None) is .CannotAttach { why } && why.contains("cannot send a folder")
+        assert nib.app.attach("$base/work", .None) is .CannotAttach { why } && why.contains("cannot send folders")
         assert nib.app.attach("$base/gone", .None) is .CannotAttach { .. }
     }
 }
@@ -74,4 +74,6 @@ test "a file that is only named stays with its folder" {
     assert m.files.len() == 0
     for i in 0..32u64 { let _ = m.on(.Attach(nib.Attached { name: "f", path: "/f$i", text: .Some("") }), 1) }
     assert m.files.len() == 8 && m.chat.len() == 2
+    let why = "no"
+    assert m.on(.CannotAttach { why: why.clone() }, 1).contains(.Announce(why.clone())) && m.on(.CannotAttach { why: why.clone() }, 1) == []
 }

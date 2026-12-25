@@ -6,7 +6,7 @@ namespace nib.app
 pub fn attach(path: str, folder: Option<str>) -> nib.Msg needs { std.sys.Fs, nib.Mac } {
     let .Some(real) = nib.Mac.real_path(path) else { return .CannotAttach { why: "The file is gone." } }
     let folder_itself = try { std.sys.Fs.stat(real)?.kind == .Dir } catch { std.sys.IoError { .. } => false }
-    if folder_itself { return .CannotAttach { why: "Nib cannot send a folder. Claude works in one at a time: choose it with the plus button." } }
+    if folder_itself { return .CannotAttach { why: "Nib cannot send folders, apps or packages. The plus button picks the one folder Claude works in." } }
     let name = nib.base_name(real)
     let all = read(real, nib.PICTURE_BYTES)
     if all is .Some(bytes) {

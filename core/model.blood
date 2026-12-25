@@ -219,11 +219,11 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             m.page = .Chat
             open(mut m, mut out)
             let known = for x in m.files { if x.path == f.path { break true } } else { false }
-            if known {} else if m.files.len() >= ATTACHED_MAX { m.note_once(TOO_MANY) }
-            else if m.media_size() + f.media_size() > MEDIA_MAX { m.note_once("That is too much for one request. Send some of the files first.") }
+            if known {} else if m.files.len() >= ATTACHED_MAX { let _ = m.note_once(TOO_MANY) }
+            else if m.media_size() + f.media_size() > MEDIA_MAX { let _ = m.note_once("That is too much for one request. Send some of the files first.") }
             else { out.push(.Announce("Attached ${f.name}")); m.files.push(move f) }
         }
-        .CannotAttach { why } => { m.page = .Chat; open(mut m, mut out); m.note_once(why); out.push(.Announce(why)) }
+        .CannotAttach { why } => { m.page = .Chat; open(mut m, mut out); if m.note_once(why) { out.push(.Announce(why)) } }
         .Detach(path) => m.files = [f.clone() for f in m.files if f.path != path]
         .Pick => if !m.choosing && m.settled() { m.choosing = true; out.push(.Pick) }
         .Chose { path, why } => {
@@ -301,9 +301,11 @@ fn Model.media(m: Model) -> Vec<Media> {
     out
 }
 
-/// Says something once, however many files it is about.
-fn Model.note_once(mut m: Model, text: str) {
-    if m.chat.len() == 0 || m.chat[m.chat.len() - 1].text != text { m.chat.push(Entry { who: .Note, text: text.clone() }) }
+/// Says something once, however many files it is about. True when it was new.
+fn Model.note_once(mut m: Model, text: str) -> bool {
+    if m.chat.len() > 0 && m.chat[m.chat.len() - 1].text == text { return false }
+    m.chat.push(Entry { who: .Note, text: text.clone() })
+    true
 }
 
 fn Model.answer(mut m: Model, id: u64, allow: bool, now: u64, mut out: Vec<Order>) {
