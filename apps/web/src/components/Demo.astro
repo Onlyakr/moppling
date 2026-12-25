@@ -72,13 +72,13 @@ const SCENES = [
 </style>
 
 <script>
-  import { film, pause, rest } from "../lib/film";
+  import { film, rest } from "../lib/film";
 
+  const demo = document.querySelector<HTMLElement>(".demo")!;
   const tabs = [...document.querySelectorAll<HTMLButtonElement>(".demo [role=tab]")];
   const panels = tabs.map((t) => document.getElementById(t.getAttribute("aria-controls")!)!);
   const texts = tabs.map((_, i) => document.getElementById(panels[i]!.getAttribute("aria-describedby")!)!);
   const videos = panels.map((p) => p.querySelector("video")!);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let picked = false;
 
   function show(i: number) {
@@ -90,14 +90,16 @@ const SCENES = [
       if (k !== i) rest(videos[k]!);
     });
     const v = videos[i]!;
+    // Its still picture shows until it plays.
+    v.classList.remove("on");
     v.currentTime = 0;
     film(v);
   }
 
   videos.forEach((v, i) => {
     v.addEventListener("playing", () => v.classList.add("on"));
-    // Until the visitor picks one, the films follow each other.
-    v.addEventListener("ended", () => show(picked ? i : (i + 1) % videos.length));
+    // The films follow each other until the visitor picks one, or has the keyboard in here.
+    v.addEventListener("ended", () => show(picked || demo.contains(document.activeElement) ? i : (i + 1) % videos.length));
   });
   (function part() {
     const i = videos.findIndex((v) => !v.paused);
@@ -107,8 +109,6 @@ const SCENES = [
 
   function pick(i: number) {
     picked = true;
-    // Picking a film asks for it to move, whatever was paused before.
-    if (!reduced) pause(false);
     show(i);
   }
   tabs.forEach((t, i) => {

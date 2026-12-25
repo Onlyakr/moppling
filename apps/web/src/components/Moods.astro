@@ -40,6 +40,7 @@ import { MOODS } from "../lib/moods";
   import { animate } from "motion";
   import { monster } from "../lib/monster";
   import { MOODS } from "../lib/moods";
+  import { paused } from "../lib/film";
   import { gaze } from "../lib/gaze";
 
   const STAY_MS = 2600;
@@ -64,14 +65,14 @@ import { MOODS } from "../lib/moods";
 
   // They take turns until the visitor picks one.
   names.forEach((n, i) => {
-    const pick = () => { clearInterval(timer); turns.disconnect(); show(i); };
+    const pick = () => { clearInterval(timer); turns.disconnect(); says.setAttribute("aria-live", "polite"); show(i); };
     n.addEventListener("click", pick);
     n.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") pick(); });
   });
   const turns = new IntersectionObserver(([e]) => {
     clearInterval(timer);
-    if (!e!.isIntersecting || reduced) return;
-    timer = window.setInterval(() => { if (!document.documentElement.classList.contains("paused")) show((now + 1) % MOODS.length); }, STAY_MS);
+    if (!e!.isIntersecting) return;
+    timer = window.setInterval(() => { if (!paused()) show((now + 1) % MOODS.length); }, STAY_MS);
   }, { threshold: .5 });
   turns.observe(face);
 </script>

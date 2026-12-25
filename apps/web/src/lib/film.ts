@@ -10,8 +10,11 @@ const eye = new IntersectionObserver((entries) => {
   }
 }, { threshold: 0.3 });
 
+/** Whether the visitor wants stillness, by the button or by the system's setting. */
+export const paused = () => root.classList.contains("paused");
+
 function settle(v: HTMLVideoElement) {
-  if (seen.has(v) && films.has(v) && !root.classList.contains("paused")) v.play().catch(() => {});
+  if (seen.has(v) && films.has(v) && !paused()) v.play().catch(() => {});
   else v.pause();
 }
 
@@ -25,11 +28,11 @@ export function rest(v: HTMLVideoElement) {
   films.delete(v);
   settle(v);
 }
-export function pause(on: boolean) {
+function pause(on: boolean) {
   root.classList.toggle("paused", on);
   document.querySelector("#motion")?.setAttribute("aria-pressed", String(on));
   films.forEach(settle);
 }
 
-document.querySelector("#motion")?.addEventListener("click", () => pause(!root.classList.contains("paused")));
+document.querySelector("#motion")?.addEventListener("click", () => pause(!paused()));
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) pause(true);

@@ -37,7 +37,7 @@ const still = await getImage({ src: opened, format: "webp" });
 
 <script>
   import { animate } from "motion";
-  import { film } from "../lib/film";
+  import { film, paused } from "../lib/film";
 
   const stage = document.querySelector<HTMLElement>(".hero .film")!;
   const video = stage.querySelector("video")!;
@@ -60,10 +60,12 @@ const still = await getImage({ src: opened, format: "webp" });
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     stage.classList.add("landed");
     video.poster = stage.dataset.still!;
+    film(video);
   } else {
     jumper.style.transformOrigin = "50% 50%";
     setTimeout(async () => {
-      await jump();
+      if (paused()) stage.classList.add("landed");
+      else await jump();
       film(video);
     }, 1500);
   }

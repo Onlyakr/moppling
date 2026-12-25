@@ -45,6 +45,7 @@ import { PRESETS } from "../lib/monster";
 <script>
   import { animate } from "motion";
   import { monster, PRESETS, type Mood } from "../lib/monster";
+  import { paused } from "../lib/film";
   import { gaze } from "../lib/gaze";
 
   const NAP_MS = 7000;
@@ -52,6 +53,7 @@ import { PRESETS } from "../lib/monster";
   const box = giant.querySelector<HTMLElement>(".monster-box")!;
   const names = [...document.querySelectorAll<HTMLButtonElement>(".end .who")];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const still = () => reduced || paused();
   let who = 0;
   let mood: Mood = "idle";
   let nap = 0;
@@ -66,16 +68,17 @@ import { PRESETS } from "../lib/monster";
   function wake() {
     if (mood === "sleep") draw("idle");
     clearTimeout(nap);
-    if (!reduced) nap = window.setTimeout(() => draw("sleep"), NAP_MS);
+    nap = window.setTimeout(() => { if (!paused()) draw("sleep"); }, NAP_MS);
   }
   function meet(i: number) {
     who = i;
     names.forEach((n, k) => n.setAttribute("aria-pressed", String(k === i)));
     clearTimeout(glad);
+    clearTimeout(nap);
     draw("done");
     glad = window.setTimeout(() => { draw("idle"); wake(); }, 900);
     // Ducks under the edge as one, and comes up as another.
-    if (!reduced) animate(box, { y: ["45%", "0%"] }, { type: "spring", visualDuration: .38, bounce: .32 });
+    if (!still()) animate(box, { y: ["45%", "0%"] }, { type: "spring", visualDuration: .38, bounce: .32 });
   }
   names.forEach((n, i) => n.addEventListener("click", () => meet(i)));
   giant.addEventListener("click", () => meet((who + 1) % PRESETS.length));
@@ -85,6 +88,6 @@ import { PRESETS } from "../lib/monster";
     eye.disconnect();
     addEventListener("pointermove", wake, { passive: true });
     wake();
-    if (!reduced) animate(box, { y: ["60%", "0%"] }, { type: "spring", visualDuration: .7, bounce: .28 });
+    if (!still()) animate(box, { y: ["60%", "0%"] }, { type: "spring", visualDuration: .7, bounce: .28 });
   }, { threshold: .35 }).observe(giant);
 </script>

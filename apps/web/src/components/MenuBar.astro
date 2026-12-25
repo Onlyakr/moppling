@@ -79,6 +79,7 @@ const { home } = Astro.props;
   }
   button.addEventListener("click", () => open(!island.classList.contains("open")));
   menu.addEventListener("click", () => open(false));
+  island.addEventListener("focusout", (e) => { if (e.relatedTarget && !island.contains(e.relatedTarget as Node)) open(false); });
   document.addEventListener("pointerdown", (e) => { if (!island.contains(e.target as Node)) open(false); });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !island.classList.contains("open")) return;
