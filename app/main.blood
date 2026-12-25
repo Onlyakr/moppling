@@ -10,11 +10,15 @@ const PUMP_MS: i64 = 40
 const CLOCK_SLACK_MS: i64 = 2000
 pub const HOTKEY: u32 = 1
 const FRAME_MS: i64 = 33
+/// Up close every refresh counts. Beside the notch the character is 32 points tall, and half as many do.
+const OPEN_FRAME_MS: i64 = 16
 const SENSE_MS: i64 = 1000
 
 /// Whether the character moves on its own at this moment. Focus never does, and nothing does with Reduce Motion.
 pub fn State.moving(s: State) -> bool {
-    if s.reduced || s.mood == .Focus { return false }
+    if s.reduced { return false }
+    if nib.since(s.now_ms, s.changed_ms) <= CHANGE_MS { return true }
+    if s.mood == .Focus { return false }
     if s.mood == .Idle { return s.now_ms - s.mood_since <= nib.BLINK_MS }
     s.mood != .Sleeping
 }
@@ -22,12 +26,12 @@ pub fn State.moving(s: State) -> bool {
 pub fn declare(s: State, mut sh: ui.app.Shell<Win, Act>) {
     sh.window_with(.Island, "Nib", ui.app.WindowSpec {
         kind: .OverlayHud { size: ui.app.Size.new(s.width, s.height), visible: s.ready }
-        motion: if s.reduced { .Instant } else { .Full }
+        motion: if s.reduced { .Reduced } else { .Full }
         capacity: 1024
     })
     sh.on_change { w => .Focused(w.focused) }
-    if s.moving() { sh.every("move", std.time.millis(FRAME_MS), .Tick) }
-    else { sh.every("sense", std.time.millis(SENSE_MS), .Tick) }
+    if s.moving() { sh.every("move", std.time.millis(if s.model.open { OPEN_FRAME_MS } else { FRAME_MS }), .Frame) }
+    sh.every("sense", std.time.millis(SENSE_MS), .Tick)
     if s.model.busy() { sh.every("pump", std.time.millis(PUMP_MS), .Pump) }
     if s.wake_fd >= 0 { sh.fd(s.wake_fd, .Woken) }
 }
@@ -37,7 +41,10 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => tell(mut s, move m, wall)
+        .Core(m) => { s.by_key = false; tell(mut s, move m, wall) }
+        .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
+        // Time has passed, and `settle` below sees to it.
+        .Frame => {}
         .Tick => {
             sense(mut s)
             // A key that never comes up must not leave the microphone open.

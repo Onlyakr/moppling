@@ -1,14 +1,28 @@
 /// Draws the island.
 namespace nib.app
 
-pub fn character(mut v: ui.View<Act>, key: str, s: State, size: f32) {
-    let look = s.model.look
-    let pose = if s.reduced || s.mood == .Sleeping { s.mood.still() } else { s.mood.pose(s.now_ms - s.mood_since) }
-    let eyes = if s.mood == .Idle { s.gaze } else { nib.Pt { x: 0.0, y: 0.0 } }
-    let f = nib.Figure.of(look, s.mesh, s.mood, pose, eyes)
-    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c => paint_figure(mut c, f, size, look.ink.rgb()) }
+fn figure(mut v: ui.View<Act>, key: str, f: nib.Figure, size: f32, body: u32) {
+    v.canvas_static(key, ui.Size { w: size, h: size }) { mut c => paint_figure(mut c, f, size, body) }
     v.decorative()
 }
+
+fn mesh_of(s: State, shape: nib.Shape) -> u64 { for i in 0..nib.SHAPES.len() { if nib.SHAPES[i] == shape { break i } } else { 0 } }
+
+pub fn character(mut v: ui.View<Act>, key: str, s: State, size: f32) {
+    if s.meshes.len() == 0 { return }
+    let look = s.model.look
+    let eyes = if s.mood == .Idle { s.gaze } else { nib.Pt { x: 0.0, y: 0.0 } }
+    // Up close the eyes glide after the pointer. Beside the notch a step is a pixel or two, and not worth the frames.
+    let glide = if s.model.open { ui.motion.SETTLE } else { ui.motion.INSTANT }
+    let gaze = if s.model.open { nib.Pt { x: v.spring("gaze x", eyes.x, glide), y: v.spring("gaze y", eyes.y, glide) } } else { eyes }
+    figure(mut v, key, nib.Figure.of(look, s.meshes[mesh_of(s, look.shape)], s.mood, s.pose(), gaze), size, look.ink.rgb())
+}
+
+/// Slower than a press and quicker than a thought. It never overshoots: the window ends where the island does.
+const GROW: ui.motion.Token = ui.motion.Token { enter: ui.motion.Spring { duration: 0.32, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.24, bounce: 0.0 } }
+const GROW_BY_KEY: ui.motion.Token = ui.motion.INSTANT
+/// A page comes in behind the shape that makes room for it.
+const PAGE_IN: ui.motion.Spring = ui.motion.Spring { duration: 0.18, bounce: 0.0 }
 
 pub fn draw_island(s: State, mut v: ui.View<Act>) {
     let (cw, ch) = s.closed_size()
@@ -18,56 +32,74 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
         // so the page is laid out in full at once and only fades in.
         let grown: f32 = 1.0
         v.col("shape", ui.Box { h: .Fill, align: .Center }) { mut v =>
-            let w = v.spring("w", tw, ui.motion.SETTLE)
-            let h = v.spring("h", th, ui.motion.SETTLE)
+            let pace = if s.by_key { GROW_BY_KEY } else { GROW }
+            let w = v.spring("w", tw, pace)
+            let h = v.spring("h", th, pace)
             grown = ui.clamp01((h - ch) / std.num.max(th - ch, 1.0))
-            let round = 12.0 + 22.0 * ui.clamp01((h - ch) / 100.0)
+            let round = 12.0 + 20.0 * ui.clamp01((h - ch) / 100.0)
             v.rect("fill", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { bg: ink(0u32), radii: .Some(ui.CornerRadii { bl: round, br: round }) }) })
         }
         v.col("island", ui.Box { h: .Fill, align: .Center }) { mut v =>
-            v.key(.Hotkey { id: HOTKEY }, ui.Mods {}, .Core(.Toggle))
+            v.key(.Hotkey { id: HOTKEY }, ui.Mods {}, .Key(.Toggle))
             if !s.model.open { draw_closed(mut v, s, cw, ch); return }
-            v.key(.Escape, ui.Mods {}, .Core(.Escape))
-            draw_tabs(mut v, s)
-            let fade = v.style(ui.Style { opacity: std.num.max(grown * grown, 0.02), pad: ui.Insets { left: 14.0, top: 6.0, right: 24.0, bottom: 14.0 } })
-            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade }) { mut v =>
-                if s.model.ask is .Some(a) { draw_ask(mut v, s, a); return }
-                match s.model.page {
-                    .Focus => draw_focus(mut v, s)
-                    .Chat => draw_chat(mut v, s)
-                    .Chats => draw_chats(mut v, s)
-                    .Look => draw_look(mut v, s)
-                    .Settings => draw_settings(mut v, s)
-                }
+            v.key(.Escape, ui.Mods {}, .Key(.Escape))
+            // Nothing shows until there is room for it, and then it comes quickly.
+            let seen = ui.clamp01((grown - 0.35) / 0.5)
+            let fade = v.style(ui.Style { opacity: std.num.max(seen, 0.02) })
+            v.col("top", ui.Box { w: .Fixed(WIDTH), style: fade }) { mut v => draw_tabs(mut v, s) }
+            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade, pad: ui.Insets { left: EDGE, top: 10.0, right: EDGE, bottom: 20.0 } }) { mut v =>
+                v.col("body", ui.Box { h: .Fill }) { mut v => draw_page(mut v, s) }
             }
         }
     }
 }
 
+/// Each page has its own key, so changing it brings the new one in instead of rearranging the old.
+fn draw_page(mut v: ui.View<Act>, s: State) {
+    let come = v.style(ui.Style { fade_enter: true, enter_dy: 6.0, transition: .Curve(PAGE_IN), snap_children: true })
+    let whole = ui.Box { h: .Fill, gap: 12.0, style: come }
+    if s.model.ask is .Some(a) { v.col("asking ${a.id}", whole) { mut v => draw_ask(mut v, s, a) }; return }
+    match s.model.page {
+        .Focus => v.col("focus", whole) { mut v => draw_focus(mut v, s) }
+        .Chat => v.col("chat", whole) { mut v => draw_chat(mut v, s) }
+        .Chats => v.col("chats", whole) { mut v => draw_chats(mut v, s) }
+        .Look => v.col("look", whole) { mut v => draw_look(mut v, s) }
+        .Settings => v.col("settings", whole) { mut v => draw_settings(mut v, s) }
+    }
+}
+
 fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
-    let st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 0.0), ..type_style(12.0, ui.FACE_MEDIUM, 0u32) })
     v.stack("closed", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
-        v.button_box("open", "Open Nib. ${status(s)}", .Fill, .Fill, v.style(ui.Style { radius: 12.0, bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0u32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Open))
-        v.row("ears", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, style: st }) { mut v =>
+        v.button_box("open", "Open Nib. ${status(s)}", .Fill, .Fill, v.style(ui.Style { focus_for: v.scope_id().child("open"), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(v.scope_id().child("open"), .Plain, 12.0) }), .Core(.Open))
+        v.row("ears", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
             character(mut v, "nib", s, h - 6.0)
-            if s.model.timer.kind().is_some() {
-                v.text("left", nib.clock(s.model.timer.left(s.wall_ms)), v.style(type_style(12.0, ui.FACE_TABULAR_MONO, if s.model.timer is .Paused { .. } { MUTED } else { TEXT })))
-                v.decorative()
-            }
+            draw_ear(mut v, s)
         }
+    }
+}
+
+/// What the right ear shows: a question first, then a run, then the time.
+fn draw_ear(mut v: ui.View<Act>, s: State) {
+    let m = s.model
+    if m.ask.is_some() { icon(mut v, "asks", "exclamationmark.bubble.fill", 28.0, 14.0, TEXT); return }
+    if m.busy() && !m.settled() { icon(mut v, "runs", "ellipsis", 28.0, 14.0, TEXT); return }
+    if m.timer.kind().is_some() {
+        v.text("left", nib.clock(m.timer.left(s.wall_ms)), v.style(type_style(12.0, ui.FACE_TABULAR_MONO, if m.timer is .Paused { .. } { MUTED } else { TEXT })))
+        v.decorative()
     }
 }
 
 fn draw_tabs(mut v: ui.View<Act>, s: State) {
     let (_, row) = s.closed_size()
     let p = s.model.page
-    v.row("tabs", ui.Box { w: .Fixed(WIDTH), h: .Fixed(row), gap: 5.0, align: .Center, style: v.style(ui.Style { pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
-        tab(mut v, "focus", "Focus", p == .Focus, .Core(.Show(.Focus)))
-        tab(mut v, "chat", "Chat", p is .Chat | .Chats, .Core(.Show(.Chat)))
+    v.row("tabs", ui.Box { h: .Fixed(row), gap: 6.0, align: .Center, pad: ui.Insets.xy(EDGE, 0.0) }) { mut v =>
+        icon_button(mut v, "focus", "timer", "Focus", if p == .Focus { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Focus)))
+        icon_button(mut v, "chat", if p is .Chat | .Chats { "bubble.left.fill" } else { "bubble.left" }, "Chat", if p is .Chat | .Chats { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Chat)))
         // The dark row under the notch closes the island, as Escape does.
-        v.button_box("close", "Close Nib", .Fill, .Fixed(24.0), v.style(ui.Style { focus_for: v.scope_id().child("close"), radius: 10.0, bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0u32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Close))
-        tab(mut v, "look", "Look", p == .Look, .Core(.Show(.Look)))
-        tab(mut v, "settings", "Settings", p == .Settings, .Core(.Show(.Settings)))
+        let close = v.scope_id().child("close")
+        v.button_box("close", "Close Nib", .Fill, .Fixed(28.0), v.style(ui.Style { hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(close, .Plain, 14.0) }), .Core(.Close))
+        icon_button(mut v, "look", if p == .Look { "paintpalette.fill" } else { "paintpalette" }, "Look", if p == .Look { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Look)))
+        icon_button(mut v, "settings", if p == .Settings { "gearshape.fill" } else { "gearshape" }, "Settings", if p == .Settings { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Settings)))
     }
 }
 
@@ -86,25 +118,16 @@ pub fn status(s: State) -> str {
 
 fn draw_focus(mut v: ui.View<Act>, s: State) {
     let m = s.model
-    v.row("now", ui.Box { gap: 10.0, align: .Center, h: .Fixed(130.0) }) { mut v =>
-        character(mut v, "nib", s, 124.0)
-        v.col("panel", ui.Box { gap: 6.0 }) { mut v =>
-            if m.timer.kind() is .Some(kind) {
-                v.text("clock", nib.clock(m.timer.left(s.wall_ms)), v.style(type_style(24.0, ui.FACE_TABULAR_MONO, TEXT)))
-                let paused = m.timer is .Paused { .. }
-                let what: str = if kind == .Break { "Break" } else { m.task.clone() }
-                line(mut v, "task", if paused { "Paused: $what" } else { what })
-                bar(mut v, 1.0 - m.timer.left(s.wall_ms).to_f32() / kind.length().to_f32(), m.look.ink.rgb())
-                v.row("do", ui.Box { gap: 6.0, pad: ui.Insets { top: 4.0 } }) { mut v =>
-                    if paused { primary(mut v, "resume", "Resume", .Core(.Resume)) } else { chip(mut v, "pause", "Pause", false, .Core(.Pause)) }
-                    if kind == .Focus { chip(mut v, "finish", "Finish", false, .Core(.Finish)) } else { chip(mut v, "next", "Skip break", false, .Core(.Finish)) }
-                }
-            } else {
+    v.row("now", ui.Box { gap: 16.0, align: .Center, h: .Fixed(124.0) }) { mut v =>
+        character(mut v, "nib", s, 118.0)
+        v.col("panel", ui.Box {}) { mut v =>
+            if m.timer.kind() is .Some(kind) { draw_running(mut v, s, kind) } else {
                 title(mut v, "title", if s.mood == .Done { "Done" } else { "Ready" })
-                v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-                    v.text_field("task", "What will you focus on?", s.draft, field_spec(mut v, s.draft)) { move c => .Draft(c) }
+                note(mut v, "plan", "25 minutes of focus, then 5 of break")
+                v.row("ask", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { top: 12.0 } }) { mut v =>
+                    v.text_field("task", "What will you focus on?", s.draft, field_spec(mut v, s.draft, ink(FIELD), 16.0)) { move c => .Draft(c) }
                     v.on_key(.Enter, ui.Mods {}, .Begin)
-                    primary(mut v, "start", "Start 25:00", .Begin)
+                    icon_button(mut v, "start", "play.fill", "Start focus", .Solid, 36.0, .Begin)
                 }
             }
         }
@@ -113,13 +136,34 @@ fn draw_focus(mut v: ui.View<Act>, s: State) {
     draw_today(mut v, s)
 }
 
+const PANEL: f32 = 296.0
+
+fn draw_running(mut v: ui.View<Act>, s: State, kind: nib.Kind) {
+    let m = s.model
+    let paused = m.timer is .Paused { .. }
+    let what: str = if kind == .Break { "Break" } else { m.task.clone() }
+    v.row("time", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+        v.text("clock", nib.clock(m.timer.left(s.wall_ms)), v.style(type_style(36.0, ui.FACE_TABULAR_MONO, if paused { MUTED } else { TEXT })))
+        v.space()
+        if paused { icon_button(mut v, "resume", "play.fill", "Resume", .Solid, 36.0, .Core(.Resume)) } else { icon_button(mut v, "pause", "pause.fill", "Pause", .Soft, 36.0, .Core(.Pause)) }
+        if kind == .Focus { icon_button(mut v, "finish", "checkmark", "Finish", .Soft, 36.0, .Core(.Finish)) } else { icon_button(mut v, "next", "forward.end.fill", "Skip break", .Soft, 36.0, .Core(.Finish)) }
+    }
+    line(mut v, "task", if paused { "Paused: $what" } else { what })
+    v.spacer("gap", .Fill, .Fixed(10.0))
+    bar(mut v, 1.0 - m.timer.left(s.wall_ms).to_f32() / kind.length().to_f32(), PANEL, m.look.ink.rgb())
+}
+
 fn draw_music(mut v: ui.View<Act>, m: nib.Music) {
-    let what: str = if m.refused { "Allow Nib in System Settings, Automation" } else if m.track == "" { "Spotify" } else if m.artist == "" { m.track.clone() } else { "${m.track} - ${m.artist}" }
-    v.row("music", ui.Box { h: .Fixed(34.0), gap: 4.0, align: .Center, style: v.style(ui.Style { pad: ui.Insets { left: 12.0 } }) }) { mut v =>
-        v.text_box("track", what, .Fill, .Fixed(22.0), v.style(type_style(13.0, ui.FACE_REGULAR, TEXT)))
-        tab(mut v, "previous", "Previous", false, .Music(.Previous))
-        tab(mut v, "play", if m.playing { "Pause music" } else { "Play music" }, true, .Music(.PlayPause))
-        tab(mut v, "next", "Next", false, .Music(.Next))
+    let (what, who): (str, str) = if m.refused { ("Allow Nib in System Settings, Automation", "") } else if m.track == "" { ("Spotify", "") } else { (m.track.clone(), m.artist.clone()) }
+    v.row("music", ui.Box { h: .Fixed(48.0), gap: 4.0, align: .Center, style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle }), pad: ui.Insets { left: 8.0, right: 8.0 } }) { mut v =>
+        icon(mut v, "note", "music.note", 28.0, 14.0, MUTED)
+        v.col("playing", ui.Box { justify: .Center }) { mut v =>
+            v.text_box("track", what, .Fill, .Fixed(20.0), v.style(type_style(13.0, ui.FACE_MEDIUM, TEXT)))
+            if who != "" { v.text_box("artist", who, .Fill, .Fixed(18.0), v.style(type_style(11.5, ui.FACE_REGULAR, MUTED))) }
+        }
+        icon_button(mut v, "previous", "backward.fill", "Previous", .Plain, 32.0, .Music(.Previous))
+        icon_button(mut v, "play", if m.playing { "pause.fill" } else { "play.fill" }, if m.playing { "Pause music" } else { "Play music" }, .Plain, 32.0, .Music(.PlayPause))
+        icon_button(mut v, "next", "forward.fill", "Next", .Plain, 32.0, .Music(.Next))
     }
 }
 
@@ -128,16 +172,17 @@ fn draw_today(mut v: ui.View<Act>, s: State) {
     if rows.len() == 0 { return }
     let sum: u64 = 0
     for r in rows { sum += r.ms }
-    v.col("today", ui.Box { style: v.style(ui.Style { pad: ui.Insets { left: 12.0 } }) }) { mut v =>
-        v.row("head", ui.Box { justify: .SpaceBetween }) { mut v =>
-            v.text("name", "Today", v.style(type_style(13.0, ui.FACE_SEMIBOLD, TEXT)))
+    card(mut v, "today") { mut v =>
+        v.row("head", ui.Box { h: .Fixed(26.0), align: .Center }) { mut v =>
+            v.text("name", "Today", v.style(type_style(13.0, ui.FACE_REGULAR, MUTED)))
             v.describe_heading()
-            v.text("sum", nib.duration(sum), v.style(type_style(13.0, ui.FACE_SEMIBOLD, TEXT)))
+            v.space()
+            v.text("sum", nib.duration(sum), v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
         }
         v.scroll("rows", ui.Box { h: .Fixed(TODAY_ROW * std.num.min(rows.len(), TODAY_ROWS).to_f32()) }) { mut v =>
             for i in 0..rows.len() {
                 v.row_ix(i, ui.Box { h: .Fixed(TODAY_ROW), gap: 12.0, align: .Center }) { mut v =>
-                    v.text_box("task", rows[i].task, .Fill, .Hug, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED)))
+                    v.text_box("task", rows[i].task, .Fill, .Fixed(21.0), v.style(type_style(13.0, ui.FACE_REGULAR, TEXT)))
                     v.text("ms", nib.duration(rows[i].ms), v.style(type_style(13.0, ui.FACE_REGULAR, MUTED)))
                 }
             }
@@ -145,37 +190,49 @@ fn draw_today(mut v: ui.View<Act>, s: State) {
     }
 }
 
+/// Nib as it is on the left, and what it could be on the right. Every choice shows itself.
 fn draw_look(mut v: ui.View<Act>, s: State) {
     let k = s.model.look
-    v.col("maker", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
-        v.row("top", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-            character(mut v, "nib", s, 100.0)
-            v.grid("presets", ui.Box { gap: 6.0 }, [.Fr(1.0), .Fr(1.0), .Fr(1.0)]) { mut v =>
-                for p in nib.PRESETS { chip(mut v, p.name, p.name, k == p.look, .Core(.Wear(p.look))) }
-            }
+    v.row("maker", ui.Box { gap: 16.0 }) { mut v =>
+        v.col("now", ui.Box { w: .Fixed(130.0), h: .Fill, gap: 12.0, align: .Center, justify: .Center }) { mut v =>
+            character(mut v, "nib", s, 130.0)
+            icon_button(mut v, "surprise", "dice.fill", "Surprise me", .Soft, 36.0, .Core(.Surprise(s.now_ms)))
         }
-        part(mut v, "Shape") { mut v => for x in nib.SHAPES { chip(mut v, x.name(), x.name(), k.shape == x, .Core(.Wear(nib.Look { shape: x, ..k }))) } }
-        part(mut v, "Eyes") { mut v => for x in nib.EYES { chip(mut v, x.name(), x.name(), k.eyes == x, .Core(.Wear(nib.Look { eyes: x, ..k }))) } }
-        part(mut v, "Color") { mut v => for x in nib.INKS { swatch(mut v, x, k.ink == x, .Core(.Wear(nib.Look { ink: x, ..k }))) } }
-        part(mut v, "Extra") { mut v => for x in nib.EXTRAS { chip(mut v, x.name(), x.name(), k.extra == x, .Core(.Wear(nib.Look { extra: x, ..k }))) } }
-        part(mut v, "") { mut v => chip(mut v, "surprise", "Surprise me", false, .Core(.Surprise(s.now_ms))) }
+        v.col("parts", ui.Box { gap: 8.0 }) { mut v =>
+            v.row("presets", ui.Box {}) { mut v => for p in nib.PRESETS { pick(mut v, s, p.name, p.look, k == p.look) } }
+            v.spacer("group", .Fill, .Fixed(0.0))
+            v.row("shape", ui.Box {}) { mut v => for x in nib.SHAPES { pick(mut v, s, "Shape ${x.name()}", nib.Look { shape: x, eyes: k.eyes, ink: k.ink, extra: .None }, k.shape == x) } }
+            v.row("eyes", ui.Box {}) { mut v => for x in nib.EYES { pick(mut v, s, "Eyes ${x.name()}", nib.Look { eyes: x, ..k }, k.eyes == x) } }
+            v.row("color", ui.Box {}) { mut v => for x in nib.INKS { swatch(mut v, x, k.ink == x, .Core(.Wear(nib.Look { ink: x, ..k }))) } }
+            v.row("extra", ui.Box {}) { mut v => for x in nib.EXTRAS { pick(mut v, s, "Extra ${x.name()}", nib.Look { extra: x, ..k }, k.extra == x) } }
+        }
     }
 }
 
-@inline
-fn part(mut v: ui.View<Act>, name: str, body: |mut ui.View<Act>| -> ()) {
-    v.row("part $name", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-        v.text_box("name", name, .Fixed(44.0), .Hug, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED)))
-        body(mut v)
-    }
-}
-
-/// A round colour button. Its name is drawn in its own colour, so only a screen reader sees it.
-fn swatch(mut v: ui.View<Act>, c: nib.Ink, on: bool, move act: Act) {
-    let ring = v.style(ui.Style { radius: 14.0, border_w: 2.0, border: ink(if on { TEXT } else { 0u32 }), pad: ui.Insets.all(4.0) })
-    v.row(c.name(), ui.Box { w: .Fixed(28.0), h: .Fixed(28.0), style: ring }) { mut v =>
-        v.button_box("pick", c.name(), .Fill, .Fill, v.style(ui.Style { focus_for: v.scope_id().child("pick"), bg: ink(c.rgb()), radius: 10.0, ..type_style(1.0, ui.FACE_REGULAR, c.rgb()) }), move act)
+/// One look to choose, drawn small.
+fn pick(mut v: ui.View<Act>, s: State, name: str, look: nib.Look, on: bool) {
+    let hit = v.scope_id().child(name).child("hit")
+    v.stack(name, ui.Box { w: .Fixed(PICK), h: .Fixed(PICK) }) { mut v =>
+        let st = ui.Style { border_w: if on { 1.5 } else { 0.0 }, border: ink(TEXT), corners: .Squircle, ..hit_style(hit, if on { .Chosen } else { .Plain }, 12.0) }
+        let worn = nib.Look { extra: if name.starts_with("Shape ") { s.model.look.extra } else { look.extra }, ..look }
+        v.button_box("hit", name, .Fill, .Fill, v.style(st), .Core(.Wear(worn)))
         if on { v.describe(ui.SELECTED, "") }
+        v.row("small", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            if s.meshes.len() > 0 { figure(mut v, "nib", nib.Figure.of(look, s.meshes[mesh_of(s, look.shape)], .Idle, nib.Pose {}, nib.Pt { x: 0.0, y: 0.0 }), 36.0, look.ink.rgb()) }
+        }
+        v.decorative()
+    }
+}
+
+/// A round colour button.
+fn swatch(mut v: ui.View<Act>, c: nib.Ink, on: bool, move act: Act) {
+    v.row(c.name(), ui.Box { w: .Fixed(PICK), h: .Fixed(PICK), align: .Center, justify: .Center }) { mut v =>
+        let ring = v.style(ui.Style { radius: 15.0, border_w: 2.0, border: .Some(if on { rgb(TEXT) } else { ui.Color.clear() }), pad: ui.Insets.all(4.0) })
+        v.row("ring", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), style: ring }) { mut v =>
+            let hit = v.scope_id().child("hit")
+            v.button_box("hit", c.name(), .Fill, .Fill, v.style(ui.Style { bg: ink(c.rgb()), hover_bg: ink(c.rgb()), pressed_bg: ink(c.rgb()), pressed_opacity: .Some(0.7), ..hit_style(hit, .Plain, 11.0) }), move act)
+            if on { v.describe(ui.SELECTED, "") }
+        }
     }
 }
 
@@ -193,48 +250,67 @@ pub fn doing(s: State) -> str {
 
 fn draw_chat(mut v: ui.View<Act>, s: State) {
     let m = s.model
-    v.col("chat", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed(52.0), gap: 8.0, align: .Center }) { mut v =>
-            character(mut v, "nib", s, 52.0)
-            v.text_box("doing", doing(s), .Fill, .Fixed(24.0), v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
-            if m.busy() && !(m.run is .Closing { .. }) { primary(mut v, "stop", "Stop", .Core(.Stop)) } else {
-                if m.chat.len() > 0 { chip(mut v, "new", "New", false, .Core(.NewChat)) }
-                if m.threads.len() > 0 { chip(mut v, "earlier", "Earlier", false, .Core(.Show(.Chats))) }
-            }
-        }
-        draw_pane(mut v, s.pane, if m.chat.len() == 0 { "Ask in any language." } else { "" })
-        if s.voice.trouble(m.language) != "" { note(mut v, "voice", s.voice.trouble(m.language)) }
-        v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-            v.text_field("request", "Ask anything", s.request, field_spec(mut v, s.request)) { move c => .Request(c) }
-            v.on_key(.Enter, ui.Mods {}, .Send)
-            v.on_input { move e => talk_key(e, .F { n: 5 }) }
-            draw_talk(mut v, s)
-            if m.busy() { chip(mut v, "send", "Send", false, .Send); v.describe(ui.DISABLED, "") } else { primary(mut v, "send", "Send", .Send) }
-        }
+    v.row("head", ui.Box { h: .Fixed(44.0), gap: 10.0, align: .Center }) { mut v =>
+        character(mut v, "nib", s, 44.0)
+        v.text_box("doing", doing(s), .Fill, .Fixed(24.0), v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
+        if m.settled() && m.threads.len() > 0 { icon_button(mut v, "earlier", "clock.arrow.circlepath", "Earlier chats", .Plain, 32.0, .Core(.Show(.Chats))) }
+        if m.settled() && m.chat.len() > 0 { icon_button(mut v, "new", "square.and.pencil", "New chat", .Plain, 32.0, .Core(.NewChat)) }
+    }
+    draw_pane(mut v, s.pane, chat_rows(s), if m.chat.len() == 0 { "Ask in any language." } else { "" })
+    if s.voice.trouble(m.language) != "" { note(mut v, "voice", s.voice.trouble(m.language)) }
+    draw_composer(mut v, s)
+}
+
+/// Everything about the next request in one place: the words, the files, where to work, and how to send it.
+fn draw_composer(mut v: ui.View<Act>, s: State) {
+    let m = s.model
+    v.col("composer", ui.Box { gap: 4.0, style: v.style(ui.Style { bg: ink(FIELD), radius: 20.0, corners: .Squircle }), pad: ui.Insets { left: 6.0, top: 6.0, right: 6.0, bottom: 6.0 } }) { mut v =>
         if m.files.len() > 0 {
-            v.row("files", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-                note(mut v, "with", "With")
+            v.row("files", ui.Box { h: .Fixed(30.0), gap: 6.0, align: .Center, pad: ui.Insets { left: 6.0 } }) { mut v =>
                 for i in 0..std.num.min(m.files.len(), 3) { chip(mut v, "file $i", "${nib.middle(nib.visible(m.files[i].name), 15)}  ×", false, .Core(.Detach(m.files[i].path.clone()))); v.describe(0u8, "Press to remove") }
-                if m.files.len() > 3 { note(mut v, "more", "and ${m.files.len() - 3} more") }
+                if m.files.len() > 3 { note(mut v, "more", "+${m.files.len() - 3}") }
             }
         }
-        v.row("where", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+        v.text_field("request", "Ask anything", s.request, field_spec(mut v, s.request, .Some(ui.Color.clear()), 12.0)) { move c => .Request(c) }
+        v.on_key(.Enter, ui.Mods {}, .Send)
+        v.on_input { move e => talk_key(e, .F { n: 5 }) }
+        v.row("tools", ui.Box { h: .Fixed(36.0), gap: 4.0, align: .Center, pad: ui.Insets { left: 2.0 } }) { mut v =>
             if m.folder is .Some(f) {
-                note(mut v, "in", "Works in")
-                chip(mut v, "folder", nib.middle(nib.visible(nib.base_name(f)), 27), false, .Core(.ChooseFolder))
-                chip(mut v, "leave", "Leave folder", false, .Core(.LeaveFolder))
-            } else {
-                chip(mut v, "folder", "Choose a folder", false, .Core(.ChooseFolder))
-                note(mut v, "in", "to let Claude read and edit files")
-            }
+                icon_chip(mut v, "folder", Words { symbol: "folder.fill", label: nib.middle(nib.visible(nib.base_name(f)), 23), name: "Works in ${nib.visible(nib.base_name(f))}. Change folder" }, .Core(.ChooseFolder))
+                icon_button(mut v, "leave", "xmark", "Leave folder", .Plain, 28.0, .Core(.LeaveFolder))
+            } else { icon_chip(mut v, "folder", Words { symbol: "folder.badge.plus", label: "Folder", name: "Choose a folder for Claude to work in" }, .Core(.ChooseFolder)) }
+            v.space()
+            draw_talk(mut v, s)
+            // Send and Stop share a place, because only one of them ever makes sense.
+            if !m.settled() { icon_button(mut v, "stop", "stop.fill", "Stop", .Solid, 34.0, .Core(.Stop)) }
+            else if m.busy() || s.request.value.trim() == "" { icon_button(mut v, "send", "arrow.up", "Send", .Soft, 34.0, .Send) }
+            else { icon_button(mut v, "send", "arrow.up", "Send", .Solid, 34.0, .Send) }
         }
     }
 }
 
+struct Words { symbol: str, label: str, name: str }
+
+/// An icon with a word beside it, as one quiet button. A screen reader hears `name`.
+fn icon_chip(mut v: ui.View<Act>, key: str, w: Words, move act: Act) {
+    let Words { symbol, label, name } = w
+    let hit = v.scope_id().child(key).child("hit")
+    let st = type_style(13.0, ui.FACE_MEDIUM, MUTED)
+    let width = v.measure_text(label, st.font) + 46.0
+    v.stack(key, ui.Box { w: .Fixed(width), h: .Fixed(28.0) }) { mut v =>
+        v.button_box("hit", name, .Fill, .Fill, v.style(hit_style(hit, .Plain, 14.0)), move act)
+        v.row("face", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 6.0 } }) { mut v =>
+            icon(mut v, "icon", symbol, 24.0, 13.0, MUTED)
+            v.text("label", label, v.style(st))
+        }
+        v.decorative()
+    }
+}
+
 /// The part of `p` in view, with its place in the whole when there is more.
-pub fn draw_pane(mut v: ui.View<Act>, p: Pane, empty: str) {
+pub fn draw_pane(mut v: ui.View<Act>, p: Pane, rows: u64, empty: str) {
     let (first, end) = p.view()
-    v.col("pane", ui.Box { h: .Fixed(PANE_LINE * PANE_ROWS.to_f32()) }) { mut v =>
+    v.col("pane", ui.Box { h: .Fixed(PANE_LINE * rows.to_f32()) }) { mut v =>
         if empty != "" { note(mut v, "empty", empty) }
         for i in first..end {
             let l = p.lines[i]
@@ -263,48 +339,54 @@ fn talk_key(e: ui.InputEvent, key: ui.KeyIn) -> ui.Reply<Act> {
 /// Listens while it is held, with the pointer or with the space bar.
 fn draw_talk(mut v: ui.View<Act>, s: State) {
     let on = s.held_ms.is_some()
-    if on { primary(mut v, "talk", if s.voice == .Listening { "Listening" } else { "Wait" }, .TalkHint) } else { chip(mut v, "talk", "Hold to talk", false, .TalkHint) }
-    v.on_input { move e => match e.kind {
-        .Down { .. } => .Send(.Talk(true))
-        .Up { .. } => .Send(.Talk(false))
-        .Cancel => .Send(.Talk(false))
-        _ => talk_key(e, .Space)
-    } }
+    let hit = v.scope_id().child("talk").child("hit")
+    let over = v.is_hovered(hit)
+    v.stack("talk", ui.Box { w: .Fixed(34.0), h: .Fixed(34.0) }) { mut v =>
+        v.button_box("hit", if on { "Listening" } else { "Hold to talk" }, .Fill, .Fill, v.style(hit_style(hit, if on { .Solid } else { .Plain }, 17.0)), .TalkHint)
+        v.on_input { move e => match e.kind {
+            .Down { .. } => .Send(.Talk(true))
+            .Up { .. } => .Send(.Talk(false))
+            .Cancel => .Send(.Talk(false))
+            _ => talk_key(e, .Space)
+        } }
+        icon(mut v, "icon", if on { "waveform" } else { "mic.fill" }, 34.0, 15.0, if on { 0u32 } else if over { TEXT } else { MUTED })
+    }
 }
 
 /// One call and its two answers. Nothing here is a default: Enter does nothing until the owner moves to a button.
+/// The answers stay words, because this is the one place where a mistaken icon would cost something.
 fn draw_ask(mut v: ui.View<Act>, s: State, a: nib.Ask) {
-    v.col("asking", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed(52.0), gap: 8.0, align: .Center }) { mut v =>
-            character(mut v, "nib", s, 52.0)
-            v.text_box("title", a.title, .Fill, .Hug, v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
-            v.describe_heading()
-        }
-        draw_pane(mut v, s.ask_pane, "")
-        v.row("answers", ui.Box { gap: 6.0, align: .Center }) { mut v =>
-            v.text_box("place", s.ask_pane.place(), .Fill, .Hug, v.style(type_style(12.0, ui.FACE_REGULAR, MUTED)))
-            chip(mut v, "deny", "Deny", false, .Core(.Answer { id: a.id, allow: false }))
-            primary(mut v, "allow", "Allow", .Core(.Answer { id: a.id, allow: true }))
-        }
+    v.row("head", ui.Box { h: .Fixed(44.0), gap: 10.0, align: .Center }) { mut v =>
+        character(mut v, "nib", s, 44.0)
+        v.text_box("title", a.title, .Fill, .Fixed(25.0), v.style(type_style(16.0, ui.FACE_SEMIBOLD, TEXT)))
+        v.describe_heading()
+    }
+    card(mut v, "what") { mut v => draw_pane(mut v, s.ask_pane, ask_rows(s), "") }
+    v.row("answers", ui.Box { h: .Fixed(34.0), gap: 8.0, align: .Center }) { mut v =>
+        v.text_box("place", s.ask_pane.place(), .Fill, .Fixed(20.0), v.style(type_style(12.0, ui.FACE_REGULAR, MUTED)))
+        secondary(mut v, "deny", "Deny", .Core(.Answer { id: a.id, allow: false }))
+        primary(mut v, "allow", "Allow", .Core(.Answer { id: a.id, allow: true }))
     }
 }
 
 fn draw_chats(mut v: ui.View<Act>, s: State) {
-    v.col("chats", ui.Box { gap: 6.0, h: .Fill, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
-        v.row("head", ui.Box { h: .Fixed(32.0), align: .Center, justify: .SpaceBetween }) { mut v =>
-            v.text("title", "Earlier chats", v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
-            v.describe_heading()
-            chip(mut v, "new", "New", false, .Core(.NewChat))
-        }
-        v.scroll("list", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(5.0) }) { mut v =>
-            for i in 0..s.model.threads.len() {
-                let t = s.model.threads[i]
-                let st = v.style(ui.Style { focus_for: v.scope_id().index(i), radius: 8.0, bg: ink(0u32), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), pad: ui.Insets.xy(8.0, 0.0) })
-                // Not a button: a button's label clips stacked Thai marks.
-                v.row_ix(i, ui.Box { h: .Fixed(30.0), align: .Center, style: st }) { mut v =>
-                    v.on_click(.Core(.Continue(t.id.clone())))
-                    v.text_box("title", if t.title == "" { "Untitled" } else { t.title }, .Fill, .Hug, v.style(type_style(13.5, ui.FACE_REGULAR, TEXT)))
-                }
+    v.row("head", ui.Box { h: .Fixed(32.0), gap: 6.0, align: .Center }) { mut v =>
+        icon_button(mut v, "back", "chevron.left", "Back to chat", .Plain, 32.0, .Core(.Show(.Chat)))
+        v.text("title", "Earlier chats", v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
+        v.describe_heading()
+        v.space()
+        icon_button(mut v, "new", "square.and.pencil", "New chat", .Plain, 32.0, .Core(.NewChat))
+    }
+    v.scroll("list", ui.Box { h: .Fill, gap: 6.0, pad: ui.Insets.all(5.0) }) { mut v =>
+        for i in 0..s.model.threads.len() {
+            let t = s.model.threads[i]
+            let st = v.style(ui.Style { focus_for: v.scope_id().index(i), radius: 12.0, corners: .Squircle, bg: ink(CARD), hover_bg: ink(CHIP), pressed_bg: ink(CHIP_HOVER), transition: .Curve(PAGE_IN), pad: ui.Insets.xy(12.0, 0.0) })
+            // Not a button: a button's label clips stacked Thai marks.
+            v.row_ix(i, ui.Box { h: .Fixed(38.0), gap: 10.0, align: .Center, style: st }) { mut v =>
+                v.on_click(.Core(.Continue(t.id.clone())))
+                v.text_box("title", if t.title == "" { "Untitled" } else { t.title }, .Fill, .Fixed(22.0), v.style(type_style(13.5, ui.FACE_REGULAR, TEXT)))
+                if t.folder.is_some() { icon(mut v, "folder", "folder.fill", 16.0, 11.0, MUTED) }
+                v.text("ago", nib.ago(nib.since(s.wall_ms, t.at)), v.style(type_style(12.0, ui.FACE_REGULAR, MUTED)))
             }
         }
     }
@@ -312,22 +394,22 @@ fn draw_chats(mut v: ui.View<Act>, s: State) {
 
 fn draw_settings(mut v: ui.View<Act>, s: State) {
     let m = s.model
-    v.col("settings", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
-        v.text("title", "Open Nib from any app with ${m.shortcut.name()}", v.style(type_style(14.0, ui.FACE_SEMIBOLD, TEXT)))
-        v.describe_heading()
+    card(mut v, "shortcut") { mut v =>
+        setting(mut v, "open", "keyboard", "Open Nib from any app") { mut v => v.text("now", m.shortcut.name(), v.style(type_style(14.0, ui.FACE_SEMIBOLD, TEXT))) }
         v.row("held", ui.Box { gap: 6.0 }) { mut v => for h in nib.HELD { named_chip(mut v, h.name(), h.words(), m.shortcut.held == h, .Core(.Bind(nib.Shortcut { held: h, key: m.shortcut.key }))) } }
+        v.spacer("gap", .Fill, .Fixed(8.0))
         v.row("key", ui.Box { gap: 6.0 }) { mut v => for k in nib.KEYS { chip(mut v, k.name(), k.name(), m.shortcut.key == k, .Core(.Bind(nib.Shortcut { held: m.shortcut.held, key: k }))) } }
-        if !m.shortcut_ok { note(mut v, "taken", "Another app uses this shortcut. Choose another.") }
-        v.row("language", ui.Box { h: .Fixed(28.0), gap: 6.0, align: .Center }) { mut v =>
-            v.text_box("name", "You speak", .Fixed(122.0), .Hug, v.style(type_style(14.0, ui.FACE_REGULAR, TEXT)))
-            for l in [nib.Language.Thai, nib.Language.English] { chip(mut v, l.name(), l.name(), m.language == l, .Core(.Speak(l))) }
-        }
-        switch_row(mut v, "sounds", "Sounds", m.sounds, "") { Act.Core(.SetSounds(!m.sounds)) }
-        switch_row(mut v, "login", "Open at login", m.login is .On | .Waiting, match m.login {
-            .Waiting => "Allow it in System Settings, Login Items"
-            .Unavailable => "Only for Nib.app"
-            _ => ""
-        }) { Act.Core(.SetLogin(m.login == .Off)) }
-        v.row("quit", ui.Box {}) { mut v => chip(mut v, "quit", "Quit Nib", false, .Quit) }
+        if !m.shortcut_ok { v.spacer("gap 2", .Fill, .Fixed(6.0)); note(mut v, "taken", "Another app uses this shortcut. Choose another.") }
     }
+    card(mut v, "general") { mut v =>
+        setting(mut v, "language", "mic.fill", "You speak") { mut v => for l in [nib.Language.Thai, nib.Language.English] { chip(mut v, l.name(), l.name(), m.language == l, .Core(.Speak(l))) } }
+        setting(mut v, "sounds", if m.sounds { "speaker.wave.2.fill" } else { "speaker.slash.fill" }, "Sounds") { mut v => toggle(mut v, "Sounds", m.sounds, .Core(.SetSounds(!m.sounds))) }
+        setting(mut v, "login", "power", "Open at login") { mut v => toggle(mut v, "Open at login", m.login is .On | .Waiting, .Core(.SetLogin(m.login == .Off))) }
+        match m.login {
+            .Waiting => note(mut v, "login note", "Allow it in System Settings, Login Items")
+            .Unavailable => note(mut v, "login note", "Only for Nib.app")
+            _ => {}
+        }
+    }
+    v.row("end", ui.Box { justify: .End }) { mut v => chip(mut v, "quit", "Quit Nib", false, .Quit) }
 }

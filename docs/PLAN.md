@@ -9,6 +9,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **4. Actions and approvals.** [Evidence](evidence/m4.md). Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
 - [x] **5. Extras.** [Evidence](evidence/m5.md). Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
 - [x] **6. Hardening.** [Evidence](evidence/m6.md). Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
+- [x] **7. Polish.** [Evidence](evidence/m7.md). Asked for by the owner after milestone 6: icons, grouping, space and motion.
 
 ## Security audit skill
 

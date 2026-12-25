@@ -1,7 +1,7 @@
 /// Presses Tab `tabs` times, draws a frame offscreen and saves it as a PNG, for tests and for looking at.
 namespace nib.app
 
-pub fn render_png<S: std.Storable, Msg: std.Clone + std.Storable>(path: str, w: f32, h: f32, move s: S, tabs: u64, draw: |S, mut ui.View<Msg>| -> ()) -> bool needs { ui.WindowHost } {
+pub fn render_png<S: std.Storable, Msg: std.Clone + std.Storable>(path: str, w: f32, h: f32, move s: S, tabs: u64, rest: Option<ui.canvas.Pt>, draw: |S, mut ui.View<Msg>| -> ()) -> bool needs { ui.WindowHost } {
     let sh = ui.Window.open(w, h, "Nib render", .Dark, .Headless {})
     defer sh.close()
     if !sh.is_open() { return false }
@@ -10,6 +10,14 @@ pub fn render_png<S: std.Storable, Msg: std.Clone + std.Storable>(path: str, w: 
     for _i in 0..tabs {
         scene.input_with(mut s, .Key { key: .Tab }, draw, { mut _s, move _m, move c => move c })
         kind = scene.step_host_with(s, mut sh, draw)
+    }
+    if rest is .Some(p) {
+        // The pointer comes to rest, and a second goes by.
+        for ns in [1_000_000_000u64, 1_050_000_000, 1_500_000_000, 2_500_000_000, 2_900_000_000, 3_500_000_000] {
+            scene.input_with(mut s, .Tick { now_ns: ns }, draw, { mut _s, move _m, move c => move c })
+            scene.input_with(mut s, .Move { x: p.x, y: p.y }, draw, { mut _s, move _m, move c => move c })
+            kind = scene.step_host_with(s, mut sh, draw)
+        }
     }
     let _ = sh.present_offscreen(mut scene, kind, false)
     sh.screenshot(path)

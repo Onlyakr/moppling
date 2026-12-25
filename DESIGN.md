@@ -28,3 +28,20 @@ The source of truth for shapes, eyes, colours and motion is [design/character-sh
 | Sleeping | Resting | Flattens, eyes closed |
 
 With Reduce Motion on, each state must still be readable from its still pose.
+
+## Layout
+
+- **Icons for actions, words for meaning.** An action everyone knows is an SF Symbol. Its name appears when the pointer rests on it, and a screen reader always has it. Allow and Deny stay words, because a mistaken icon would cost something there.
+- **One thing leads on each page:** the time, the reply, the question, or Nib in the maker. It is the largest or the whitest. Everything around it is quieter.
+- **Groups are cards** of `#161616` with 16 point corners. The next request is one card: its words, files, folder, voice and send button.
+- **Space comes in steps of four.** Pages have 20 points at the sides and 12 between groups. Things in a group sit 4 to 8 apart.
+- **Send and Stop share a place**, because only one of them ever makes sense.
+
+## Motion
+
+- **Everything moves on springs that can be turned around** at any moment, from where they are.
+- **Opening takes 0.32 seconds and closing 0.24**, without overshoot. From the keyboard both take 0.1, because that happens all day.
+- **A page fades in over 0.18 seconds and rises 6 points**, once the island has room for it.
+- **A press shows at once** and settles in 0.14 seconds.
+- **A change of mood takes 0.22 seconds.** The body moves on from its present pose, so it never jumps.
+- **Reduce Motion** stops the springs and the character. What is left is a short fade.

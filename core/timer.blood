@@ -62,6 +62,12 @@ pub fn duration(ms: u64) -> str {
     if r < 10 { "${m / 60}h 0${r}m" } else { "${m / 60}h ${r}m" }
 }
 
+/// How long ago something was: `now`, `5m`, `3h` or `2d`.
+pub fn ago(ms: u64) -> str {
+    let m = ms / 60_000
+    if m == 0 { "now" } else if m < 60 { "${m}m" } else if m < 1440 { "${m / 60}h" } else { "${m / 1440}d" }
+}
+
 @derive(Eq, Show) pub struct Total { pub task: str, pub ms: u64 }
 
 /// Focus per task since `day_start`, longest first. A stretch over midnight counts only its later part.

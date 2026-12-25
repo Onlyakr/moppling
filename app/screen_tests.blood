@@ -76,7 +76,7 @@ test "Nib listens only while the button is held, and never longer than a minute"
         let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
         w.input_with(mut s, .Tick { now_ns: 2_000_000_000 }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
         let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
-        let talk = ui.key("root").child("island").child("page").child("chat").child("ask").child("talk")
+        let talk = ui.key("root").child("island").child("page").child("body").child("chat").child("composer").child("tools").child("talk").child("hit")
         let .Some(r) = w.rect_of(talk) else { assert false; return }
         let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
         w.input_with(mut s, .Down { x, y }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })

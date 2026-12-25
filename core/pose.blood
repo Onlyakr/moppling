@@ -25,6 +25,15 @@ pub struct Pose {
     pub blink: f32 = 1.0
 }
 
+/// `a` with `part` of the way back to `b`.
+pub fn Pose.between(a: Pose, b: Pose, part: f32) -> Pose {
+    Pose {
+        dx: a.dx + (b.dx - a.dx) * part, dy: a.dy + (b.dy - a.dy) * part, degrees: a.degrees + (b.degrees - a.degrees) * part
+        sx: a.sx + (b.sx - a.sx) * part, sy: a.sy + (b.sy - a.sy) * part
+        eye_dx: a.eye_dx + (b.eye_dx - a.eye_dx) * part, eye_dy: a.eye_dy + (b.eye_dy - a.eye_dy) * part, blink: a.blink
+    }
+}
+
 /// The pose that reads on its own: the first frame, and the only one with Reduce Motion.
 pub fn Mood.still(m: Mood) -> Pose {
     match m {
