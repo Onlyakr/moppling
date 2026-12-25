@@ -1,0 +1,65 @@
+#!/bin/bash
+# The one command that hooks, CI and people run.
+#   scripts/check.sh           everything
+#   scripts/check.sh secrets   only the secret scan (CI, on Linux)
+#   scripts/check.sh message F the secret scan of one commit message (commit-msg hook)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+leaks() { gitleaks "$@" --no-banner --redact --verbose --log-level error --config .gitleaks.toml; }
+
+# Commits carry the author's address, so only GitHub's noreply addresses may write one.
+identity() {
+	local who
+	for who in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+		if ! git var "$who" | grep -q '@users\.noreply\.github\.com>'; then
+			echo "secrets: set user.email to your GitHub noreply address in this repository" >&2
+			return 1
+		fi
+	done
+}
+
+secrets() {
+	local out status=0
+	out=$(mktemp -d)
+	# History as plain text: identities, messages and every text diff, whatever the file type.
+	git log HEAD --branches --tags --remotes -p --no-ext-diff --no-textconv \
+		--format='commit %H%n%an <%ae>%n%cn <%ce>%n%B' >"$out/history"
+	leaks stdin <"$out/history" || status=1
+	# What is staged, then what is on disk. The .txt suffix keeps gitleaks from skipping by file type.
+	git checkout-index -a --prefix="$out/files/staged/"
+	git ls-files -z --cached --others --exclude-standard >"$out/list"
+	while IFS= read -r -d '' f; do
+		[ -f "$f" ] || continue
+		mkdir -p "$out/files/disk/$(dirname "$f")"
+		cp "$f" "$out/files/disk/$f"
+	done <"$out/list"
+	find "$out/files" -type f -exec sh -c 'for f; do mv "$f" "$f.txt"; done' sh {} +
+	leaks dir "$out/files" || status=1
+	rm -rf "$out"
+	return "$status"
+}
+
+if [ "${1:-all}" = message ]; then
+	leaks stdin <"$2"
+	exit
+fi
+
+if [ "${1:-all}" = secrets ]; then
+	secrets
+	echo "ok: secrets"
+	exit 0
+fi
+
+PATH="$HOME/.blood/bin:$PATH"
+identity
+secrets &
+scan=$!
+failed=0
+if [ -f workspace.blood ]; then
+	blood check || failed=1
+	[ "$failed" = 1 ] || { blood lint && blood test; } || failed=1
+fi
+wait "$scan" || failed=1
+[ "$failed" = 0 ] && echo "ok: all checks"
+exit "$failed"
