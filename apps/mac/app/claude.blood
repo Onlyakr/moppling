@@ -1,9 +1,12 @@
-/// `nib.Agent`: the official `claude` program, started directly, with its request on stdin.
+/// `nib.Agent`: the official `claude` or `codex` program, started directly, with its request on stdin.
 namespace nib.app
 
 /// Where a run finds things. All of it is Nubbin's own, except `program`.
 pub struct Places {
     pub program: str
+    /// The `codex` program, and the folder where it keeps its sign-in and its conversations.
+    pub codex: str = ""
+    pub codex_home: str = ""
     /// The approval helper, which ships beside Nubbin.
     pub helper: str
     /// Nubbin's own program.
@@ -21,7 +24,13 @@ pub struct Places {
 
 const LINE_MAX: u64 = 16_777_216
 
-pub linear struct Live { child: std.sys.IoChild, gate: Gate, unsent: std.bytes.Bytes, sent: u64, held: std.bytes.Bytes, errors: std.bytes.Bytes }
+pub linear struct Live { child: std.sys.IoChild, gate: Gate, unsent: std.bytes.Bytes, sent: u64, held: std.bytes.Bytes, errors: std.bytes.Bytes
+    /// What to start once the owner has signed in to Codex. This process is the sign-in.
+    then: Option<nib.Job>
+    /// A conversation with Codex. Claude Code has none: it gets one request and prints one answer.
+    line: Option<Line>
+    fresh: bool = true, closed: bool = false
+}
 
 pub linear enum Slot { Empty, Busy { live: Live } }
 
@@ -46,7 +55,7 @@ pub fn Slot.end(move s: Slot) needs { std.sys.Process, std.sys.Net, nib.Mac } {
 pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agent needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } {
     fn start(job: nib.Job) -> Option<str> {
         slot.with { mut s => Slot.end(std.mem.replace(mut s, .Empty)) }
-        match try launch(job, places) {
+        match try start_job(job, places) {
             .Ok(live) => { slot.with { mut s => Slot.end(std.mem.replace(mut s, .Busy { live: move live })) }; .None }
             .Err(e) => .Some(e.why)
         }
@@ -54,10 +63,18 @@ pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agen
     fn pump() -> nib.Pumped { slot.with { mut s => pump_slot(mut s, places) } }
     fn stop(how: nib.Stop) {
         slot.with { mut s =>
-            if how == .Kill { Slot.end(std.mem.replace(mut s, .Empty)) } else if s is .Busy { live } {
-                let signal: i32 = if how == .Interrupt { 2 } else { 15 }
-                // It may be gone already. The next pump sees that.
-                let _ = (try std.sys.Process.kill(live.child.pid().to_u64(), signal)).is_ok()
+            match std.mem.replace(mut s, .Empty) {
+                .Empty => {}
+                .Busy { live } => {
+                    // A sign-in that ends now must not start the request.
+                    live.then = .None
+                    if how == .Kill { Slot.end(.Busy { live: move live }) } else {
+                        let signal: i32 = if how == .Interrupt { 2 } else { 15 }
+                        // It may be gone already. The next pump sees that.
+                        let _ = (try std.sys.Process.kill(live.child.pid().to_u64(), signal)).is_ok()
+                        Slot.end(std.mem.replace(mut s, .Busy { live: move live }))
+                    }
+                }
             }
         }
     }
@@ -66,7 +83,12 @@ pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agen
             match std.mem.replace(mut s, .Empty) {
                 .Empty => true
                 .Busy { live } => {
-                    let kept = live.gate.answer(id, allow)
+                    let line = std.mem.replace(mut live.line, .None)
+                    let kept = if move line is .Some(l) {
+                        let kept = l.answer(id, allow, mut live.unsent)
+                        live.line = .Some(move l)
+                        kept
+                    } else { live.gate.answer(id, allow) }
                     Slot.end(std.mem.replace(mut s, .Busy { live: move live }))
                     kept
                 }
@@ -79,15 +101,29 @@ const READS_A_PUMP: u64 = 64
 const ERRORS_KEPT: u64 = 8192
 
 /// Everything the run has printed, without waiting. The run is gone once its output has ended.
-fn pump_slot(mut s: Slot, places: Places) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, nib.Mac } {
+fn pump_slot(mut s: Slot, places: Places) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } {
     match std.mem.replace(mut s, .Empty) {
         .Empty => nib.Pumped { gone: .Some("") }
         .Busy { live } => {
             let ended = live.read()
             let lines = take_lines(mut live.held)
-            let out = nib.Pumped { lines, sending: live.sent < live.unsent.len() }
+            let out = nib.Pumped { sending: live.sent < live.unsent.len() }
+            let line = std.mem.replace(mut live.line, .None)
+            if move line is .Some(l) {
+                l.pump(lines, mut live.unsent, mut out)
+                // The next request opens the page to sign in again.
+                if l.wire.lapsed() { let _ = (try std.sys.Fs.remove("${places.codex_home}/auth.json")).is_ok() }
+                live.line = .Some(move l)
+            } else if live.then.is_some() { if live.fresh { live.fresh = false; out.heard.push(.SignIn) } } else { out.lines = lines }
             match live.gate.pump() { .Nothing => {}, .Asks { ask } => out.ask = .Some(ask), .Left => out.withdrawn = true }
-            if ended {
+            let then = live.then.clone()
+            if ended && then is .Some(job) && signed_in(places) {
+                Slot.end(.Busy { live: move live })
+                match try start_job(job, places) {
+                    .Ok(next) => Slot.end(std.mem.replace(mut s, .Busy { live: move next }))
+                    .Err(e) => out.gone = .Some(e.why)
+                }
+            } else if ended {
                 let why = last_line(live.errors.to_str() ?? "")
                 Slot.end(.Busy { live: move live })
                 // Nothing is left behind, so a later Nubbin has nothing to end.
@@ -110,8 +146,10 @@ fn Live.feed(mut l: Live) needs { std.sys.Process } {
             std.sys.IoError { .. } => l.unsent.len() - l.sent
         }
         l.sent += n
-        if l.sent == l.unsent.len() { l.child.close_stdin() }
     }
+    // Codex goes on listening until its answer is complete.
+    let done = if l.line is .Some(x) { x.wire.over() } else { true }
+    if done && !l.closed { l.closed = true; l.child.close_stdin() }
 }
 
 /// Reads what is ready. True once there will be no more.
@@ -167,8 +205,11 @@ pub fn find_claude(home: str) -> str needs { std.sys.Env, std.sys.Fs } {
     "$home/.local/bin/claude"
 }
 
-pub fn child_env(home: str) -> Vec<str> needs { std.sys.Env } {
-    let out: Vec<str> = ["HOME=$home", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:$home/.local/bin"]
+pub fn child_env(home: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    // Commands cannot write the cache of `xcrun`, and without it `/usr/bin/git` takes 20 seconds to find the real one.
+    let tools: str = ""
+    for d in ["/Library/Developer/CommandLineTools/usr/bin", "/Applications/Xcode.app/Contents/Developer/usr/bin"] { if std.sys.Fs.exists("$d/git") ?? false { tools.push("$d:") } }
+    let out: Vec<str> = ["HOME=$home", "PATH=${tools}/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:$home/.local/bin"]
     for k in ["USER", "LOGNAME", "TMPDIR", "LANG"] { if std.sys.Env.var(k) is .Some(v) { out.push("$k=$v") } }
     out
 }

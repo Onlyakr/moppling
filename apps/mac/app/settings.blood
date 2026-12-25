@@ -39,9 +39,9 @@ const HIDDEN_FROM_COMMANDS: [str; 12] = [
 /// Files that another program would run later, outside the sandbox, at any depth in the folder. Commands may
 /// not write them. All of `.git` is among them: a hook, a setting or a new `.git` anywhere can make the
 /// owner's next `git status` run a program. So Claude can look at the history, and commits stay with the owner.
-const RUN_LATER: [str; 19] = [
+const RUN_LATER: [str; 21] = [
     ".git", ".husky", ".githooks", ".pre-commit-config.yaml", "lefthook.yml", ".github/workflows"
-    ".vscode", ".idea", ".zed", ".cursor", ".devcontainer", ".claude", ".mcp.json"
+    ".vscode", ".idea", ".zed", ".cursor", ".devcontainer", ".claude", ".codex", ".agents", ".mcp.json"
     ".envrc", ".mise.toml", ".npmrc", ".yarnrc.yml", ".pnpmfile.cjs", ".cargo/config.toml"
 ]
 

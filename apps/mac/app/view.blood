@@ -268,7 +268,7 @@ fn pick(mut v: ui.View<Act>, s: State, c: Choice) {
 /// What the current run is doing, in a few words.
 pub fn doing(s: State) -> str {
     match s.model.run {
-        .None => match s.mood { .Oops => "That didn't work", .Done => "Done", _ => "Ready" }
+        .None => match s.mood { .Oops => "That didn't work", .Done => "Done", _ => if s.model.engine == .Codex { "Codex is ready" } else { "Ready" } }
         .Starting | .Thinking => "Thinking"
         .Replying => "Replying"
         .Working { what } => what.clone()
@@ -561,6 +561,7 @@ fn draw_settings(mut v: ui.View<Act>, s: State) {
         note(mut v, "about", if s.keys_trouble != "" { s.keys_trouble } else if s.recording { "Press the keys you want. Escape keeps the old ones." } else { "Click the shortcut to record your own." })
     }
     card(mut v, "general") { mut v =>
+        setting(mut v, "engine", "sparkles", "Requests go to") { mut v => for e in nib.ENGINES { chip(mut v, e.name(), e.name(), m.engine == e, .Core(.Use(e))) } }
         setting(mut v, "language", "mic.fill", "You speak") { mut v => for l in [nib.Language.Thai, nib.Language.English] { chip(mut v, l.name(), l.name(), m.language == l, .Core(.Speak(l))) } }
         setting(mut v, "sounds", if m.sounds { "speaker.wave.2.fill" } else { "speaker.slash.fill" }, "Sounds") { mut v => toggle(mut v, "Sounds", m.sounds, .Core(.SetSounds(!m.sounds))) }
         setting(mut v, "login", "power", "Open at login") { mut v => toggle(mut v, "Open at login", m.login is .On | .Waiting, .Core(.SetLogin(m.login == .Off))) }

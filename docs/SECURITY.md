@@ -4,12 +4,24 @@ Nubbin lets a language model act on the owner's Mac, so treat the model's output
 
 ## Agent runs
 
-- Start the official, unmodified `claude` binary directly, with an argument array and no shell. Send the request through stdin, because arguments are visible to other processes.
+- Start the official, unmodified `claude` or `codex` binary directly, with an argument array and no shell. Send the request through stdin, because arguments are visible to other processes.
 - Nubbin never reads, stores or forwards credentials, offers a Claude login, or imitates Claude Code's requests. Remove `ANTHROPIC_API_KEY` from the child's environment so a run cannot be billed to an API key by accident.
 - Runs start only from an owner action, one at a time.
 - Do not use `--bare`: it ignores the owner's Claude login. Without it, `-p` loads the hooks and MCP servers of whatever folder it runs in, so switch off settings sources, hooks, plugins and MCP servers explicitly. Read `system/init` in the stream and stop the run if anything unexpected loaded.
 - Never pass a bypass permission mode.
 - Stop sends SIGINT, waits, then SIGTERM. A pending approval becomes Deny.
+
+## Codex
+
+- It runs as `codex app-server`, with a home of its own in Nubbin's data folder. The owner's `~/.codex` is never used: a rule there can let a command through without a question and without a sandbox.
+- The folder is marked as not trusted, or its `.codex/config.toml` could start any program outside the sandbox. Nubbin reads back which settings take part before the conversation starts, and stops when the folder's own are among them. Skills in the folder still load, and are only used when the owner names one.
+- The owner signs in once more, on the page that `codex login` opens. Codex keeps that sign-in in its home, and Nubbin only looks whether the file is there. Only a ChatGPT plan is taken, so nothing is billed to a key.
+- The approval policy is `untrusted`, so Codex asks about every command and every patch. Nubbin checks each path itself, because Codex writes an allowed patch outside the folder too. It refuses a new file that would replace one, because Codex does not say that something is lost.
+- A command that can do nothing but read passes without a question, because Codex reads by command. `only_reads` says which, and takes nothing it does not know.
+- A request to run without the sandbox, to reach the network or to get another folder is refused and never shown.
+- A permission profile holds the walls. Commands read and write only in the folder. They cannot read files that hold keys, not even in Auto, and cannot write what another program runs later.
+- Before the request is sent, the setup report must show this folder, this policy, this profile, no network, no MCP server and no instructions from a file. Anything else stops the run.
+- Without a folder Codex gets no shell, and every question is answered with no.
 
 ## Folder
 

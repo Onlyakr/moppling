@@ -1,0 +1,326 @@
+/// Talks to `codex app-server`: what Nubbin sends, and what each line it prints means. No system calls here.
+/// Codex asks about every command, because its approval policy is `untrusted`, and about every patch.
+namespace nib
+
+/// The program that carries out a request.
+@derive(Copy, Eq, Show, std.Json) pub enum Engine { Claude, Codex }
+
+pub const ENGINES: [Engine; 2] = [.Claude, .Codex]
+
+pub fn Engine.name(e: Engine) -> str { match e { .Claude => "Claude", .Codex => "Codex" } }
+
+/// The name of the profile that `nib.app` defines on the command line.
+pub const CODEX_PROFILE: str = "nubbin"
+
+@derive(Copy, Eq, Show) enum Stage { Greeting, Reading, Opening, Checking, Working, Over }
+
+/// A question Codex waits on. `raw` is its number as Codex wrote it. Without a call the answer is no.
+@derive(Eq, Show) pub struct CodexCall { pub raw: str, pub call: Option<Call> }
+
+/// What one line led to.
+pub struct Step { pub send: Vec<str> = [], pub heard: Vec<Heard> = [], pub calls: Vec<CodexCall> = [], pub settled: Vec<str> = [] }
+
+/// A patch as Codex announced it. The question about it comes later and only names it.
+struct Plan { item: str, changes: Vec<Change> }
+
+/// One conversation over one process. It ends with one answer.
+pub struct Wire { job: Job, cwd: str, stage: Stage, model: str, thread: str, plans: Vec<Plan>, lapsed: bool }
+
+pub fn Wire.new(job: Job, cwd: str) -> Wire { Wire { job: Job { media: job.media.clone(), ..job.clone() }, cwd: cwd.clone(), stage: .Greeting, model: "", thread: "", plans: [], lapsed: false } }
+
+/// Whether OpenAI no longer takes the sign-in.
+pub fn Wire.lapsed(w: Wire) -> bool { w.lapsed }
+
+pub fn Wire.over(w: Wire) -> bool { w.stage == .Over }
+
+/// The first lines. The account decides which model there is, so Nubbin asks instead of choosing one.
+pub fn Wire.hello(_w: Wire) -> Vec<str> {
+    [
+        "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nubbin\",\"title\":\"Nubbin\",\"version\":\"1.0\"},\"capabilities\":{\"experimentalApi\":true}}}"
+        "{\"method\":\"initialized\"}"
+        "{\"id\":2,\"method\":\"model/list\",\"params\":{}}"
+    ]
+}
+
+/// The answer to a question.
+pub fn codex_answer(raw: str, allow: bool) -> str { "{\"id\":$raw,\"result\":{\"decision\":\"${if allow { "accept" } else { "decline" }}\"}}" }
+
+pub fn Wire.take(mut w: Wire, line: str) -> Step {
+    let out = Step {}
+    let ok = try { w.read(std.json.Cursor.new(std.bytes.of_str(line).view_of()), mut out)?; true } catch { std.json.Bad { .. } => false }
+    // While it is being set up, a line Nubbin cannot read may be the one that says something is wrong.
+    if !ok && w.stage != .Working && w.stage != .Over { out.heard.push(.Trouble { why: "its setup report could not be read" }) }
+    out
+}
+
+fn Wire.read(mut w: Wire, c: std.json.Cursor, mut out: Step) fails { std.json.Bad } {
+    let method = c.str_or("method", "")?
+    if c.opt_field("id")? is .Some(id) {
+        let raw = std.text.from_utf8_slice(id.raw()?) ?? "0"
+        if method == "" { w.answered(raw, c, mut out)? } else { w.asked(raw, method, c, mut out) }
+        return
+    }
+    let p = c.field("params")?
+    if method == "item/started" { w.began(p.field("item")?, mut out)?; return }
+    // The question that follows would be about something else than what Nubbin holds.
+    if method == "item/fileChange/patchUpdated" { let item = p.field("itemId")?.as_str()?; w.plans = [x.clone() for x in w.plans if x.item != item]; return }
+    if method == "item/agentMessage/delta" { out.heard.push(.Said { text: p.field("delta")?.as_str()? }); return }
+    if method == "serverRequest/resolved" { out.settled.push(std.text.from_utf8_slice(p.field("requestId")?.raw()?) ?? ""); return }
+    if method == "turn/completed" && w.stage != .Over {
+        w.stage = .Over
+        let turn = p.field("turn")?
+        let ok = turn.str_or("status", "")? == "completed"
+        let note: str = ""
+        if turn.opt_field("error")? is .Some(e) {
+            note = e.str_or("message", "")?
+            w.lapsed = (e.str_or("codexErrorInfo", "") ?? "") == "unauthorized"
+            if w.lapsed { note = "Your sign-in to Codex has ended. Try again to sign in." }
+        }
+        out.heard.push(.Over { ok, note: if ok { "" } else { clip(note, 400) } })
+    }
+}
+
+/// Codex answers Nubbin's own requests in the order they were sent.
+fn Wire.answered(mut w: Wire, raw: str, c: std.json.Cursor, mut out: Step) fails { std.json.Bad } {
+    if c.opt_field("error")? is .Some(e) {
+        w.stage = .Over
+        out.heard.push(.Over { ok: false, note: clip(e.str_or("message", "Codex refused to start.")?, 400) })
+        return
+    }
+    let r = c.field("result")?
+    if raw == "2" && w.stage == .Greeting {
+        w.model = default_model(r.field("data")?)?
+        w.stage = .Reading
+        out.send.push("{\"id\":3,\"method\":\"config/read\",\"params\":{\"cwd\":${std.json.encode(w.cwd)},\"includeLayers\":true}}")
+    } else if raw == "3" && w.stage == .Reading {
+        // Starting the conversation would start the servers that a folder names, so this comes first.
+        // A folder Codex knows nothing about looks harmless here and is trusted a moment later, so it must say no.
+        let trust = r.field("config")?.field("projects")?.field(w.cwd)?.str_or("trust_level", "")?
+        if trust != "untrusted" || reads_folder(r.field("layers")?)? { out.heard.push(.Trouble { why: "settings for Codex that lie in the folder" }); return }
+        w.stage = .Opening
+        out.send.push(w.open())
+    } else if raw == "4" && w.stage == .Opening {
+        let why = try { w.odd(r)? } catch { std.json.Bad { .. } => "its setup report could not be read" }
+        if why != "" { out.heard.push(.Trouble { why }); return }
+        w.thread = r.field("thread")?.field("id")?.as_str()?
+        w.stage = .Checking
+        out.send.push("{\"id\":5,\"method\":\"mcpServerStatus/list\",\"params\":{\"threadId\":${std.json.encode(w.thread)}}}")
+    } else if raw == "5" && w.stage == .Checking {
+        let list = r.field("data")?
+        if list.next_elem()? is .Some(s) { out.heard.push(.Trouble { why: "the MCP server ${s.str_or("name", "")?}" }); return }
+        w.stage = .Working
+        out.heard.push(.Began { session: w.thread.clone() })
+        out.send.push(w.turn())
+    }
+}
+
+/// Whether settings that lie in the project take part.
+fn reads_folder(layers: std.json.Cursor) -> bool fails { std.json.Bad } {
+    let list = layers
+    loop {
+        let .Some(l) = list.next_elem()? else { break false }
+        if l.field("name")?.field("type")?.as_str()? == "project" && l.opt_str("disabledReason")? is .None { return true }
+        continue()
+    }
+}
+
+fn default_model(data: std.json.Cursor) -> str fails { std.json.Bad } {
+    let list = data
+    let first: str = ""
+    loop {
+        let .Some(m) = list.next_elem()? else { break first }
+        let id = m.field("id")?.as_str()?
+        if m.bool_or("isDefault", false)? { return id }
+        if first == "" { first = id }
+        continue()
+    }
+}
+
+/// Starts the conversation, or goes on with one.
+fn Wire.open(w: Wire) -> str {
+    let common = "\"cwd\":${std.json.encode(w.cwd)},\"approvalPolicy\":\"untrusted\",\"approvalsReviewer\":\"user\"${if w.model == "" { "" } else { ",\"model\":${std.json.encode(w.model)}" }}"
+    if w.job.resume is .Some(id) { return "{\"id\":4,\"method\":\"thread/resume\",\"params\":{\"threadId\":${std.json.encode(id)},\"excludeTurns\":true,$common}}" }
+    "{\"id\":4,\"method\":\"thread/start\",\"params\":{$common}}"
+}
+
+/// The request itself.
+fn Wire.turn(w: Wire) -> str {
+    let out = "{\"id\":6,\"method\":\"turn/start\",\"params\":{\"threadId\":${std.json.encode(w.thread)},\"input\":[{\"type\":\"text\",\"text\":${std.json.encode(w.job.prompt)}}"
+    for m in w.job.media {
+        out.push(",{\"type\":\"image\",\"url\":\"data:image/jpeg;base64,")
+        out.push(m.base64)
+        out.push("\"}")
+    }
+    out.push("]}}")
+    out
+}
+
+/// Why this setup is not the one Nubbin asked for, or an empty string.
+fn Wire.odd(w: Wire, r: std.json.Cursor) -> str fails { std.json.Bad } {
+    if r.field("cwd")?.as_str()? != w.cwd { return "another folder" }
+    if r.field("approvalPolicy")?.as_str()? != "untrusted" || r.field("approvalsReviewer")?.as_str()? != "user" { return "another permission mode" }
+    if r.field("activePermissionProfile")?.field("id")?.as_str()? != CODEX_PROFILE { return "another permission profile" }
+    let box = r.field("sandbox")?
+    let kind = box.field("type")?.as_str()?
+    if kind != "workspaceWrite" && kind != "readOnly" { return "no sandbox for commands" }
+    if box.field("networkAccess")?.as_bool()? { return "a network for commands" }
+    let sources = r.field("instructionSources")?
+    if sources.next_elem()? is .Some(_) { return "instructions from a file" }
+    ""
+}
+
+/// Something Codex begins to do.
+fn Wire.began(mut w: Wire, item: std.json.Cursor, mut out: Step) fails { std.json.Bad } {
+    match item.str_or("type", "")? {
+        "reasoning" => out.heard.push(.Thinking)
+        "agentMessage" => out.heard.push(.Passage)
+        "commandExecution" => out.heard.push(.Using { tool: "Bash", what: clip(bare_command(item.str_or("command", "")?), 200) })
+        "fileChange" => {
+            let changes = read_changes(item.field("changes")?)?
+            for c in changes { out.heard.push(.Using { tool: if c.kind == .Add { "Write" } else { "Edit" }, what: clip(c.path, 200) }) }
+            let id = item.field("id")?.as_str()?
+            w.plans = [x.clone() for x in w.plans if x.item != id]
+            w.plans.push(Plan { item: move id, changes: move changes })
+        }
+        _ => {}
+    }
+}
+
+fn read_changes(list: std.json.Cursor) -> Vec<Change> fails { std.json.Bad } {
+    let out: Vec<Change> = []
+    let at = list
+    loop {
+        let .Some(c) = at.next_elem()? else { break out }
+        let k = c.field("kind")?
+        let kind: ChangeKind = match k.field("type")?.as_str()? { "add" => .Add, "delete" => .Delete, _ => .Update }
+        out.push(Change { path: c.field("path")?.as_str()?, kind, to: k.opt_str("move_path")?, diff: c.field("diff")?.as_str()? })
+        continue()
+    }
+}
+
+/// A question, or anything else that waits for Nubbin. What it cannot show in full it does not allow.
+fn Wire.asked(w: Wire, raw: str, method: str, c: std.json.Cursor, mut out: Step) {
+    let call: Option<Call> = try { w.understand(method, c.field("params")?)? } catch { std.json.Bad { .. } => Option.None }
+    if method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval" { out.calls.push(CodexCall { raw: raw.clone(), call: move call }) }
+    else { out.send.push("{\"id\":$raw,\"error\":{\"code\":-32601,\"message\":\"Nubbin does not support this.\"}}") }
+}
+
+fn Wire.understand(w: Wire, method: str, p: std.json.Cursor) -> Option<Call> fails { std.json.Bad } {
+    if method == "item/fileChange/requestApproval" {
+        if p.opt_field("grantRoot")? is .Some(_) || p.opt_field("reason")? is .Some(_) { return .None }
+        let item = p.field("itemId")?.as_str()?
+        for x in w.plans { if x.item == item && x.changes.len() > 0 { return .Some(.Patch { changes: x.changes.clone() }) } }
+        return .None
+    }
+    if method != "item/commandExecution/requestApproval" { return .None }
+    // A plain question about a command has none of these. With one, Codex asks to go beyond the sandbox: to
+    // run once more without it, to reach the network or another folder, or to type into a program.
+    for key in ["approvalId", "reason", "additionalPermissions", "networkApprovalContext"] { if p.opt_field(key)? is .Some(_) { return .None } }
+    if p.str_or("kind", "command")? != "command" { return .None }
+    let extra: Vec<str> = []
+    let cwd = p.field("cwd")?.as_str()?
+    if cwd != w.cwd { extra.push("In the folder $cwd") }
+    .Some(.Command { text: bare_command(p.field("command")?.as_str()?), purpose: "", extra })
+}
+
+/// `allow_login_shell` is off, so `/etc/zprofile` does not put the slow `/usr/bin/git` first again.
+const SHELL: str = "/bin/zsh -c "
+
+/// The command without the shell Codex puts around it, when taking that off leaves no doubt.
+pub fn bare_command(s: str) -> str {
+    if !s.starts_with(SHELL) { return s.clone() }
+    let rest = s[SHELL.len()..s.len()].clone()
+    if rest.len() >= 2 && rest.starts_with("'") && rest.ends_with("'") {
+        let inside = rest[1..rest.len() - 1].clone()
+        if !inside.contains("'") { return inside }
+    }
+    if rest.len() >= 2 && rest.starts_with("\"") && rest.ends_with("\"") && unescaped(rest[1..rest.len() - 1]) is .Some(inside) { return inside.clone() }
+    if rest != "" && !rest.contains("'") && !rest.contains("\"") && !rest.contains(" ") && !rest.contains("\\") { return rest }
+    s.clone()
+}
+
+/// What a shell makes of `s` between double quotes, or `None` when it would put something else in its place.
+fn unescaped(s: str) -> Option<str> {
+    let out: str = ""
+    let after = false
+    for c in s.chars() {
+        // $ ` " \
+        let special = c == 0x24 || c == 0x60 || c == 0x22 || c == 0x5c
+        if after { if !special { out.push("\\") }; out.push_char(c); after = false }
+        else if c == 0x5c { after = true }
+        else if special { return .None }
+        else { out.push_char(c) }
+    }
+    if after { .None } else { .Some(out) }
+}
+
+/// Programs that only read, whatever names follow them. The sandbox keeps them in the folder.
+const READERS: [str; 9] = ["cat", "head", "tail", "wc", "nl", "ls", "pwd", "rg", "grep"]
+const FLAG_LETTERS: str = "0123456789aAcCghHilnprRsStwx"
+
+@derive(Eq, Show) enum Piece { Word { text: str }, And, Pipe }
+
+/// Whether a command can do nothing but read. Claude Code reads without a question, and Codex reads by command,
+/// so these pass at every level of trust. Anything a shell could take for more than a name makes the answer no.
+pub fn only_reads(command: str) -> bool {
+    let .Some(pieces) = split(command) else { return false }
+    let words: Vec<str> = []
+    for p in pieces {
+        if p is .Word { text } { words.push(text.clone()); continue }
+        if !reads(words) { return false }
+        words = []
+    }
+    reads(words)
+}
+
+/// The words of a command and what joins them. `None` when it holds more than names, words in single quotes, && and |.
+fn split(command: str) -> Option<Vec<Piece>> {
+    let out: Vec<Piece> = []
+    let word: str = ""
+    let (inside, quoted) = (false, false)
+    for c in command.chars() {
+        if c == 0x27 { inside = !inside; quoted = true; continue }
+        if inside { word.push_char(c); continue }
+        if c == 0x20 {
+            if quoted || word != "" { out.push(piece(word, quoted)?) }
+            word = ""
+            quoted = false
+            continue
+        }
+        let plain = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c > 0x7f
+        // & + , - . / : = @ _ |
+        let mark = for m in [0x26u32, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x3a, 0x3d, 0x40, 0x5f, 0x7c] { if m == c { break true } } else { false }
+        if !plain && !mark { return .None }
+        word.push_char(c)
+    }
+    if inside { return .None }
+    if quoted || word != "" { out.push(piece(word, quoted)?) }
+    .Some(out)
+}
+
+/// `quoted` words are only words, even when they look like something else.
+fn piece(word: str, quoted: bool) -> Option<Piece> {
+    if quoted { return .Some(.Word { text: word.clone() }) }
+    if word == "&&" { return .Some(.And) }
+    if word == "|" { return .Some(.Pipe) }
+    if word.contains("&") || word.contains("|") { .None } else { .Some(.Word { text: word.clone() }) }
+}
+
+fn reads(words: Vec<str>) -> bool {
+    if words.len() == 0 { return false }
+    // `sed -n 1,200p` prints lines. Any other script of sed could write.
+    if words[0] == "sed" { return words.len() >= 4 && words[1] == "-n" && prints_lines(words[2]) && for w in words[3..words.len()] { if w.starts_with("-") { break false } } else { true } }
+    let known = for r in READERS { if words[0] == r { break true } } else { false }
+    if !known { return false }
+    for w in words[1..words.len()] {
+        if w.starts_with("--") { if w != "--files" && w != "--hidden" && w != "--glob" { return false } }
+        else if w.starts_with("-") { for c in w[1..w.len()].chars() { if !(for f in FLAG_LETTERS.chars() { if f == c { break true } } else { false }) { return false } } }
+    }
+    true
+}
+
+fn prints_lines(s: str) -> bool {
+    if !s.ends_with("p") || s.len() < 2 { return false }
+    for c in s[0..s.len() - 1].chars() { if !((c >= 0x30 && c <= 0x39) || c == 0x2c || c == 0x24) { return false } }
+    true
+}

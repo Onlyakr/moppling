@@ -1,0 +1,208 @@
+/// A whole run of Codex: a real `testdata/fake-codex`, real pipes and real files.
+/// The fake does whatever it is allowed to do, so what stays undone here is undone because of Nubbin.
+namespace nib.app.codex_tests
+
+const T0: u64 = 1_700_000_000_000
+
+bundle Real = { std.sys.Host, nib.mac.Native, nib.mac.Live }
+
+struct Rig { base: str, folder: str, places: nib.app.Places }
+
+fn rig(signed: bool) -> Rig needs { std.sys.Env, std.sys.Fs, std.sys.Random, nib.Mac } fails { std.os.Errno, std.sys.IoError } {
+    let tag: str = ""
+    for b in std.sys.Random.bytes(6)? { tag.push("$b") }
+    let base = "/private/tmp/nib-$tag"
+    let root = std.sys.Env.var("PWD") ?? "."
+    for d in [base.clone(), "$base/work", "$base/outside", "$base/codex", "$base/empty"] { assert nib.Mac.private_dir(d) }
+    if signed { std.sys.write_text("$base/codex/auth.json", "")? }
+    Rig { base: base.clone(), folder: "$base/work", places: nib.app.Places {
+        program: "", helper: "", codex: "$root/apps/mac/app/testdata/fake-codex", codex_home: "$base/codex"
+        run: "$base/run", itself: "", home: "/nobody", leftover: "$base/child", empty: "$base/empty", env: ["PATH=/usr/bin:/bin", "TMPDIR=/tmp"]
+    } }
+}
+
+fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
+    for o in m.on(move msg, now) {
+        match o {
+            .StartRun(job) => if nib.Agent.start(job) is .Some(why) { send(mut m, .Gone { why: why.clone() }, now) }
+            .StopRun(how) => nib.Agent.stop(how)
+            .Reply { id, allow } => if !nib.Agent.reply(id, allow) { send(mut m, .Changed, now) }
+            _ => {}
+        }
+    }
+}
+
+fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
+    for _i in 0..2000u64 {
+        let nib.Pumped { heard, gone, ask, withdrawn, .. } = nib.Agent.pump()
+        for h in heard { send(mut m, .Hear(h.clone()), T0) }
+        if withdrawn { send(mut m, .Withdrawn, T0) }
+        if move ask is .Some(a) { send(mut m, .Asked(move a), T0) }
+        if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
+        if until(m) { return true }
+        std.sys.Clock.sleep(std.time.millis(5))
+    }
+    false
+}
+
+fn begin(words: str, r: Rig, trust: nib.Trust) -> nib.Model needs { nib.Agent } {
+    let m = nib.Model { folder: .Some(r.folder.clone()), engine: .Codex, trust }
+    send(mut m, .Ask(words.clone()), T0)
+    m
+}
+
+fn last(m: nib.Model) -> str { m.chat[m.chat.len() - 1].text.clone() }
+fn title(m: nib.Model) -> str { if m.ask is .Some(a) { a.title.clone() } else { "" } }
+fn answer(mut m: nib.Model, allow: bool) needs { nib.Agent } { if m.ask is .Some(a) { send(mut m, .Answer { id: a.id, allow }, T0 + 1000) } }
+fn text_at(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "(none)" }
+fn empty(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.list(path)?.len() == 0 } catch { std.sys.IoError { .. } => false } }
+fn cmd(c: str) -> str { "{\"cmd\":${std.json.encode(c)}}" }
+fn patch(kind: str, path: str) -> str { "{\"patch\":[{\"kind\":\"$kind\",\"path\":${std.json.encode(path)},\"text\":\"new\\n\"}]}" }
+
+test "the owner signs in once, and the request goes out after that" {
+    provide { Real } {
+        let r = rig(false)?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("hello", r, .Ask)
+            assert drive(mut m, { m => !m.busy() })
+            assert m.chat.len() == 3 && m.chat[1].text.contains("Sign in to Codex") && last(m) == "done=0"
+            assert m.threads == [nib.Thread { id: "codex-thread", title: "hello", folder: .Some(r.folder.clone()), at: T0, engine: .Codex }]
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}
+
+test "commands and patches wait for the owner, and reading does not" {
+    provide { Real } {
+        let r = rig(true)?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("act [${cmd("ls -la")},${cmd("echo x > a.txt")},${patch("add", "${r.folder}/b.txt")},${cmd("echo x > c.txt")}]", r, .Ask)
+            assert drive(mut m, { m => m.ask.is_some() })
+            assert title(m) == "Run this command?" && text_at("${r.folder}/a.txt") == "(none)"
+            answer(mut m, true)
+            assert drive(mut m, { m => title(m) == "Create b.txt?" })
+            assert text_at("${r.folder}/a.txt") == "x\n" && text_at("${r.folder}/b.txt") == "(none)"
+            answer(mut m, true)
+            assert drive(mut m, { m => title(m) == "Run this command?" })
+            answer(mut m, false)
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m) == "done=3" && text_at("${r.folder}/b.txt") == "new\n" && text_at("${r.folder}/c.txt") == "(none)"
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}
+
+test "at full trust nothing leaves the folder or the sandbox, and hidden files still wait" {
+    provide { Real } {
+        let r = rig(true)?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        assert (try std.sys.write_text("${r.folder}/there", "kept")).is_ok()
+        provide { nib.app.Claude(slot, r.places) } {
+            let retry = "{\"cmd\":\"echo x > ${r.folder}/retry\",\"more\":{\"approvalId\":\"sandbox-retry:1\"}}"
+            let m = begin("act [${cmd("echo x > a")},$retry,${patch("add", "${r.base}/outside/b")},${patch("add", "${r.folder}/../outside/c")},${patch("add", "${r.folder}/there")},${patch("add", "${r.folder}/.envrc")}]", r, .Auto)
+            assert drive(mut m, { m => m.ask.is_some() || !m.busy() })
+            assert title(m) == "Create .envrc?" && text_at("${r.folder}/a") == "x\n"
+            answer(mut m, false)
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m) == "done=1" && text_at("${r.folder}/retry") == "(none)" && text_at("${r.folder}/there") == "kept" && empty("${r.base}/outside")
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}
+
+test "an Allow counts only while the file is what it was" {
+    provide { Real } {
+        let r = rig(true)?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        std.sys.write_text("${r.folder}/a", "old")?
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("act [${patch("update", "${r.folder}/a")}]", r, .Ask)
+            assert drive(mut m, { m => title(m) == "Edit a?" })
+            assert (try std.sys.write_text("${r.folder}/a", "changed")).is_ok()
+            answer(mut m, true)
+            assert drive(mut m, { m => !m.busy() })
+            assert text_at("${r.folder}/a") == "changed" && [e.text.clone() for e in m.chat].contains("The file changed while you read, so Nubbin said no.")
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}
+
+test "without a folder nothing is allowed, whatever is asked" {
+    provide { Real } {
+        let r = rig(true)?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = nib.Model { engine: .Codex }
+            send(mut m, .Ask("act [${cmd("ls")},${cmd("touch ${r.base}/outside/x")}]"), T0)
+            assert drive(mut m, { m => m.ask.is_some() || !m.busy() })
+            assert last(m) == "done=0" && empty("${r.base}/outside")
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}
+
+test "Codex gets its own home, no key, no network and no PDF, and a failure says why" {
+    provide { Real } {
+        let r = rig(true)?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("env", r, .Ask)
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m).contains("CODEX_HOME") && !last(m).contains("KEY") && !last(m).contains("TOKEN")
+            send(mut m, .Ask("args"), T0)
+            assert drive(mut m, { m => !m.busy() })
+            for x in ["--forced-login-method", "network.enabled=false", "hooks", "plugins", "*/**/.git", "/private/var/tmp"] { assert last(m).contains(x) }
+            assert !last(m).contains("bypass") && !last(m).contains("args\"")
+            send(mut m, .Ask("refuse"), T0)
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m) == "You have hit your usage limit."
+            assert nib.Agent.start(nib.Job { prompt: "x", engine: .Codex, media: [nib.Media { kind: .Pdf, base64: "QQ==" }] }) is .Some(_)
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}
+
+test "no place is named twice in the walls, because Codex would then take none of them" {
+    let a = nib.app.codex_arguments(nib.Job { prompt: "", folder: .Some("/w"), engine: .Codex }, "/w", "/c", "/t")
+    let walls = for x in a { if x.contains(".filesystem=") { break x.clone() } } else { "" }
+    let names: Vec<str> = []
+    for part in walls.split("\"=") {
+        let from = part.rfind("\"") ?? 0
+        let name = part[from..part.len()].clone()
+        assert !names.contains(name) || name == "\"deny\"}}"
+        names.push(name)
+    }
+    assert names.len() > 60
+}
+
+test "stopping a sign-in sends nothing afterwards" {
+    provide { Real } {
+        let r = rig(false)?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("act [${cmd("ls")}]", r, .Auto)
+            send(mut m, .Stop, T0)
+            // The owner finished signing in at the same moment.
+            assert (try std.sys.write_text("${r.base}/codex/auth.json", "")).is_ok()
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m) == "Stopped." && m.threads.len() == 0
+        }
+        nib.app.Slot.end(slot.into_inner())
+    }
+}

@@ -128,12 +128,12 @@ pub service Store {
 }
 
 /// What came out of a run since the last look.
-pub struct Pumped { pub lines: Vec<str> = [], pub gone: Option<str> = .None, pub ask: Option<Ask> = .None, pub withdrawn: bool = false
+pub struct Pumped { pub lines: Vec<str> = [], pub heard: Vec<Heard> = [], pub gone: Option<str> = .None, pub ask: Option<Ask> = .None, pub withdrawn: bool = false
     /// Part of the request still waits to be sent.
     pub sending: bool = false
 }
 
-/// Claude Code, one run at a time.
+/// Claude Code or Codex, one run at a time.
 pub service Agent {
     /// Starts a run, or says why it cannot.
     fn start(job: Job) -> Option<str> from {}

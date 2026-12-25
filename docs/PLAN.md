@@ -14,7 +14,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **9. A chat that is easy to follow.** [Evidence](evidence/m9.md). Who said what, many-line requests, and a turn that flows into the next.
 - [x] **10. A website.** [Evidence](evidence/m10.md). One repository for the app and the site, then a page that shows recordings of the real app, with a privacy page beside it. Publishing it waits for the owner.
 - [x] **11. Levels of trust.** [Evidence](evidence/m11.md). Ask first, Edit files and Auto, asked for by the owner.
-- [ ] **12. Codex as a second agent.** What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
+- [ ] **12. A new name, and Codex as a second agent.** [Evidence](evidence/m12.md). What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## Security audit skill
 

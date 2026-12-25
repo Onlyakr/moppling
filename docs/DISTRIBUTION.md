@@ -1,5 +1,7 @@
 # Giving Nubbin to others, and working with other agents
 
+Codex was added on 2026-12-26, for the owner's own use. Before Nubbin is given to others, ask OpenAI whether a person may use their own ChatGPT sign-in with it, because its terms do not say.
+
 Research from 2026-12-26. Nothing here is built. The owner decided the same day not to pay for the Apple Developer Program, and to support other agents only where their terms allow it. This is a reading of public documents, not legal advice.
 
 ## Giving Nubbin to others

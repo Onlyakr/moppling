@@ -1,7 +1,7 @@
 /// Reads the lines Claude Code prints with `--output-format stream-json`.
 namespace nib
 
-/// One request to Claude Code. Without a folder it gets no tools at all.
+/// One request to an agent. Without a folder it gets no tools at all.
 @derive(Eq, Show)
 pub struct Job {
     pub prompt: str
@@ -9,12 +9,15 @@ pub struct Job {
     /// The conversation to continue.
     pub resume: Option<str> = .None
     pub folder: Option<str> = .None
+    pub engine: Engine = .Claude
 }
 
 @derive(Eq, Show)
 pub enum Heard {
     /// The run is set up as asked, in this conversation.
     Began { session: str }
+    /// Codex waits for the owner to sign in with their browser.
+    SignIn
     /// The run loaded something Nubbin did not ask for. It must be stopped.
     Trouble { why: str }
     Thinking

@@ -296,9 +296,10 @@ fn watch_clock(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } 
 }
 
 fn pump(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
-    let nib.Pumped { lines, gone, ask, withdrawn, sending } = nib.Agent.pump()
+    let nib.Pumped { lines, heard, gone, ask, withdrawn, sending } = nib.Agent.pump()
     s.sending = sending && gone.is_none()
     for l in lines { for h in nib.hear(l, s.model.run_folder) { tell(mut s, .Hear(h.clone()), wall) } }
+    for h in heard { tell(mut s, .Hear(h.clone()), wall) }
     if withdrawn { tell(mut s, .Withdrawn, wall) }
     if move ask is .Some(a) { tell(mut s, .Asked(move a), wall) }
     if move gone is .Some(why) { tell(mut s, .Gone { why }, wall) }
@@ -377,7 +378,7 @@ pub fn main() -> u8 {
         if !nib.Mac.private_dir(empty) { return 3 }
         let itself = std.sys.Process.self_path() ?? ""
         let here = (std.path.parent(itself) ?? "").clone()
-        let places = Places { program: find_claude(home), helper: "$here/nib-approve", itself: move itself, run: "$dir/run", leftover: "$dir/child", home: home.clone(), empty: move empty, env: child_env(home) }
+        let places = Places { program: find_claude(home), codex: find_codex(home), codex_home: "$dir/codex", helper: "$here/nib-approve", itself: move itself, run: "$dir/run", leftover: "$dir/child", home: home.clone(), empty: move empty, env: child_env(home) }
         end_leftover(places.leftover)
         let slot = std.sync.Mutex.new(Slot.new())
         let code = provide { Disk(move dir), Claude(slot, places) } { run(home) }

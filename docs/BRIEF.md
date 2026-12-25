@@ -4,7 +4,7 @@ Status: scope agreed on 2026-12-26.
 
 ## Goal
 
-A Mac app the owner uses daily: Nubbin sits in the notch, keeps focus time, and carries out requests through Claude Code. It is also a way to try Blood on something real.
+A Mac app the owner uses daily: Nubbin sits in the notch, keeps focus time, and carries out requests through Claude Code or Codex. It is also a way to try Blood on something real.
 
 ## Scope
 

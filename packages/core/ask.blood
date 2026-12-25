@@ -45,10 +45,17 @@ pub enum Call {
     Command { text: str, purpose: str, extra: Vec<str> }
     Edit { path: str, old: str, new: str, every: bool }
     Write { path: str, content: str }
+    /// Changes to one or more files, all or none of them.
+    Patch { changes: Vec<Change> }
 }
 
+@derive(Copy, Eq, Show) pub enum ChangeKind { Add, Delete, Update }
+
+/// One file of a patch. `diff` is the whole text of a file that comes or goes, and marked lines for one that changes.
+@derive(Eq, Show) pub struct Change { pub path: str, pub kind: ChangeKind, pub to: Option<str> = .None, pub diff: str }
+
 pub fn Call.path(c: Call) -> Option<str> {
-    match c { .Command { .. } => .None, .Edit { path, .. } => .Some(path.clone()), .Write { path, .. } => .Some(path.clone()) }
+    match c { .Command { .. } | .Patch { .. } => .None, .Edit { path, .. } => .Some(path.clone()), .Write { path, .. } => .Some(path.clone()) }
 }
 
 @derive(Eq, Show) pub struct Refused { pub why: str }
@@ -106,13 +113,20 @@ fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
 pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
     let lines: Vec<AskLine> = []
     let title: str = ""
-    let reach: Reach = if c.path() is .Some(p) { if before is .Unreadable { .. } || hidden(p) { .Grave } else { .Edit } } else { .Command }
+    let reach: Reach = if c is .Patch { changes } { patch_reach(changes) } else if c.path() is .Some(p) { if before is .Unreadable { .. } || hidden(p) { .Grave } else { .Edit } } else { .Command }
     match c {
         .Command { text, purpose, extra } => {
             title = "Run this command?"
             push_lines(mut lines, .Plain, text)
             for e in extra { lines.push(AskLine { mark: .Note, text: visible(e) }) }
             if purpose != "" { lines.push(AskLine { mark: .Note, text: visible("Claude says: $purpose") }) }
+        }
+        .Patch { changes } => {
+            title = if changes.len() != 1 { "Change ${changes.len()} files?" } else {
+                let name = name_in(changes[0].path, folder)
+                match changes[0].kind { .Add => "Create $name?", .Delete => "Delete $name?", .Update => "Edit $name?" }
+            }
+            for x in changes { push_change(mut lines, x) }
         }
         .Edit { path, old, new, every } => {
             title = "Edit ${name_in(path, folder)}?"
@@ -134,6 +148,31 @@ pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
         }
     }
     Ask { id, title, reach, lines, since: now }
+}
+
+/// Taking a file away is more than editing it, so it counts as a command does.
+fn patch_reach(changes: Vec<Change>) -> Reach {
+    let most: Reach = .Edit
+    for c in changes {
+        if hidden(c.path) { return .Grave }
+        if c.to is .Some(to) { if hidden(to) { return .Grave }; most = .Command }
+        if c.kind == .Delete { most = .Command }
+    }
+    most
+}
+
+/// The lines of one file in a patch.
+fn push_change(mut out: Vec<AskLine>, c: Change) {
+    out.push(AskLine { mark: .Note, text: visible(c.path) })
+    if c.to is .Some(to) { out.push(AskLine { mark: .Note, text: visible("Moves to $to") }) }
+    let text = if c.diff.ends_with("\n") { c.diff[0..c.diff.len() - 1].clone() } else { c.diff.clone() }
+    if c.kind != .Update { push_lines(mut out, if c.kind == .Add { .In } else { .Out }, text); return }
+    for l in text.split("\n") {
+        if l.starts_with("+") { out.push(AskLine { mark: .In, text: visible(l[1..l.len()]) }) }
+        else if l.starts_with("-") { out.push(AskLine { mark: .Out, text: visible(l[1..l.len()]) }) }
+        else if l.starts_with(" ") { out.push(AskLine { mark: .Plain, text: visible(l[1..l.len()]) }) }
+        else { out.push(AskLine { mark: .Note, text: visible(l) }) }
+    }
 }
 
 /// Whether a name on the way starts with a dot, the folder's own path included. Such files set up other programs: a git hook or an editor's

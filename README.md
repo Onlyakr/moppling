@@ -1,6 +1,6 @@
 # Nubbin
 
-A small monster that lives in the Mac's notch, keeps your focus time, and passes work to Claude Code.
+A small monster that lives in the Mac's notch, keeps your focus time, and passes work to Claude Code or Codex.
 
 Personal project, written in [Blood](https://github.com/anomalyco/blood) 0.0.23, for macOS 15 or newer on Apple silicon.
 
@@ -12,7 +12,7 @@ You need:
 - Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`
 - `brew install gitleaks`
 - Node 22 or newer, pnpm and Google Chrome, for the website and its tests
-- Claude Code, signed in to your own plan
+- Claude Code, signed in to your own plan, or Codex with a ChatGPT account
 
 ```sh
 git config core.hooksPath .githooks
@@ -34,7 +34,7 @@ To keep it, copy `build/Nubbin.app` to your Applications folder and open it ther
 - **Files or folder**, the plus button in Chat, takes text files, pictures and PDFs to send along, or a folder for Claude to work in. Files can also be dropped on Nubbin.
 - Hold **Hold to talk**, or F5, to speak. macOS must be able to understand the language on the Mac itself. For Thai it could not on the Mac Nubbin was built on, so choose English there.
 - **Look** changes the monster: pick a character, then dress it part by part.
-- **Settings** holds the shortcut, language, sounds and opening at login. Click the shortcut and press new keys to change it.
+- **Settings** chooses between Claude and Codex, and holds the shortcut, language, sounds and opening at login. Click the shortcut and press new keys to change it.
 
 To quit, open **Settings** and press **Quit Nubbin**, or press Command Q while Nubbin is open.
 
