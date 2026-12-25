@@ -14,14 +14,15 @@ namespace nib
 
 pub fn read_markdown(text: str) -> Vec<Passage> {
     let out: Vec<Passage> = []
-    let fence: Option<str> = .None
+    let fence: u64 = 0
     for raw in text.split("\n") {
         let bare = raw.trim()
-        if fence is .Some(f) {
-            if bare == f { fence = .None } else { out.push(Passage { block: .Code, text: raw.trim_end() }) }
+        if fence > 0 {
+            if closes(bare, fence) { fence = 0 } else { out.push(Passage { block: .Code, text: raw.trim_end() }) }
             continue
         }
-        if bare.starts_with("```") { fence = .Some("```"); continue }
+        fence = opens(bare)
+        if fence > 0 { continue }
         if bare == "" {
             if out.len() > 0 && out[out.len() - 1].block != .Space { out.push(Passage { block: .Space, text: "" }) }
             continue
@@ -30,6 +31,31 @@ pub fn read_markdown(text: str) -> Vec<Passage> {
     }
     while out.len() > 0 && out[out.len() - 1].block == .Space { let _ = out.pop() ?? Passage { block: .Space, text: "" } }
     out
+}
+
+fn ticks(s: str, at: u64) -> u64 { let n: u64 = 0; while at + n < s.len() && s.byte(at + n) == '`' { n += 1 }; n }
+
+/// How many signs open a block of code on this line, or 0. More of them later on the line make it code within words.
+fn opens(bare: str) -> u64 {
+    let n = ticks(bare, 0)
+    if n < 3 || bare[n..bare.len()].contains("`") { 0 } else { n }
+}
+
+fn closes(bare: str, fence: u64) -> bool { bare.len() >= fence && ticks(bare, 0) == bare.len() }
+
+/// Where the last blank line outside code ends, looking from `from`, which must be such a place too. What comes
+/// before it means the same whatever follows.
+pub fn last_break(text: str, from: u64) -> u64 {
+    let (at, found, fence): (u64, u64, u64) = (from, from, 0)
+    while at < text.len() {
+        let end = at
+        while end < text.len() && text.byte(end) != '\n' { end += 1 }
+        if end == text.len() { break }
+        let bare = text[at..end].trim()
+        if fence > 0 { if closes(bare, fence) { fence = 0 } } else if bare == "" { found = end + 1 } else { fence = opens(bare) }
+        at = end + 1
+    }
+    found
 }
 
 fn read_line(raw: str) -> Passage {
@@ -60,35 +86,70 @@ fn read_inline(block: Block, s: str) -> Passage {
     let out: str = ""
     let marks: Vec<Styled> = []
     let at: u64 = 0
+    // Signs that found no end once find none later, so a long line of them is not searched again and again.
+    let (bold_over, code_over): (bool, Vec<u64>) = (false, [])
     while at < s.len() {
-        let (sign, face): (str, Lettering) = if s[at..s.len()].starts_with("**") { ("**", .Bold) } else if s.byte(at) == '`' { ("`", .Mono) } else { ("", .Bold) }
-        if sign != "" {
-            let from = at + sign.len()
-            let n = s[from..s.len()].find(sign) ?? 0
-            if n > 0 {
-                let inner = s[from..from + n]
+        let n = ticks(s, at)
+        if n > 0 {
+            let end: Option<u64> = if code_over.contains(n) { .None } else { code_end(s, at + n, n) }
+            if end is .Some(end) {
                 let start = out.len()
-                if face == .Bold {
-                    // Code inside bold words keeps its face and loses its signs.
-                    let nested = read_inline(.Text, inner)
-                    out.push(nested.text)
-                    marks.push(Styled { from: start, to: out.len(), face })
-                    for m in nested.marks { marks.push(Styled { from: start + m.from, to: start + m.to, face: m.face }) }
-                } else {
-                    out.push(inner)
-                    marks.push(Styled { from: start, to: out.len(), face })
-                }
-                at = from + n + sign.len()
-                continue
-            }
+                out.push(s[at + n..end])
+                marks.push(Styled { from: start, to: out.len(), face: .Mono })
+                at = end + n
+            } else { code_over.push(n); out.push(s[at..at + n]); at += n }
+            continue
+        }
+        if !bold_over && opens_bold(s, at) { bold_over = bold_end(s, at) is .None }
+        if !bold_over && opens_bold(s, at) && bold_end(s, at) is .Some(end) {
+            let start = out.len()
+            // Code inside bold words keeps its face and loses its signs.
+            let nested = read_inline(.Text, s[at + 2..end])
+            out.push(nested.text)
+            marks.push(Styled { from: start, to: out.len(), face: .Bold })
+            for m in nested.marks { marks.push(Styled { from: start + m.from, to: start + m.to, face: m.face }) }
+            at = end + 2
+            continue
         }
         let next = s.next_grapheme(at)
         out.push(s[at..next])
         at = next
     }
-    if block == .Heading { marks = [Styled { from: 0, to: out.len(), face: .Bold }] }
+    if block == .Heading { marks.push(Styled { from: 0, to: out.len(), face: .Bold }) }
     Passage { block, text: out, marks }
 }
+
+/// Where the run of exactly `n` signs begins that ends the code from `from`.
+fn code_end(s: str, from: u64, n: u64) -> Option<u64> {
+    let at = from
+    while at < s.len() {
+        let k = ticks(s, at)
+        if k == n && at > from { return .Some(at) }
+        at += std.num.max(k, 1)
+    }
+    .None
+}
+
+/// Two stars in a path or a sum are not bold: `src/**/a`, `2 ** 3`, `2**3`.
+fn opens_bold(s: str, at: u64) -> bool {
+    if !stars(s, at) || !touches(s, at + 2) || (at > 0 && !beside(s.byte(at - 1))) { return false }
+    !(at > 0 && letter(s.byte(at - 1)) && letter(s.byte(at + 2)))
+}
+
+/// Where the bold words that open at `at` close.
+fn bold_end(s: str, at: u64) -> Option<u64> {
+    let end = at + 3
+    while end + 1 < s.len() {
+        if stars(s, end) && touches(s, end - 1) && (end + 2 == s.len() || beside(s.byte(end + 2))) { return .Some(end) }
+        end += 1
+    }
+    .None
+}
+
+fn stars(s: str, at: u64) -> bool { at + 1 < s.len() && s.byte(at) == '*' && s.byte(at + 1) == '*' }
+fn beside(b: u8) -> bool { b != '*' && b != '/' }
+fn touches(s: str, at: u64) -> bool { at < s.len() && beside(s.byte(at)) && s.byte(at) != ' ' }
+fn letter(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') }
 
 @derive(Eq, Show) pub struct Span { pub text: str, pub bold: bool = false, pub mono: bool = false }
 

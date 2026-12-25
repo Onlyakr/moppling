@@ -46,7 +46,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) } }
+        .Core(m) => { s.by_key = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -61,9 +61,10 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         }
         .Woken => {
             nib.Mac.drain()
-            hear_words(mut s)
             let events: u64 = 0
             while events < 256 && nib.Mac.typed() is .Some(t) { events += 1; heed(mut s, t, wall, mut cmds) }
+            // After what was typed, or the words would go over it.
+            hear_words(mut s)
             take_pasted(mut s, wall)
             if nib.Mac.quitting() { cmds.quit() }
             sense(mut s)
@@ -99,7 +100,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .Rested(id) => if id == s.pointed { s.hint = id }
         // A click moves the focus too, but then the pointer is there and knows the name.
         .Name(id) => if id != s.pointed { s.hint = id }
-        .Send => send(mut s, wall)
+        .Send => { nib.Mac.submit_field(); nib.Mac.focus_field(true) }
         .Type => nib.Mac.focus_field(true)
         .Suggest(words) => { write(mut s, words); nib.Mac.focus_field(true) }
         .Still => {}
@@ -107,10 +108,12 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             nib.Mac.copy(s.model.chat[i].text)
             nib.Mac.announce("Copied")
             s.copied = .Some(i)
+            // With the pointer there is no reason to leave the field. With the keyboard, the owner may go on from here.
+            if s.pointed != 0 { nib.Mac.focus_field(true) }
             cmds.after(std.time.millis(COPIED_MS), .Copied(i))
         }
         .Copied(i) => if s.copied == .Some(i) { s.copied = .None }
-        .TakeBack => take_back(mut s, wall)
+        .TakeBack => tell(mut s, .TakeBack, wall)
         .Scroll(dy) => if s.model.ask.is_some() { s.ask_pane.scroll(dy / PANE_LINE) } else { s.thread.scroll(dy) }
         .Latest => s.thread.up = 0.0
         .Music(c) => nib.Mac.control_music(c)
@@ -166,30 +169,25 @@ fn State.measure(mut s: State) needs { nib.Mac } {
     s.grew = true
 }
 
-/// Sends the request, or lets it wait for the run that still goes on.
-fn send(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
-    s.request = nib.Mac.field_text()
-    if s.held_ms.is_some() || s.request.trim() == "" { return }
-    tell(mut s, .Ask(s.request.clone()), wall)
-    write(mut s, "")
+/// Sends `words`, or lets them wait for the run that still goes on.
+fn send(mut s: State, words: str, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
+    if s.held_ms.is_some() { talk(mut s, false) }
+    s.before_words = .None
+    tell(mut s, .Ask(words.clone()), wall)
+    s.measure()
     s.grew = false
     s.thread.up = 0.0
-    nib.Mac.focus_field(true)
-}
-
-fn take_back(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
-    let .Some(words) = s.model.next else { return }
-    let all = if s.request.trim() == "" { words.clone() } else { "$words\n${s.request}" }
-    tell(mut s, .TakeBack, wall)
-    write(mut s, all)
-    nib.Mac.focus_field(true)
 }
 
 /// Obeys the keys that mean more than text in the field for requests.
 fn heed(mut s: State, t: nib.Typed, wall: u64, mut cmds: ui.Cmds<Act>) needs { nib.Mac, nib.Store, nib.Agent } {
     match t {
         .Changed => { s.request = nib.Mac.field_text(); s.before_words = .None; s.measure() }
-        .Send => send(mut s, wall)
+        .Send => {
+            let words = nib.Mac.sent()
+            s.request = nib.Mac.field_text()
+            send(mut s, words, wall)
+        }
         .Escape => { s.by_key = true; tell(mut s, .Escape, wall) }
         .PageUp => s.thread.scroll(40.0 - THREAD_H)
         .PageDown => s.thread.scroll(THREAD_H - 40.0)
@@ -254,9 +252,12 @@ fn talk(mut s: State, down: bool) needs { nib.Mac } {
         s.held_ms = .Some(s.now_ms)
         s.before_words = .Some(s.request.clone())
         nib.Mac.listen(s.model.language)
+        s.heard = ""
     } else {
         s.held_ms = .None
         nib.Mac.stop_listening()
+        // The words wait in the field, and Return sends them.
+        nib.Mac.focus_field(true)
     }
     s.voice = nib.Mac.voice()
 }
@@ -268,7 +269,8 @@ fn hear_words(mut s: State) needs { nib.Mac } {
     let trouble = s.voice.trouble(s.model.language)
     if s.voice != was && trouble != "" { nib.Mac.announce(trouble) }
     let words = nib.Mac.heard()
-    if words == "" { return }
+    if words == "" || words == s.heard { return }
+    s.heard = words.clone()
     if s.before_words is .Some(b) {
         let before = b.clone()
         write(mut s, if before == "" || before.ends_with(" ") { "$before$words" } else { "$before $words" })
@@ -330,6 +332,7 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .SetLogin(on) => nib.Mac.set_login(on)
         .Pick => nib.Mac.pick()
         .ShowIsland => nib.Mac.offer_keys()
+        .WriteBack(words) => { write(mut s, if s.request.trim() == "" { words } else { "$words\n${s.request}" }); nib.Mac.focus_field(true) }
         .Announce(text) => nib.Mac.announce(text)
     }
 }

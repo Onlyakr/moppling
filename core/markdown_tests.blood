@@ -12,7 +12,7 @@ test "a reply's signs become meaning" {
 }
 
 test "signs without their other half stay, and so do words that only look like signs" {
-    for s in ["**half", "a ` b", "2 ** 3", "-5 degrees", "#tag", "****", "3.14 is pi", "ราคา 5 * 3 บาท"] {
+    for s in ["**half", "a ` b", "2 ** 3", "-5 degrees", "#tag", "****", "3.14 is pi", "src/**/a.ts and test/**/b.ts", "2 ** 3 and 4 ** 5", "2**3 and 4**5", "ราคา 5 * 3 บาท"] {
         let l = nib.read_markdown(s)
         assert l.len() == 1 && l[0].text == s && l[0].block == .Text
     }
@@ -25,4 +25,24 @@ test "every row's spans put the row back together" {
         if t.floor_char_boundary(at) != at { continue }
         assert std.text.join([s.text.clone() for s in nib.spans(t, l[0].marks, at, t.len())], "") == t[at..t.len()]
     }
+}
+
+test "code keeps every word, on one line and inside other code" {
+    let one = nib.read_markdown("```npm install```\nthen this")
+    assert one.len() == 2 && one[0].text == "npm install" && one[1].block == .Text
+    let two = nib.read_markdown("````\n```\nx\n```\n````\nafter")
+    assert [l.text.clone() for l in two] == ["```", "x", "```", "after"] && two[3].block == .Text
+    assert nib.read_markdown("``a`b``")[0].text == "a`b"
+}
+
+test "bold works between Thai letters, which have no spaces" {
+    let l = nib.read_markdown("ที่**สำคัญ**มาก และ **a**, **b**")[0]
+    assert l.text == "ที่สำคัญมาก และ a, b" && l.marks.len() == 3
+}
+
+test "a break is only where nothing later can change what came before" {
+    let t = "a\n\n```\nb\n\nc\n```\nd\n\ne"
+    let at = nib.last_break(t, 0)
+    assert t[at..t.len()] == "e"
+    assert nib.last_break(t[0..12], 0) == 3
 }

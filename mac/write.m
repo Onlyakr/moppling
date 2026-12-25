@@ -8,6 +8,7 @@ static const unsigned short F5 = 96;
 
 static NSMutableArray<NSNumber *> *g_events;
 static NSMutableArray<NSData *> *g_pictures;
+static NSMutableArray<NSString *> *g_sent;
 
 static bool g_talking;
 
@@ -19,6 +20,8 @@ static void tell(int what) {
 
 // A key that comes up elsewhere must not leave the microphone open.
 static void hush(void) { if (g_talking) tell(HUSH); g_talking = false; }
+
+void nib_field_submit(void);
 
 @interface NibText : NSTextView
 @end
@@ -45,7 +48,7 @@ static void hush(void) { if (g_talking) tell(HUSH); g_talking = false; }
 - (void)doCommandBySelector:(SEL)s {
     if (s == @selector(insertNewline:)) {
         // While Shift or Option is held, Return starts a line.
-        if (NSApp.currentEvent.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagOption)) [self insertNewlineIgnoringFieldEditor:nil]; else tell(SEND);
+        if (NSApp.currentEvent.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagOption)) [self insertNewlineIgnoringFieldEditor:nil]; else nib_field_submit();
     } else if (s == @selector(cancelOperation:) || s == @selector(complete:)) tell(ESCAPE);
     else if (s == @selector(insertTab:)) tell(LEAVE);
     else if (s == @selector(insertBacktab:)) tell(LEAVE_BACK);
@@ -198,6 +201,25 @@ void nib_field_write(const uint8_t *text, size_t n) {
     [g_text scrollRangeToVisible:g_text.selectedRange];
     [g_text.undoManager removeAllActions];
     g_text.needsDisplay = YES;
+}
+
+// Takes the words out of the field and hands them over. What is typed after this belongs to the next request.
+void nib_field_submit(void) {
+    [g_text unmarkText];
+    NSString *words = [g_text.string copy];
+    if (![words stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length) return;
+    if (!g_sent) g_sent = [NSMutableArray new];
+    [g_sent addObject:words];
+    nib_field_write((const uint8_t *)"", 0);
+    tell(SEND);
+}
+
+// Makes the next words handed over ready for `nib_field_take`. Returns their length.
+int64_t nib_field_sent(void) {
+    if (!g_sent.count) return 0;
+    g_read = [g_sent.firstObject dataUsingEncoding:NSUTF8StringEncoding];
+    [g_sent removeObjectAtIndex:0];
+    return (int64_t)g_read.length;
 }
 
 // Makes the next pasted picture ready for `nib_picture_take`. Returns its length, 0 for one that is no picture, or -1.

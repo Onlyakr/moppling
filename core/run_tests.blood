@@ -109,27 +109,40 @@ test "long names keep both ends" {
     assert nib.middle("ผู้ใหญ่ที่ปั๊มน้ำ", 40) == "ผู้ใหญ่ที่ปั๊มน้ำ"
 }
 
-test "a request sent during a run waits its turn, and can be taken back" {
+test "a request sent during a run waits its turn with its own files" {
     let m = started("a")
+    let f = nib.Attached { name: "f", path: "/f", text: .Some("x") }
+    let g = nib.Attached { name: "g", path: "/g", text: .Some("y") }
     let _ = m.on(.Hear(.Began { session: "s" }), T0)
-    assert !m.on(.Ask(" b "), T0).contains(.StartRun(nib.Job { prompt: "b" })) && m.next == .Some("b")
+    let _ = m.on(.Attach(f.clone()), T0)
+    let _ = m.on(.Ask(" b "), T0)
+    let _ = m.on(.Attach(g.clone()), T0)
+    assert m.next == .Some(nib.Waiting { text: "b", files: [f.clone()] })
     let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
     let went = m.on(.Gone { why: "" }, T0)
-    assert went.contains(.StartRun(nib.Job { prompt: "b", resume: .Some("s") })) && m.next is .None && m.asked == "b"
-    let _ = m.on(.Ask("c"), T0)
-    let _ = m.on(.TakeBack, T0)
-    let _ = m.on(.Stop, T0)
-    let _ = m.on(.Gone { why: "" }, T0)
-    assert !m.busy() && m.asked == "b"
+    assert went.contains(.StartRun(nib.Job { prompt: nib.with_files("b", [f.clone()]), resume: .Some("s") }))
+    assert m.next is .None && m.asked == "b" && m.files == [g.clone()]
 }
 
-test "another conversation drops what waited for the last one" {
+test "after anything but a reply, what waited goes back to the owner and nothing starts" {
+    for end in [nib.Msg.Stop, nib.Msg.Gone { why: "crash" }, nib.Msg.Hear(.Trouble { why: "x" }), nib.Msg.Hear(.Over { ok: false, note: "limit" }), nib.Msg.TakeBack] {
+        let m = started("a")
+        let _ = m.on(.Hear(.Began { session: "s" }), T0)
+        let _ = m.on(.Ask("b"), T0)
+        let _ = m.on(.Ask("c"), T0)
+        assert m.on(end.clone(), T0).contains(.WriteBack("b\nc")) && m.next is .None
+        for o in m.on(.Gone { why: "" }, T0) { assert !(o is .StartRun(_)) }
+        assert !m.busy()
+    }
+}
+
+test "another conversation gives back what waited for the last one" {
     for leave in [nib.Msg.NewChat, nib.Msg.Chose { path: "/v", why: "" }] {
         let m = started("a")
         let _ = m.on(.Hear(.Began { session: "s" }), T0)
         let _ = m.on(.Ask("b"), T0)
         let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
-        let _ = m.on(leave.clone(), T0)
+        assert m.on(leave.clone(), T0).contains(.WriteBack("b"))
         let _ = m.on(.Gone { why: "" }, T0)
         assert !m.busy() && m.chat.len() == 0
     }
@@ -140,7 +153,9 @@ test "trying again sends the same words and files" {
     let _ = m.on(.Attach(nib.Attached { name: "f", path: "/f", text: .Some("x") }), T0)
     let first = m.on(.Ask("a"), T0)
     let _ = m.on(.Gone { why: "no luck" }, T0)
-    assert m.on(.Again, T0) == first
+    let later = nib.Attached { name: "g", path: "/g", text: .Some("y") }
+    let _ = m.on(.Attach(later.clone()), T0)
+    assert m.on(.Again, T0) == first && m.files == [later.clone()]
 }
 
 test "what Nib did on the way stands in the chat in plain words" {

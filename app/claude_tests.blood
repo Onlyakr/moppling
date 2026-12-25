@@ -109,7 +109,7 @@ test "stop ends a run, and a stubborn one is killed" {
                 send(mut m, .Ask(word.clone()), T0)
                 assert drive(mut m, { m => m.run == .Replying && last(m).len() > 40 })
                 send(mut m, .Ask("another"), T0)
-                assert m.asked == word && m.next == .Some("another")
+                assert m.asked == word && m.next is .Some(_)
                 send(mut m, .TakeBack, T0)
                 send(mut m, .Escape, T0)
                 if word == "stubborn" {

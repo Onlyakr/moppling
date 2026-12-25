@@ -46,6 +46,8 @@ layer QuietMac: nib.Mac {
     fn field_rows() -> u64 { 1 }
     fn field_text() -> str { "from the field" }
     fn write_field(_text: str) {}
+    fn submit_field() {}
+    fn sent() -> str { "" }
     fn pasted() -> Option<Vec<u8>> { .None }
     fn copy(_text: str) {}
 }

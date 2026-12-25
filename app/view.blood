@@ -378,10 +378,11 @@ fn ground(mut v: ui.View<Act>, r: Row, round: f32, color: u32, side: f32, body: 
 }
 
 fn write_spans(mut v: ui.View<Act>, r: Row, size: f32, line: f32, color: u32) {
-    if r.spans.len() == 1 { write_span(mut v, r, r.spans[0], size, line, color); return }
+    if r.spans.len() == 1 && r.says == "" { write_span(mut v, r, r.spans[0], size, line, color); return }
     // A screen reader hears the row as one sentence, not a word at a time where the face changes.
     v.stack("said", ui.Box { w: .Hug, h: .Fixed(line) }) { mut v =>
-        v.text("whole", std.text.join([p.text.clone() for p in r.spans], ""), v.style(ui.Style { color: .Some(ui.Color.clear()), font: letters(size, ui.FACE_REGULAR, line) }))
+        let words = std.text.join([p.text.clone() for p in r.spans], "")
+        v.text("whole", if r.says == "" { words } else { "${r.says}: $words" }, v.style(ui.Style { color: .Some(ui.Color.clear()), font: letters(size, ui.FACE_REGULAR, line) }))
         v.row("parts", ui.Box { w: .Hug, h: .Fixed(line) }) { mut v =>
             for i in 0..r.spans.len() { v.row_ix(i, ui.Box { w: .Hug, h: .Fixed(line) }) { mut v => write_span(mut v, r, r.spans[i], size, line, color); v.decorative() } }
         }

@@ -11,7 +11,7 @@ fn talk(n: u64) -> nib.Model {
 
 test "rows laid out piece by piece are the rows laid out at once" {
     provide { nib.mac.Native, nib.mac.Live } {
-        let whole = "# Plan\nซื้อ **ปั๊มน้ำ** แล้วรอ `ls -la` สักครู่ ผู้ใหญ่ที่อยู่ใกล้ปั๊มน้ำมันนั้นมีน้ำใจ\n\n- one\n- two\n```\ncode here\n```\nend"
+        let whole = "# Plan\nซื้อ **ปั๊มน้ำ** แล้วรอ `ls -la` สักครู่ ผู้ใหญ่ที่อยู่ใกล้ปั๊มน้ำมันนั้นมีน้ำใจ\n\n- one\n- two\n```\ncode here\n\nmore\n```\nend\n\n\n## Last\n\n**x** y"
         let m = talk(2)
         m.run = .Replying
         m.chat.push(nib.Entry { who: .Nib, text: "" })
@@ -70,20 +70,51 @@ test "what is in view fills the view exactly, wherever it is" {
     }
 }
 
+fn tools(m: nib.Model) -> Vec<nib.app.RowKind> needs { nib.Mac } {
+    let t = nib.app.Thread {}
+    t.show(m)
+    [r.kind for r in t.rows if r.kind is .Tools(_)]
+}
+
 test "only a finished turn can be copied, and only the last one tried again" {
     provide { nib.mac.Native, nib.mac.Live } {
         let m = talk(2)
+        assert tools(m) == [nib.app.RowKind.Tools(.Copy), .Tools(.Both)]
+        // A note that comes later belongs to no run, and leaves the reply's buttons alone.
+        m.chat.push(nib.Entry { who: .Note, text: "Nib cannot read that picture." })
+        assert tools(m) == [nib.app.RowKind.Tools(.Copy), .Tools(.Both)]
+        m.run = .Replying
+        assert tools(m) == [nib.app.RowKind.Tools(.Copy)]
+        // Without a reply, the note has the button.
+        m.run = .None
+        m.chat = [nib.Entry { who: .Owner, text: "q" }, nib.Entry { who: .Nib, text: "" }, nib.Entry { who: .Note, text: "It broke." }]
+        assert tools(m) == [nib.app.RowKind.Tools(.Again)]
+    }
+}
+
+test "each message says once who speaks" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let m = talk(1)
+        m.run = .Thinking
+        m.next = .Some(nib.Waiting { text: "later\nand more", files: [nib.Attached { name: "f", path: "/f" }] })
         let t = nib.app.Thread {}
         t.show(m)
-        let seen = [r.kind for r in t.rows if r.kind is .Tools(_)]
-        assert seen == [nib.app.RowKind.Tools(.Copy), .Tools(.Both)]
+        assert [r.says.clone() for r in t.rows if r.says != ""] == ["You", "Nib", "Nib", "Waiting"]
+    }
+}
+
+test "a long reply costs no more at its end than at its start" {
+    provide { nib.mac.Native, nib.mac.Live, std.sys.Clock.Live } {
+        let m = talk(1)
         m.run = .Replying
+        m.chat[1].text = ""
+        for i in 0..2500u64 { m.chat[1].text.push("Paragraph $i ผู้ใหญ่ที่ปั๊มน้ำมีน้ำใจ with **some** words in it\n\n") }
+        let t = nib.app.Thread {}
         t.show(m)
-        assert [r.kind for r in t.rows if r.kind is .Tools(_)] == [nib.app.RowKind.Tools(.Copy)]
-        m.run = .None
-        m.chat.push(nib.Entry { who: .Note, text: "It broke." })
-        t.show(m)
-        assert t.rows[t.rows.len() - 1].kind == .Tools(.Again)
+        let before = std.sys.Clock.now()
+        for _i in 0..50u64 { m.chat[1].text.push("word "); t.show(m) }
+        // Laid out anew each time, one of these alone took longer.
+        assert std.sys.Clock.now() - before < 100_000_000
     }
 }
 

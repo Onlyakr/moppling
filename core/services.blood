@@ -80,6 +80,9 @@ pub service Mac {
     fn field_rows() -> u64
     fn field_text() -> str from {}
     fn write_field(text: str)
+    /// Takes the words out of the field, as Return does. They arrive through `typed` as `Send`, and `sent` has them.
+    fn submit_field()
+    fn sent() -> str from {}
     /// The next picture pasted into the field, as `picture` makes it.
     fn pasted() -> Option<Vec<u8>> from {}
     /// Puts `text` on the clipboard.

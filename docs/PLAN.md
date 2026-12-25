@@ -74,7 +74,7 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **A dropped or picked file goes along as a copy.** Text up to 200 KB, PDFs up to 10 MB, and pictures, which Nib makes smaller and strips of place and camera. Claude Code gets no access to where it came from. Any other file must be in the folder.
 - **Requests go to Claude Code as one line of JSON on stdin**, because plain text cannot carry a picture.
 - **The field for requests is macOS's `NSTextView`,** laid over the place Blood leaves for it. Blood's own field holds one line, and its editor needs calls the app runner does not offer. The field reports what happened and Blood decides. Pictures of the app are drawn without it.
-- **A request sent during a run waits for its end.** One waits at a time, and a second one joins it. It can be taken back.
+- **A request sent during a run waits with its files, and goes out only after a reply.** After a stop, a failure or a change of conversation it returns to the field, so nothing starts that the owner did not just ask for.
 - **Replies show the Markdown Claude uses most:** headings, lists, bold and code. Anything else stays as written, so nothing is lost.
 - **The maker asks one thing at a time:** a character first, then shape, eyes, colour and extra. All at once was too much to choose from.
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.

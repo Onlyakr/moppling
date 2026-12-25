@@ -17,6 +17,8 @@ pub struct State {
     pub held_ms: Option<u64> = .None
     /// What was typed before the words now being heard. Typing again lets go of them.
     pub before_words: Option<str> = .None
+    /// The words last put in the field, so the same ones are not put there twice.
+    pub heard: str = ""
     pub music: nib.Music = nib.Music {}
     pub home: str = ""
     /// Readable when something outside the window happened.

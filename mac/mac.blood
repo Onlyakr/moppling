@@ -39,6 +39,8 @@ pub extern service Native {
     fn field_event() -> i32 = "nib_field_event"
     fn field_rows() -> u32 = "nib_field_rows"
     fn field_read() -> i64 = "nib_field_read"
+    fn field_submit() = "nib_field_submit"
+    fn field_sent() -> i64 = "nib_field_sent"
     fn field_take(mut into: [u8]) = "nib_field_take"
     fn field_write(text: [u8]) = "nib_field_write"
     fn pasted_picture() -> i64 = "nib_pasted_picture"
@@ -131,13 +133,9 @@ pub layer Live: nib.Mac needs { Native } {
         }
     }
     fn field_rows() -> u64 { Native.field_rows().to_u64() }
-    fn field_text() -> str {
-        let n = Native.field_read()
-        if n <= 0 { return "" }
-        let into = Vec.filled<u8>(n.to_u64(), 0u8)
-        Native.field_take(mut into.items.slice_mut(0, n.to_u64()))
-        into.to_str() ?? ""
-    }
+    fn field_text() -> str { taken_text(Native.field_read()) }
+    fn submit_field() { Native.field_submit() }
+    fn sent() -> str { taken_text(Native.field_sent()) }
     fn write_field(text: str) { Native.field_write(std.bytes.of_str(text).view_of()) }
     fn pasted() -> Option<Vec<u8>> {
         let n = Native.pasted_picture()
@@ -180,6 +178,14 @@ fn text_or_none(bytes: [u8; 1024], n: i64) -> Option<str> {
 
 /// Makes `path` a real folder only the owner can open. False when it cannot be one.
 pub fn private_dir(path: str) -> bool needs { Native } { Native.private_dir(std.bytes.of_str(path).view_of()) == 1 }
+
+/// The text of `n` bytes that waits on the other side.
+fn taken_text(n: i64) -> str needs { Native } {
+    if n <= 0 { return "" }
+    let into = Vec.filled<u8>(n.to_u64(), 0u8)
+    Native.field_take(mut into.items.slice_mut(0, n.to_u64()))
+    into.to_str() ?? ""
+}
 
 /// The JPEG of `n` bytes that waits on the other side.
 fn taken_picture(n: i64) -> Vec<u8> needs { Native } {

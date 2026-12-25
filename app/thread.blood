@@ -33,6 +33,8 @@ pub struct Row {
     pub w: f32 = 0.0
     pub first: bool = false
     pub last: bool = false
+    /// Who speaks, on the first row of a message. Only a screen reader needs it: the place shows it.
+    pub says: str = ""
     /// The message it belongs to.
     pub entry: u64 = 0
 }
@@ -44,8 +46,14 @@ pub struct Thread {
     pub height: f32 = 0.0
     round: u64 = 0
     laid: Vec<Laid> = []
-    /// Rows after the last message: what goes on now, and what waits.
+    /// Rows after the last message: what goes on now, and what waits. They are kept, because a long request costs time to lay out.
     tail: u64 = 0
+    tail_rows: Vec<Row> = []
+    tail_now: str = ""
+    tail_next: Option<nib.Waiting> = .None
+    /// How much of the last message is laid out for good, and the rows that took.
+    settled: u64 = 0
+    settled_rows: u64 = 0
     /// Points between the end and the bottom of the view.
     pub up: f32 = 0.0
 }
@@ -58,6 +66,8 @@ pub fn Thread.show(mut t: Thread, m: nib.Model) needs { nib.Mac } {
     t.tail = 0
     let same: u64 = 0
     while same < t.laid.len() && same < m.chat.len() && t.laid[same].len == m.chat[same].text.len() && t.laid[same].tools == tools_of(m, same) { same += 1 }
+    // A reply that only grew keeps the paragraphs that are complete.
+    if same + 1 == t.laid.len() && same < m.chat.len() && t.grow(m, same) { same += 1 }
     while t.laid.len() > same {
         let gone = t.laid.pop() ?? Laid { len: 0, count: 0, tools: .None }
         t.drop_rows(gone.count)
@@ -65,23 +75,76 @@ pub fn Thread.show(mut t: Thread, m: nib.Model) needs { nib.Mac } {
     for i in same..m.chat.len() {
         let tools = tools_of(m, i)
         let was = t.rows.len()
-        let rows = lay(m.chat[i], tools, i)
-        if rows.len() > 0 && was > 0 { t.push(Row { kind: .Space, h: if t.rows[was - 1].kind is .Did(_) && rows[0].kind is .Did(_) { 2.0 } else { 12.0 } }) }
-        for r in move rows { t.push(move r) }
+        t.settled = 0
+        t.settled_rows = 0
+        t.add(m.chat[i], tools, i)
         t.laid.push(Laid { len: m.chat[i].text.len(), count: t.rows.len() - was, tools })
     }
-    let kept = t.rows.len()
     let now = match m.run { .Starting | .Thinking => "Thinking", .Stopping { .. } => "Stopping", _ => "" }
-    if now != "" { t.push(Row { kind: .Space, h: 12.0 }); t.push(Row { kind: .Live, h: TEXT_LINE, spans: [nib.Span { text: now.clone() }] }) }
-    if m.next is .Some(next) {
-        t.push(Row { kind: .Space, h: 12.0 })
-        for r in bubble(next, [], 0, .Waits) { t.push(r.clone()) }
-        t.push(Row { kind: .TakeBack, h: 28.0 })
+    if now != t.tail_now || m.next != t.tail_next {
+        t.tail_now = now.clone()
+        t.tail_next = m.next.clone()
+        t.tail_rows = tail_of(now, m.next)
     }
-    t.tail = t.rows.len() - kept
+    t.tail = t.tail_rows.len()
+    for i in 0..t.tail { let r = t.tail_rows[i].clone(); t.push(move r) }
     // Reading further up stays put while new rows arrive below.
     if t.up > 0.0 && before > 0.0 { t.up = std.num.max(t.up + t.height - before, 0.0) }
     t.scroll(0.0)
+}
+
+fn tail_of(now: str, next: Option<nib.Waiting>) -> Vec<Row> needs { nib.Mac } {
+    let out: Vec<Row> = []
+    if now != "" { out.push(Row { kind: .Space, h: 12.0 }); out.push(Row { kind: .Live, h: TEXT_LINE, spans: [nib.Span { text: now.clone() }], says: "Nib" }) }
+    if next is .Some(w) {
+        out.push(Row { kind: .Space, h: 12.0 })
+        for r in bubble(w.text, [f.name.clone() for f in w.files], 0, .Waits) { out.push(r.clone()) }
+        out.push(Row { kind: .TakeBack, h: 28.0 })
+    }
+    out
+}
+
+/// Lays out one message under the ones before it.
+fn Thread.add(mut t: Thread, e: nib.Entry, tools: Tools, at: u64) needs { nib.Mac } {
+    if e.who == .Nib && tools == .None && nib.last_break(e.text, 0) > 0 {
+        t.laid_reply(e.text, at, t.rows.len())
+        return
+    }
+    let was = t.rows.len()
+    let rows = lay(e, tools, at)
+    if rows.len() > 0 && was > 0 { t.push(Row { kind: .Space, h: if t.rows[was - 1].kind is .Did(_) && rows[0].kind is .Did(_) { 2.0 } else { 12.0 } }) }
+    for i in 0..rows.len() { let r = rows[i].clone(); t.push(move r) }
+}
+
+/// Lays out the rest of a reply that still comes in, after the part that is settled. `start` is its first row.
+fn Thread.laid_reply(mut t: Thread, text: str, at: u64, start: u64) needs { nib.Mac } {
+    let done = nib.last_break(text, t.settled)
+    for (from, to) in [(t.settled, done), (done, text.len())] {
+        if from == to { continue }
+        let rows: Vec<Row> = []
+        lay_reply(text[from..to], at, mut rows)
+        if rows.len() > 0 {
+            if t.rows.len() > start { t.push(Row { kind: .Space, h: 8.0 }) }
+            else {
+                rows[0].says = "Nib"
+                if start > 0 { t.push(Row { kind: .Space, h: 12.0 }) }
+            }
+            for i in 0..rows.len() { let r = rows[i].clone(); t.push(move r) }
+        }
+        if to == done { t.settled = done; t.settled_rows = t.rows.len() - start }
+    }
+}
+
+/// Goes on with message `i`, the last one laid out, when it is a reply that only got longer. False when it must start over.
+fn Thread.grow(mut t: Thread, m: nib.Model, i: u64) -> bool needs { nib.Mac } {
+    let l = t.laid[i]
+    let e = m.chat[i]
+    if t.settled == 0 || e.who != .Nib || l.tools != .None || tools_of(m, i) != .None || e.text.len() < l.len { return false }
+    let start = t.rows.len() - l.count
+    t.drop_rows(l.count - t.settled_rows)
+    t.laid_reply(e.text, i, start)
+    t.laid[i] = Laid { len: e.text.len(), count: t.rows.len() - start, tools: .None }
+    true
 }
 
 fn Thread.push(mut t: Thread, move r: Row) { t.height += r.h; t.rows.push(move r) }
@@ -91,17 +154,25 @@ fn Thread.drop_rows(mut t: Thread, n: u64) {
     if t.rows.len() == 0 { t.height = 0.0 }
 }
 
-/// A turn ends at the owner's next words. Its last reply can be copied, and the newest can be asked for again.
+/// A turn ends at the owner's next words. Its last reply can be copied, and the newest turn can be asked for again.
+/// Notes after the reply change nothing about it.
 fn tools_of(m: nib.Model, i: u64) -> Tools {
-    let last = i + 1 == m.chat.len()
-    let over = if last { m.settled() } else { m.chat[i + 1].who == .Owner }
-    if !over { return .None }
-    let again = last && m.asked != ""
-    match m.chat[i].who {
-        .Nib => if again { .Both } else { .Copy }
-        .Note => if again { .Again } else { .None }
-        _ => .None
+    let who = m.chat[i].who
+    if !(who is .Nib | .Note) || m.chat[i].text == "" { return .None }
+    let after = i + 1
+    while after < m.chat.len() && m.chat[after].who != .Owner {
+        if m.chat[after].who == .Nib && m.chat[after].text != "" { return .None }
+        after += 1
     }
+    let newest = after == m.chat.len()
+    if newest && !m.settled() { return .None }
+    let again = newest && m.asked != ""
+    if who == .Nib { return if again { .Both } else { .Copy } }
+    // Without a reply, the last note says why, and is the place to try again.
+    if !again || i + 1 != m.chat.len() { return .None }
+    let before = i
+    while before > 0 && m.chat[before - 1].who != .Owner { before -= 1; if m.chat[before].who == .Nib && m.chat[before].text != "" { return .None } }
+    .Again
 }
 
 fn lay(e: nib.Entry, tools: Tools, at: u64) -> Vec<Row> needs { nib.Mac } {
@@ -110,20 +181,23 @@ fn lay(e: nib.Entry, tools: Tools, at: u64) -> Vec<Row> needs { nib.Mac } {
         .Owner => return bubble(e.text, e.files, at, .Owner)
         .Did(d) => out.push(Row { kind: .Did(d), h: 22.0, spans: [nib.Span { text: nib.visible(e.text) }], entry: at })
         .Note => for r in nib.Mac.wrap(e.text, THREAD_W - 10.0, 13.0) { out.push(Row { kind: .Note, h: 20.0, spans: [nib.Span { text: r.trim_end() }], entry: at }) }
-        .Nib => {
-            let lines = nib.read_markdown(e.text)
-            for i in 0..lines.len() {
-                let first = i == 0 || lines[i - 1].block != .Code
-                let last = i + 1 == lines.len() || lines[i + 1].block != .Code
-                // Code and headings stand apart from the words around them, blank line or not.
-                if i > 0 && lines[i].block != .Space && lines[i - 1].block != .Space && (lines[i].block == .Heading || (lines[i].block == .Code) != (lines[i - 1].block == .Code)) { out.push(Row { kind: .Space, h: 8.0 }) }
-                passage(lines[i], first, last, at, mut out)
-            }
-            if out.len() == 0 { return out }
-        }
+        .Nib => lay_reply(e.text, at, mut out)
     }
+    if out.len() == 0 { return out }
+    out[0].says = if e.who == .Nib { "Nib" } else { "" }
     if tools != .None { out.push(Row { kind: .Tools(tools), h: 32.0, entry: at }) }
     out
+}
+
+fn lay_reply(text: str, at: u64, mut out: Vec<Row>) needs { nib.Mac } {
+    let lines = nib.read_markdown(text)
+    for i in 0..lines.len() {
+        let first = i == 0 || lines[i - 1].block != .Code
+        let last = i + 1 == lines.len() || lines[i + 1].block != .Code
+        // Code and headings stand apart from the words around them, blank line or not.
+        if i > 0 && lines[i].block != .Space && lines[i - 1].block != .Space && (lines[i].block == .Heading || (lines[i].block == .Code) != (lines[i - 1].block == .Code)) { out.push(Row { kind: .Space, h: 8.0 }) }
+        passage(lines[i], first, last, at, mut out)
+    }
 }
 
 priv fn passage(l: nib.Passage, first: bool, last: bool, at: u64, mut out: Vec<Row>) needs { nib.Mac } {
@@ -167,7 +241,7 @@ fn bubble(text: str, files: Vec<str>, at: u64, kind: RowKind) -> Vec<Row> needs 
     let n = out.len()
     for i in 0..n {
         out[i].w = std.num.min(widest, inner) + 2.0 * BUBBLE_SIDE + 1.0
-        if i == 0 { out[i].first = true; out[i].h += BUBBLE_END }
+        if i == 0 { out[i].says = if kind == .Waits { "Waiting" } else { "You" }; out[i].first = true; out[i].h += BUBBLE_END }
         if i + 1 == n { out[i].last = true; out[i].h += BUBBLE_END }
     }
     out
