@@ -174,3 +174,70 @@ test "files that wait count toward the limit, so requests that join never pass i
     let _ = m.on(.TakeBack, T0)
     assert m.files.len() == nib.ATTACHED_MAX
 }
+
+/// A run in a folder that is ready to ask.
+fn at_work(t: nib.Trust) -> nib.Model {
+    let m = nib.Model { folder: .Some("/w") }
+    let _ = m.on(.Trust(t), T0)
+    let _ = m.on(.Ask("a"), T0)
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    m
+}
+
+fn call(id: u64, reach: nib.Reach) -> nib.Ask { nib.Ask { id, title: "x", reach, lines: [] } }
+
+test "what the owner trusts Nib with goes through without a question, and nothing else does" {
+    for x in [(nib.Trust.Ask, nib.Reach.Edit), (nib.Trust.Ask, nib.Reach.Command), (nib.Trust.Edits, nib.Reach.Command), (nib.Trust.Edits, nib.Reach.Grave), (nib.Trust.Auto, nib.Reach.Grave)] {
+        let m = at_work(x.0)
+        assert !m.on(.Asked(call(1, x.1)), T0).contains(.Reply { id: 1, allow: true }) && m.ask.is_some()
+    }
+    for x in [(nib.Trust.Edits, nib.Reach.Edit), (nib.Trust.Auto, nib.Reach.Edit), (nib.Trust.Auto, nib.Reach.Command)] {
+        let m = at_work(x.0)
+        assert m.on(.Asked(call(1, x.1)), T0) == [nib.Order.Reply { id: 1, allow: true }] && m.ask.is_none()
+    }
+}
+
+test "trust never outlives the folder or the app, and a stop refuses calls all the same" {
+    let m = at_work(.Auto)
+    let _ = m.on(.Stop, T0)
+    // A call that was on its way as the owner pressed Stop.
+    assert m.on(.Asked(call(1, .Command)), T0) == [nib.Order.Reply { id: 1, allow: false }]
+    let _ = m.on(.Gone { why: "" }, T0)
+    assert m.trust == .Auto
+    let _ = m.on(.Chose { path: "/other", why: "" }, T0)
+    assert m.trust == .Ask
+    let _ = m.on(.Trust(.Auto), T0)
+    assert !m.state_text().contains("rust")
+    let _ = m.on(.LeaveFolder, T0)
+    assert m.trust == .Ask
+    let _ = m.on(.Trust(.Auto), T0)
+    assert m.trust == .Ask
+}
+
+test "allowing all from a question covers its kind, and not by a click that came too soon" {
+    let m = at_work(.Ask)
+    let _ = m.on(.Asked(call(1, .Edit)), T0)
+    assert m.on(.AnswerAll { id: 1 }, T0 + 100) == [] && m.trust == .Ask && m.ask.is_some()
+    assert m.on(.AnswerAll { id: 1 }, T0 + 1000).contains(.Reply { id: 1, allow: true }) && m.trust == .Edits
+    let _ = m.on(.Asked(call(2, .Command)), T0 + 2000)
+    assert m.on(.AnswerAll { id: 1 }, T0 + 3000) == [] && m.trust == .Edits
+    assert m.on(.AnswerAll { id: 2 }, T0 + 3000).contains(.Reply { id: 2, allow: true }) && m.trust == .Auto
+    let _ = m.on(.Asked(call(3, .Grave)), T0 + 4000)
+    assert m.on(.AnswerAll { id: 3 }, T0 + 9000) == [] && m.ask.is_some()
+}
+
+test "a chat from another folder starts without trust" {
+    let m = nib.Model { folder: .Some("/w"), threads: [nib.Thread { id: "x", title: "", folder: .Some("/other"), at: T0 }, nib.Thread { id: "y", title: "", folder: .Some("/other"), at: T0 }] }
+    let _ = m.on(.Trust(.Auto), T0)
+    assert m.on(.Continue("x"), T0).contains(.Announce(nib.Trust.Ask.means())) && m.trust == .Ask
+    let _ = m.on(.Trust(.Edits), T0)
+    let _ = m.on(.Continue("y"), T0)
+    assert m.trust == .Edits
+}
+
+test "an answer that comes after the limit raises nothing" {
+    let m = at_work(.Ask)
+    let _ = m.on(.Asked(call(1, .Command)), T0)
+    let _ = m.on(.AnswerAll { id: 1 }, T0 + 400_000)
+    assert m.trust == .Ask
+}

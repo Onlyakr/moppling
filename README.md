@@ -11,7 +11,7 @@ You need:
 - Xcode's command line tools, which also bring the `python3` the tests use
 - Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`
 - `brew install gitleaks`
-- Node 22 or newer and pnpm, for the website
+- Node 22 or newer, pnpm and Google Chrome, for the website and its tests
 - Claude Code, signed in to your own plan
 
 ```sh
@@ -27,7 +27,7 @@ To keep it, copy `build/Nib.app` to your Applications folder and open it there. 
 
 - Click the notch, or press Control Option N, to open Nib. Escape, a click under the notch, or a click in another app closes it.
 - **Focus** starts 25 minutes on a task, then 5 of break, and adds up today.
-- **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny.
+- **Chat** sends a request to Claude Code. Without a folder, Claude can only talk. With one, it can read and edit there, and every edit and command waits for Allow or Deny. The button beside the folder changes that: **Edit files** asks only before commands, and **Auto** before neither. It goes back to asking with another folder and when Nib starts.
 - Return sends, and Shift Return starts a new line. A request sent while Nib still works waits its turn. In an empty field, the up arrow brings back the last request. Command N starts a new chat.
 - Paste a picture or a file into the field to send it along.
 - Escape or **Stop** ends a run.

@@ -59,3 +59,18 @@ test "folders that hold more than a project are refused" {
     }
     for good in ["$home/Documents", "$home/Code/x", "$home/Code/.hidden", "/Volumes/Disk/x", "/private/tmp/x"] { assert nib.refuse_folder(good, home).is_none() }
 }
+
+fn write(path: str) -> str { "{\"tool_name\":\"Write\",\"input\":{\"file_path\":\"$path\",\"content\":\"x\"}}" }
+
+test "hidden files and what Nib cannot show are for the owner alone, at every level of trust" {
+    assert ask(write("/w/a/b.txt"), .Missing)?.reach == .Edit
+    for p in ["/w/.git/hooks/pre-commit", "/w/.envrc", "/w/a/.vscode/tasks.json"] { assert ask(write(p), .Missing)?.reach == .Grave }
+    // The owner may have picked a folder that is hidden itself.
+    assert nib.Ask.of(1, nib.read_call(write("/w/.git/hooks/x"))?, "/w/.git", .Missing, 0).reach == .Grave
+    assert ask(write("/w/b.txt"), .Unreadable { stamp: "1" })?.reach == .Grave
+    assert ask("{\"tool_name\":\"Bash\",\"input\":{\"command\":\"ls\"}}", .Missing)?.reach == .Command
+    for t in nib.TRUSTS { assert !t.covers(.Grave) }
+    assert !nib.Trust.Ask.covers(.Edit) && !nib.Trust.Ask.covers(.Command)
+    assert nib.Trust.Edits.covers(.Edit) && !nib.Trust.Edits.covers(.Command)
+    assert nib.Trust.Auto.covers(.Edit) && nib.Trust.Auto.covers(.Command)
+}

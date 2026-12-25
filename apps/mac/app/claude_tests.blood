@@ -137,3 +137,14 @@ test "a missing program is reported, not waited for" {
         nib.app.Slot.end(slot.into_inner())
     }
 }
+
+test "commands may not write what another program runs later" {
+    let s = nib.app.settings_for("/w", "/t")
+    for p in [".git", ".envrc", ".vscode", ".github/workflows"] { assert s.contains("\"//w/$p\"") && s.contains("\"//w/**/$p\"") }
+    assert s.contains("\"enabled\":true") && s.contains("\"allowUnsandboxedCommands\":false")
+}
+
+test "the second click of a double click chooses no level" {
+    let s = nib.app.State { trusting: true, trusting_ms: 10_000 }
+    assert !s.may_trust(10_200) && s.may_trust(10_700)
+}

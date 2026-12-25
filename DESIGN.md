@@ -31,7 +31,7 @@ With Reduce Motion on, each state must still be readable from its still pose.
 
 ## Layout
 
-- **Icons for actions, words for meaning.** An action everyone knows is an SF Symbol. Its name appears when the pointer rests on it, and a screen reader always has it. Allow and Deny stay words, because a mistaken icon would cost something there.
+- **Icons for actions, words for meaning.** An action everyone knows is an SF Symbol. Its name appears when the pointer rests on it, and a screen reader always has it. Allow and Deny stay words, because a mistaken icon would cost something there. So do the levels of trust, and any level but the first is marked while it lasts.
 - **One thing leads on each page:** the time, the reply, the question, or Nib in the maker. It is the largest or the whitest. Everything around it is quieter.
 - **Groups are cards** of `#161616` with 16 point corners. The next request is one card: its words, files, folder, voice and send button.
 - **Space comes in steps of four.** Pages have 20 points at the sides and 12 between groups. Things in a group sit 4 to 8 apart.
@@ -43,12 +43,12 @@ With Reduce Motion on, each state must still be readable from its still pose.
 
 ## Website
 
-- **The page is the Mac.** Its top edge has the notch, and the app opens out of it. Every feature hangs from the top edge of its own screen, so no bar has to stay there.
+- **The page is the Mac, and its notch is the way around.** The bar at the top goes into the notch on the way down. Then the notch says where you are, shows who belongs there, and opens to every part. Over a picture of the app it becomes the notch of that app.
 - **One feature, one screen, one color, one character.** The ground is the ink of another character, so the one on it stands out. The first screen is white, and the faces and the end are black.
-- **All six take part.** Each moves into the notch at the start in turn, and all come up at the end when one is poked.
+- **All six take part.** They sit on the first headline, and one lives in the notch. Press another and they change places. All come up at the end when one is poked.
+- **Nothing plays by itself on the first screen,** apart from the one who moves in.
 - **As few words as the picture needs.** A heading, and at most one line. No labels, no dates.
 - **The app is shown only as it is:** films and pictures of the real one, never a drawing of it.
-- **The bar** is frosted without an edge, leaves on the way down and comes back on the way up.
 
 ## Motion
 

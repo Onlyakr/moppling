@@ -1,0 +1,148 @@
+---
+import Pause from "@phosphor-icons/core/assets/fill/pause-fill.svg";
+import Play from "@phosphor-icons/core/assets/fill/play-fill.svg";
+import Monster from "./Monster.astro";
+import { SCREENS } from "../lib/screens";
+import type { Look } from "../lib/monster";
+type Props = { home: boolean; look: Look };
+const { home, look } = Astro.props;
+---
+<header class="top" id="notch" data-look={look.name}>
+  <nav class="side left" aria-label="Main">
+    <a class="brand" href="/">Nib</a>
+    <a class="wide" href="/#jobs">What it does</a>
+    <a class="wide" href="/#asks">How it asks</a>
+  </nav>
+  <div class="side right">
+    {home && <button type="button" class="motion" aria-pressed="false" aria-label="Pause all motion"><Pause class="when-on" aria-hidden="true" /><Play class="when-off" aria-hidden="true" /></button>}
+    <a class="get" href="/download">Download</a>
+  </div>
+  <div class="island">
+    <button type="button" class="ears" aria-expanded="false" aria-controls="menu" aria-label="Menu">
+      <span class="who" style={home ? "visibility:hidden" : undefined}><Monster look={look} /></span><span class="where" aria-hidden="true"></span>
+    </button>
+    <nav id="menu" aria-label="Everything" inert>
+      <ul>
+        {SCREENS.map((s) => <li><a href={`/#${s.id}`} data-id={s.id}><span class="face"><Monster look={s.look} /></span>{s.name}</a></li>)}
+      </ul>
+      <div class="foot">
+        <a class="get" href="/download">Download</a>
+        <a href="/privacy">Privacy</a>
+        {home && <button type="button" class="motion" aria-pressed="false" aria-label="Pause all motion"><Pause class="when-on" aria-hidden="true" /><Play class="when-off" aria-hidden="true" /></button>}
+      </div>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .top { --shut: 230px; position: fixed; inset: 0 0 auto; z-index: 10; height: 52px; font-size: 15px; pointer-events: none; }
+  .side { position: absolute; top: 0; height: 100%; display: flex; align-items: center; gap: 4px; transition: translate .4s var(--out), scale .4s var(--out), opacity .22s, visibility 0s; }
+  .left { left: max(16px, 1.6vw); }
+  .right { right: max(16px, 1.6vw); }
+  .side > * { pointer-events: auto; }
+  .side a:not(.get) { padding: 9px 10px; text-decoration: none; border-radius: 10px; }
+  .side .wide:hover { text-decoration: underline; }
+  .brand { font-size: 18px; font-weight: 650; letter-spacing: -.02em; }
+  .get { font-weight: 550; text-decoration: none; padding: 7px 15px; border-radius: 18px; background: #0a0a0a; color: #fff; transition: scale .14s var(--out); }
+  .get:active { scale: .97; }
+  .motion { width: 40px; height: 40px; display: grid; place-items: center; }
+  .motion :global(svg) { width: 14px; height: 14px; fill: currentColor; }
+  :global(.paused) .when-on, :global(html:not(.paused)) .when-off { display: none; }
+  /* On the way down the bar goes into the notch, and the notch leads everywhere. */
+  .in .side { opacity: 0; scale: .5; visibility: hidden; transition: translate .4s var(--out), scale .4s var(--out), opacity .22s, visibility 0s .3s; }
+  .in .left { translate: calc(50vw - 100% - 40px) -8px; }
+  .in .right { translate: calc(-50vw + 100% + 40px) -8px; }
+
+  /* The size and pace of the app's own island. */
+  .island { position: absolute; top: 0; left: 50%; width: var(--shut); height: 36px; margin-left: calc(var(--shut) / -2); background: #000; color: #fff; border-radius: 0 0 14px 14px; overflow: hidden; pointer-events: auto; transition: width .24s var(--out), height .24s var(--out), margin .24s var(--out), border-radius .24s, box-shadow .2s; }
+  .ears { position: absolute; inset: 0 0 auto; height: 36px; width: 100%; padding: 0 14px 0 9px; display: flex; justify-content: space-between; align-items: center; }
+  .ears:focus-visible { outline-offset: -4px; border-radius: 14px; }
+  .who { width: 34px; }
+  .where { font-size: 13px; font-weight: 550; color: #b9b9b9; }
+  #menu { position: absolute; top: 40px; left: 50%; width: min(400px, 100vw - 16px); translate: -50%; padding: 6px 12px 14px; opacity: 0; transition: opacity .1s; }
+  ul { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+  li a { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 10px; border-radius: 14px; font-size: 17px; font-weight: 550; text-decoration: none; }
+  li a:hover, li a[aria-current] { background: #262626; }
+  .face { width: 36px; flex: none; }
+  .foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 0 4px; }
+  .foot a:not(.get) { padding: 9px 12px; text-decoration: none; color: #b9b9b9; }
+  .foot a:not(.get):hover { color: #fff; }
+  .foot .get { background: #fff; color: #0a0a0a; }
+  .foot .motion { margin-left: auto; }
+  .open .island { width: min(400px, 100vw - 16px); height: 266px; margin-left: calc(min(400px, 100vw - 16px) / -2); border-radius: 0 0 32px 32px; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 24px 60px -20px rgb(0 0 0 / .5); transition-duration: .32s; }
+  .open #menu { opacity: 1; transition: opacity .18s .1s; }
+  @media (max-width: 899px) { .wide { display: none; } }
+  @media (max-width: 599px) { .top { --shut: 190px; } .side .get { display: none; } .left { left: 10px; } .right { right: 4px; } }
+  @media (prefers-reduced-motion: reduce) { .top * { transition: none !important; } }
+</style>
+
+<script>
+  import { all, SCREENS, startOf } from "../lib/screens";
+  import { monster, PRESETS } from "../lib/monster";
+  import { gaze } from "../lib/gaze";
+  import { chosen } from "../lib/chosen";
+
+  const top = document.querySelector<HTMLElement>("#notch")!;
+  const island = top.querySelector<HTMLElement>(".island")!;
+  const ears = top.querySelector<HTMLButtonElement>(".ears")!;
+  const seat = top.querySelector<HTMLElement>(".who")!;
+  const who = seat.querySelector<HTMLElement>(".monster-box")!;
+  const where = top.querySelector<HTMLElement>(".where")!;
+  const menu = top.querySelector<HTMLElement>("#menu")!;
+  const links = [...menu.querySelectorAll<HTMLAnchorElement>("[data-id]")];
+  const sides = [...top.querySelectorAll<HTMLElement>(".side")];
+  let shown = top.dataset.look!;
+  let due = false;
+
+  function settle() {
+    due = false;
+    const inside = scrollY > 60;
+    top.classList.toggle("in", inside);
+    for (const s of sides) s.inert = inside;
+    // Later screens slide over earlier ones, so the last one that has come up counts.
+    const now = all().filter((s) => s.getBoundingClientRect().top <= innerHeight * .4).at(-1);
+    const screen = SCREENS.find((s) => s.id === now?.id);
+    where.textContent = screen?.name ?? "";
+    ears.setAttribute("aria-label", screen ? `${screen.name}. Menu` : "Menu");
+    for (const a of links) if (a.dataset.id === screen?.id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    const name = screen?.look.name ?? chosen.name ?? top.dataset.look!;
+    seat.style.visibility = !screen && chosen.name === "" ? "hidden" : "";
+    if (name !== shown && name) { shown = name; who.innerHTML = monster(PRESETS.find((p) => p.name === name)!); gaze(); }
+  }
+  const soon = () => { if (!due) { due = true; requestAnimationFrame(settle); } };
+  addEventListener("scroll", soon, { passive: true });
+  addEventListener("resize", soon);
+  chosen.addEventListener("change", settle);
+  settle();
+
+  let leave = 0;
+  function open(on: boolean) {
+    clearTimeout(leave);
+    top.classList.toggle("open", on);
+    ears.setAttribute("aria-expanded", String(on));
+    menu.inert = !on;
+    if (on) gaze();
+  }
+  const isOpen = () => top.classList.contains("open");
+  // A mouse has opened it by coming near, so its click must not close it.
+  ears.addEventListener("click", (e) => open((e as PointerEvent).pointerType === "mouse" || !isOpen()));
+  island.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") open(true); });
+  island.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") leave = window.setTimeout(() => open(false), 220); });
+  island.addEventListener("focusout", (e) => { if (e.relatedTarget && !island.contains(e.relatedTarget as Node)) open(false); });
+  document.addEventListener("pointerdown", (e) => { if (!island.contains(e.target as Node)) open(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { open(false); ears.focus(); } });
+
+  // A screen that sticks is always "in view" for the browser, so Nib finds the way itself.
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>("a[href*='#']");
+    const to = a && a.pathname === location.pathname && document.getElementById(a.hash.slice(1));
+    if (!to || !all().includes(to) || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    open(false);
+    history.pushState(null, "", a.hash);
+    scrollTo({ top: startOf(to) });
+    to.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+  });
+  const start = location.hash && document.getElementById(location.hash.slice(1));
+  if (start && all().includes(start)) scrollTo({ top: startOf(start), behavior: "instant" });
+</script>

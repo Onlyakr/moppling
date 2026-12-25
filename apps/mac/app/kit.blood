@@ -32,7 +32,7 @@ const TOUCH: ui.Transition = .Curve(ui.motion.Spring { duration: 0.14, bounce: 0
 @derive(Copy, Eq) pub enum Face { Plain, Soft, Chosen, Solid }
 
 /// Ground at rest, under the pointer and pressed, then the ink.
-fn Face.colors(f: Face) -> (ui.Color, u32, u32, u32) {
+pub fn Face.colors(f: Face) -> (ui.Color, u32, u32, u32) {
     match f {
         .Plain => (ui.Color.clear(), CHIP, CHIP_HOVER, MUTED)
         .Soft => (rgb(CHIP), CHIP_HOVER, 0x4a4a4au32, TEXT)

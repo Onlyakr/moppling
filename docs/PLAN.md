@@ -13,7 +13,8 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **8. After the owner's first look.** [Evidence](evidence/m8.md). The maker in steps, files and pictures, a recorded shortcut.
 - [x] **9. A chat that is easy to follow.** [Evidence](evidence/m9.md). Who said what, many-line requests, and a turn that flows into the next.
 - [x] **10. A website.** [Evidence](evidence/m10.md). One repository for the app and the site, then a page that shows recordings of the real app, with a privacy page beside it. Publishing it waits for the owner.
-- [ ] **11. Codex as a second agent.** What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
+- [x] **11. Levels of trust.** [Evidence](evidence/m11.md). Ask first, Edit files and Auto, asked for by the owner.
+- [ ] **12. Codex as a second agent.** What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## Security audit skill
 
@@ -65,6 +66,7 @@ Only a person can check these. Open `build/Nib.app` from Finder first, so that m
 - **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nib keeps only ids and titles. Claude still knows what was said.
 - **The owner records the shortcut.** Nib names keys by position, so they work the same in a Thai layout. It refuses one that every app needs, such as Command C or Option Left, and keeps the old one when macOS refuses the new one. While it records, Nib sees only keys that macOS sends to Nib anyway.
 - **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
+- **Nib answers for the owner at a higher level of trust,** instead of telling Claude Code to skip its questions. So every call still passes Nib's own checks.
 - **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
 - **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.
 - **Nib does not work in a folder that holds Nib or Claude Code**, because an allowed command could replace the program that asks.

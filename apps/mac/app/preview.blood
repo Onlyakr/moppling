@@ -68,6 +68,12 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
     }
     if name == "settings" { s.model.page = .Settings }
     if name == "recording" { s.model.page = .Settings; s.recording = true; s.held = "⌃⌥" }
+    if name == "trust" || name == "auto" {
+        s.model.page = .Chat
+        s.model.folder = .Some("/w/งานออกแบบ ปี 2026")
+        s.model.trust = .Auto
+        s.trusting = name == "trust"
+    }
     if name == "folder" { s.model.page = .Chat; s.model.folder = .Some("/w/งานออกแบบ ปี 2026") }
     s.thread.show(s.model)
     s.settle(1000, now)

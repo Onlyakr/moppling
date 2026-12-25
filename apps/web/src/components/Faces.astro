@@ -1,7 +1,7 @@
 ---
 import { monster, FACES } from "../lib/monster";
 ---
-<section class="faces" data-dark aria-labelledby="faces-title">
+<section class="faces" id="faces" aria-labelledby="faces-title">
   <h2 id="faces-title">One look is enough.</h2>
   <ul>
     {FACES.map((f, i) => <li><button type="button" class="face-name" aria-pressed={i === 0 ? "true" : "false"}>{f.name}</button></li>)}

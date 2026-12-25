@@ -48,6 +48,9 @@ pub struct State {
     pub keys_trouble: str = ""
     /// Where the owner is in the maker.
     pub step: Step = .Character
+    pub trusting: bool = false
+    /// When the choices came up, in the place of the button that brought them.
+    pub trusting_ms: u64 = 0
     /// Monotonic, for motion.
     pub now_ms: u64 = 0
     /// Wall clock, and local midnight before it.
@@ -133,6 +136,8 @@ pub enum Act {
     /// Starts or ends the recording of a shortcut.
     Record
     Dress(Step)
+    /// Opens or closes the choice of what Nib may do without asking.
+    Trusting(bool)
     /// The pointer is on this icon, or on none.
     Point(u64)
     /// It has rested there.
@@ -280,6 +285,9 @@ pub fn State.registered(mut s: State, k: nib.Shortcut, ok: bool) -> Option<nib.M
     s.bind = tried
     .None
 }
+
+/// The second click of a double click on the button would land on a choice.
+pub fn State.may_trust(s: State, wall: u64) -> bool { nib.since(wall, s.trusting_ms) >= nib.TOO_SOON_MS }
 
 /// Send takes the place of Stop when words come back, and a second click was still meant for Stop.
 pub fn State.may_send(s: State, wall: u64) -> bool { nib.since(wall, s.stopped_ms) >= nib.TOO_SOON_MS }

@@ -15,10 +15,10 @@ import settings from "../assets/settings.png";
   <Hero />
   <Demo />
   <Faces />
-  <Stage title="It asks first." line="No answer means no." ground="#3f7bff" look={CAST.REX} shot={ask} alt="Nib asks “Create summary.md?”, shows the lines it will write, and offers Deny and Allow." />
-  <Stage title="Skip the bad song." ground="#ffc93c" look={CAST.OTTO} shot={music} alt="The timer at 18:42 with a Spotify song under it, and today's tasks." />
-  <Stage title="Ask in any language." ground="#b4e033" look={CAST.FIG} shot={thai} alt="A request for three easy lunches in Thai, and Claude's answer in Thai." />
-  <Stage title="Call it from any app." ground="#b79cff" look={CAST.MOSS} shot={settings} alt="Settings, with the shortcut Control Option N, the language, sounds and opening at login." />
+  <Stage id="asks" title="It asks first." line="No answer means no." ground="#3f7bff" look={CAST.REX} shot={ask} alt="Nib asks “Create summary.md?”, shows the lines it will write, and offers Deny and Allow." />
+  <Stage id="music" title="Skip the bad song." ground="#ffc93c" look={CAST.OTTO} shot={music} alt="The timer at 18:42 with a Spotify song under it, and today's tasks." />
+  <Stage id="languages" title="Ask in any language." ground="#b4e033" look={CAST.FIG} shot={thai} alt="A request for three easy lunches in Thai, and Claude's answer in Thai." />
+  <Stage id="shortcut" title="Call it from any app." ground="#b79cff" look={CAST.MOSS} shot={settings} alt="Settings, with the shortcut Control Option N, the language, sounds and opening at login." />
   <End slot="after" />
 </Page>
 
@@ -33,12 +33,11 @@ import settings from "../assets/settings.png";
 <script>
   import { alive } from "../lib/alive";
   import { PRESETS } from "../lib/monster";
+  import { startOf } from "../lib/screens";
   // The next screen may lie over what the keyboard reaches, and the browser does not see that. Go to where its own screen is on top.
-  const screens = [...document.querySelectorAll<HTMLElement>("main > section")];
   for (const s of document.querySelectorAll<HTMLElement>(".faces, .stage")) s.addEventListener("focusin", (e) => {
     if (!(e.target as Element).matches(":focus-visible")) return;
-    const start = screens.slice(0, screens.indexOf(s)).reduce((y, x) => y + x.offsetHeight, 0);
-    if (s.offsetHeight <= innerHeight) scrollTo({ top: start, behavior: "instant" });
+    if (s.offsetHeight <= innerHeight) scrollTo({ top: startOf(s), behavior: "instant" });
   });
 
   for (const b of document.querySelectorAll<HTMLElement>(".stage .poke")) alive(b, PRESETS.find((p) => p.name === b.dataset.name)!);
