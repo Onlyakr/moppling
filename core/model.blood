@@ -350,13 +350,18 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
         }
         .Using { tool, what } => m.run = .Working { what: if what == "" { tool } else { "$tool $what" } }
         .Over { ok, note } => if ok {
+            m.deny(mut out)
             if note != "" && (m.chat.len() == 0 || m.chat[m.chat.len() - 1].who != .Nib) { m.chat.push(Entry { who: .Nib, text: note }) }
             m.run = .Closing { asked: now }
             m.happy_until = now + HAPPY_MS
             let said = if m.chat.len() > 0 { clip(m.chat[m.chat.len() - 1].text, 300) } else { "" }
             out.push(.Announce("Nib replied. $said"))
             m.play(.Done, mut out)
-        } else { m.fail(if note == "" { "Something went wrong." } else { note }, now, mut out) }
+        } else {
+            m.fail(if note == "" { "Something went wrong." } else { note }, now, mut out)
+            // Its process may still run, so it is watched to its end like any other.
+            m.run = .Closing { asked: now }
+        }
     }
 }
 

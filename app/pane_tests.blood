@@ -4,7 +4,7 @@ namespace nib.app.pane_tests
 fn joined(lines: Vec<str>) -> str { std.text.join(lines, "") }
 
 test "wrapping loses nothing, whatever the text holds" {
-    provide { nib.mac.Native, nib.mac.Live } {
+    provide { nib.mac.Native, nib.mac.Live, std.sys.Clock.Live } {
         let long: str = ""
         for _i in 0..400u64 { long.push("ผู้ใหญ่ที่ปั๊มน้ำมีน้ำใจ ") }
         for text in ["", "a", "\u{feff}ราคา 5 บาท!", "\u{feff}สวัสดี hello", "👩‍👩‍👧 family 🇹🇭 x", "e\u{301}e\u{301}", "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", long.clone()] {
@@ -12,6 +12,12 @@ test "wrapping loses nothing, whatever the text holds" {
         }
         assert nib.Mac.wrap("one\n\ntwo\n", 420.0, 13.5, false) == ["one", "", "two", ""]
         assert nib.Mac.wrap(long, 420.0, 13.5, false).len() > 20
+        // Half a megabyte on one line takes a moment, not many seconds.
+        let huge: str = ""
+        while huge.len() < 500_000 { huge.push("word น้ำ ") }
+        let before = std.sys.Clock.now()
+        assert joined(nib.Mac.wrap(huge, 420.0, 13.5, false)) == huge
+        assert std.sys.Clock.now() - before < 3_000_000_000
     }
 }
 

@@ -38,6 +38,9 @@ pub extern service Native {
     fn is_link(path: [u8]) -> i32 = "nib_is_link"
 }
 
+/// Bytes of one line that CoreText looks at together. More than any row holds.
+const PIECE: u64 = 4096
+
 /// This Mac.
 pub layer Live: nib.Mac needs { Native } {
     fn adopt_island() -> bool { Native.adopt() == 1 }
@@ -87,10 +90,14 @@ pub layer Live: nib.Mac needs { Native } {
             let from: u64 = 0
             loop {
                 let ends: [u32; 256] = [0u32; 256]
-                let rest = line[from..line.len()]
+                // A piece at a time, or one very long line would be laid out again for every part of it.
+                let stop = line.floor_char_boundary(std.num.min(from + PIECE, line.len()))
+                let rest = line[from..stop]
                 let n = Native.wrap(std.bytes.of_str(rest).view_of(), width, size, if bold { 1 } else { 0 }, mut ends).to_u64()
                 let start: u64 = 0
-                for i in 0..n {
+                // The last line of a piece may go on in the next one, so it waits.
+                let sure = if stop < line.len() && n > 1 { n - 1 } else { n }
+                for i in 0..sure {
                     // A cut inside a character would stop the app, so native offsets are not trusted.
                     let end = line.floor_char_boundary(std.num.min(from + ends[i].to_u64(), line.len())) - from
                     if end > start { out.push(line[from + start..from + end].clone()); start = end }

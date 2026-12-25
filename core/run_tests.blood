@@ -92,6 +92,18 @@ test "a new chat, another chat and another folder need not wait for an answered 
     assert !m.busy() && m.thread == .Some("s") && m.chat.len() == 1
 }
 
+test "a run that ends badly, or ends during a question, is watched to its end" {
+    let m = started("a")
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    let _ = m.on(.Hear(.Over { ok: false, note: "x" }), T0)
+    assert m.mood(T0) == .Oops && m.busy()
+    assert m.on(.Tick, T0 + 10_000).contains(.StopRun(.Kill))
+    let n = started("a")
+    let _ = n.on(.Hear(.Began { session: "s" }), T0)
+    let _ = n.on(.Asked(question()), T0)
+    assert n.on(.Hear(.Over { ok: true, note: "" }), T0).contains(.Reply { id: 7, allow: false }) && n.ask.is_none()
+}
+
 test "long names keep both ends" {
     assert nib.middle("quarterly-report-2026-final.txt", 15) == "quarter…nal.txt"
     assert nib.middle("ผู้ใหญ่ที่ปั๊มน้ำ", 40) == "ผู้ใหญ่ที่ปั๊มน้ำ"
