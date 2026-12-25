@@ -1,0 +1,33 @@
+namespace nib.sound_tests
+
+fn sample(w: Vec<u8>, i: u64) -> i64 {
+    let v = w[44 + i * 2].to_i64() + w[45 + i * 2].to_i64() * 256
+    if v >= 32_768 { v - 65_536 } else { v }
+}
+
+test "each sound is a short, sound WAV file that starts and ends in silence" {
+    let sizes: Vec<u64> = []
+    for c in nib.CUES {
+        let w = c.wav()
+        let n = (w.len() - 44) / 2
+        assert w[0] == 'R' && w[8] == 'W' && w[36] == 'd'
+        assert w[40].to_u64() + w[41].to_u64() * 256 + w[42].to_u64() * 65_536 == n * 2
+        assert n > 22_050 / 4 && n < 22_050
+        assert sample(w, 0) == 0 && std.num.max(sample(w, n - 1), 0 - sample(w, n - 1)) < 40
+        let top: i64 = 0
+        for i in 0..n { top = std.num.max(top, sample(w, i)) }
+        assert top > 3_000 && top < 20_000
+        assert !sizes.contains(w.len())
+        sizes.push(w.len())
+    }
+}
+
+test "sounds follow what happens, and mute silences all of them" {
+    for on in [true, false] {
+        let m = nib.Model { sounds: on }
+        let _ = m.on(.Start("a"), 1_000)
+        let out = m.on(.Tick, 1_000 + nib.FOCUS_MS)
+        assert out.contains(.Play(.FocusOver)) == on
+        assert m.on(.Tick, 1_000 + nib.FOCUS_MS + nib.BREAK_MS).contains(.Play(.BreakOver)) == on
+    }
+}

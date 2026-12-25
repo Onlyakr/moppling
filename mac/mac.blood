@@ -16,6 +16,7 @@ pub extern service Native {
     fn started(pid: u64) -> u64 = "nib_started"
     fn follow_pointer(on: i32) = "nib_follow_pointer"
     fn announce(text: [u8]) = "nib_announce"
+    fn play(wav: [u8]) = "nib_play"
     fn login_state() -> i32 = "nib_login_state"
     fn set_login(on: i32) = "nib_set_login"
     fn wrap(text: [u8], width: f32, size: f32, bold: i32, mut ends: [u32]) -> u32 = "nib_wrap"
@@ -91,6 +92,7 @@ pub layer Live: nib.Mac needs { Native } {
         }
         out
     }
+    fn play(wav: Vec<u8>) { Native.play(wav.view_of()) }
     fn login() -> nib.Login { match Native.login_state() { 0 => .Off, 1 => .On, 2 => .Waiting, _ => .Unavailable } }
     fn set_login(on: bool) { Native.set_login(if on { 1 } else { 0 }) }
     fn announce(text: str) { Native.announce(std.bytes.of_str(text).view_of()) }

@@ -56,6 +56,7 @@ pub struct Model {
     /// The owner is choosing a folder in a macOS panel.
     pub choosing: bool = false
     pub login: Login = .Off
+    pub sounds: bool = true
     pub shortcut: Shortcut = Shortcut {}
     /// Whether macOS accepted the shortcut.
     pub shortcut_ok: bool = true
@@ -74,6 +75,7 @@ pub enum Msg {
     Wear(Look)
     /// Any random number picks a look.
     Surprise(u64)
+    SetSounds(bool)
     /// Turns opening at login on or off.
     SetLogin(bool)
     /// What macOS says about it now.
@@ -118,7 +120,7 @@ pub enum Msg {
 
 /// Work for the outside world, in order.
 @derive(Eq, Show)
-pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut), PickFolder, SetLogin(bool), Reply { id: u64, allow: bool }, ShowIsland }
+pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut), PickFolder, SetLogin(bool), Play(Cue), Reply { id: u64, allow: bool }, ShowIsland }
 
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
@@ -162,6 +164,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Show(p) => m.page = p
         .Wear(k) => { m.look = k; out.push(.SaveState) }
         .Surprise(n) => { m.look = Look.pick(n); out.push(.SaveState) }
+        .SetSounds(on) => { m.sounds = on; out.push(.SaveState); m.play(.Done, mut out) }
         .SetLogin(on) => out.push(.SetLogin(on))
         .LoginIs(l) => m.login = l
         .Bind(k) => { m.shortcut = k; out.push(.BindShortcut(k)); out.push(.SaveState) }
@@ -224,6 +227,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .LeaveFolder => if m.run is .None { m.work_in(.None, mut out) }
         .Asked(a) => if m.run is .None | .Stopping { .. } || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else {
             out.push(.Announce("Nib needs you. ${a.title}"))
+            m.play(.NeedsYou, mut out)
             m.ask = .Some(Ask { since: now, ..a })
             if !m.open { m.open = true; out.push(.ShowIsland) }
         }
@@ -330,9 +334,12 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
             m.happy_until = now + HAPPY_MS
             let said = if m.chat.len() > 0 { clip(m.chat[m.chat.len() - 1].text, 300) } else { "" }
             out.push(.Announce("Nib replied. $said"))
+            m.play(.Done, mut out)
         } else { m.fail(if note == "" { "Something went wrong." } else { note }, now, mut out) }
     }
 }
+
+fn Model.play(m: Model, c: Cue, mut out: Vec<Order>) { if m.sounds { out.push(.Play(c)) } }
 
 fn Model.over(mut m: Model, who: Who, text: str) {
     m.run = .None
@@ -342,6 +349,7 @@ fn Model.over(mut m: Model, who: Who, text: str) {
 fn Model.fail(mut m: Model, why: str, now: u64, mut out: Vec<Order>) {
     m.over(.Note, why)
     m.sad_until = now + SAD_MS
+    m.play(.Oops, mut out)
     out.push(.Announce("That didn't work. $why"))
 }
 
@@ -400,9 +408,11 @@ fn Model.catch_up(mut m: Model, now: u64) -> Vec<Order> {
             m.timer = Timer.start(.Break, ends)
             m.happy_until = ends + HAPPY_MS
             out.push(.Announce("Focus finished. Take a break"))
+            m.play(.FocusOver, mut out)
         } else {
             m.timer = .Off
             out.push(.Announce("Break finished"))
+            m.play(.BreakOver, mut out)
         }
         out.push(.SaveState)
     }

@@ -34,6 +34,8 @@ pub service Mac {
     /// Breaks `text` into lines no wider than `width` points, between words in any language.
     fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> from {}
     fn login() -> Login
+    /// Plays a WAV file held in memory.
+    fn play(wav: Vec<u8>)
     fn set_login(on: bool)
     /// Says `text` to a screen reader.
     fn announce(text: str)

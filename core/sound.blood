@@ -1,0 +1,60 @@
+/// Nib's own short sounds, made from a few notes each.
+namespace nib
+
+@derive(Copy, Eq, Show) pub enum Cue { FocusOver, BreakOver, NeedsYou, Done, Oops }
+
+pub const CUES: [Cue; 5] = [.FocusOver, .BreakOver, .NeedsYou, .Done, .Oops]
+
+@derive(Copy) struct Note { hz: f32, at_ms: u64, ms: u64 }
+
+const RATE: u64 = 22_050
+/// Loud enough to notice, quiet enough for an office.
+const LOUDNESS: f32 = 0.22
+const TAU: f32 = 6.2831855
+
+fn notes(c: Cue) -> Vec<Note> {
+    match c {
+        .FocusOver => [Note { hz: 523.25, at_ms: 0, ms: 420 }, Note { hz: 659.25, at_ms: 130, ms: 420 }, Note { hz: 783.99, at_ms: 260, ms: 700 }]
+        .BreakOver => [Note { hz: 659.25, at_ms: 0, ms: 300 }, Note { hz: 523.25, at_ms: 150, ms: 500 }]
+        .NeedsYou => [Note { hz: 880.0, at_ms: 0, ms: 160 }, Note { hz: 880.0, at_ms: 190, ms: 320 }]
+        .Done => [Note { hz: 587.33, at_ms: 0, ms: 200 }, Note { hz: 880.0, at_ms: 100, ms: 380 }]
+        .Oops => [Note { hz: 311.13, at_ms: 0, ms: 240 }, Note { hz: 233.08, at_ms: 170, ms: 420 }]
+    }
+}
+
+/// The sound as a 16-bit mono WAV file.
+pub fn Cue.wav(c: Cue) -> Vec<u8> {
+    let list = notes(c)
+    let length: u64 = 0
+    for n in list { length = std.num.max(length, (n.at_ms + n.ms) * RATE / 1000) }
+    let mix: Vec<f32> = Vec.filled(length, 0.0f32)
+    for n in list {
+        let (from, count) = (n.at_ms * RATE / 1000, n.ms * RATE / 1000)
+        for i in 0..count {
+            let t = i.to_f32() / RATE.to_f32()
+            let left = 1.0 - i.to_f32() / count.to_f32()
+            // A quick start without a click, then a fall to nothing, like a struck bar.
+            let shape = std.num.min(i.to_f32() / 110.0, 1.0) * left * left * left
+            mix[from + i] += (std.f32.sin(TAU * n.hz * t) + 0.25 * std.f32.sin(TAU * 2.0 * n.hz * t)) * shape * LOUDNESS
+        }
+    }
+    let out = std.bytes.Bytes.with_capacity(44 + length * 2)
+    let data = (length * 2).to_u32()
+    out.push_str("RIFF")
+    out.push_u32_le(36 + data)
+    out.push_str("WAVEfmt ")
+    out.push_u32_le(16)
+    out.push_u16_le(1)
+    out.push_u16_le(1)
+    out.push_u32_le(RATE.to_u32())
+    out.push_u32_le((RATE * 2).to_u32())
+    out.push_u16_le(2)
+    out.push_u16_le(16)
+    out.push_str("data")
+    out.push_u32_le(data)
+    for x in mix {
+        let v = (std.num.clamp(x, -1.0, 1.0) * 32_767.0).to_i32()
+        out.push_u16_le((v & 0xffff).to_u16())
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
