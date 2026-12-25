@@ -3,10 +3,19 @@ namespace nib.app.preview
 
 /// Invented states, one per screen worth looking at.
 pub fn scene(name: str) -> nib.app.State {
-    let s = nib.app.State { notch: nib.Notch { width: 208.0, height: 37.5 }, ready: true, now_ms: 1000 }
+    let s = nib.app.State { notch: nib.Notch { width: 208.0, height: 37.5 }, ready: true }
     if name != "closed" { s.model.open = true }
     if name == "look" { s.model.page = .Look }
-    s.settle(1000)
+    let now: u64 = 40_000_000
+    if name == "focus" || name == "paused" || name == "closed" {
+        s.model.stretches = [
+            nib.Stretch { task: "Write the report", start: 10_000_000, end: 14_500_000 }
+            nib.Stretch { task: "อ่านหนังสือ เรื่องน้ำใจที่ยิ่งใหญ่", start: 20_000_000, end: 21_500_000 }
+        ]
+        let _ = s.model.on(.Start("ซื้อปั๊มน้ำ กตัญญู ผู้ใหญ่"), now - 378_000)
+    }
+    if name == "paused" { let _ = s.model.on(.Pause, now) }
+    s.settle(1000, now)
     s
 }
 

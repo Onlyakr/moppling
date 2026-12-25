@@ -10,6 +10,9 @@ pub extern service Native {
     fn reduce_motion() -> i32 = "nib_reduce_motion"
     fn wake_fd() -> i32 = "nib_wake_fd"
     fn drain() = "nib_drain"
+    fn follow_pointer(on: i32) = "nib_follow_pointer"
+    fn announce(text: [u8]) = "nib_announce"
+    fn private_dir(path: [u8]) -> i32 = "nib_private_dir"
 }
 
 /// This Mac.
@@ -29,4 +32,9 @@ pub layer Live: nib.Mac needs { Native } {
     fn reduce_motion() -> bool { Native.reduce_motion() == 1 }
     fn wake_fd() -> i32 { Native.wake_fd() }
     fn drain() { Native.drain() }
+    fn follow_pointer(on: bool) { Native.follow_pointer(if on { 1 } else { 0 }) }
+    fn announce(text: str) { Native.announce(std.bytes.of_str(text).view_of()) }
 }
+
+/// Makes `path` a real folder only the owner can open. False when it cannot be one.
+pub fn private_dir(path: str) -> bool needs { Native } { Native.private_dir(std.bytes.of_str(path).view_of()) == 1 }

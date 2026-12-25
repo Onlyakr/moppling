@@ -1,12 +1,12 @@
 /// What a character is made of. The parts and their names come from `design/character-sheet.html`.
 namespace nib
 
-@derive(Copy, Eq, Show) pub enum Shape { Nub, Pebble, Arch, Fin, Crown, Loaf }
-@derive(Copy, Eq, Show) pub enum Eyes { Pill, Dot, Wide, Big, One }
-@derive(Copy, Eq, Show) pub enum Ink { Tomato, Butter, Lime, Cobalt, Lilac, Bone }
-@derive(Copy, Eq, Show) pub enum Extra { None, Headphones, Beanie, Antenna }
+@derive(Copy, Eq, Show, std.Json) pub enum Shape { Nub, Pebble, Arch, Fin, Crown, Loaf }
+@derive(Copy, Eq, Show, std.Json) pub enum Eyes { Pill, Dot, Wide, Big, One }
+@derive(Copy, Eq, Show, std.Json) pub enum Ink { Tomato, Butter, Lime, Cobalt, Lilac, Bone }
+@derive(Copy, Eq, Show, std.Json) pub enum Extra { None, Headphones, Beanie, Antenna }
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, std.Json)
 pub struct Look {
     pub shape: Shape = .Nub
     pub eyes: Eyes = .Pill

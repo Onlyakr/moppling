@@ -1,0 +1,79 @@
+/// The focus timer. It keeps instants, never a countdown, so sleep and restarts cannot drift it.
+/// Every instant is wall-clock milliseconds since 1970.
+namespace nib
+
+pub const FOCUS_MS: u64 = 1_500_000
+pub const BREAK_MS: u64 = 300_000
+
+@derive(Copy, Eq, Show, std.Json) pub enum Kind { Focus, Break }
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Timer {
+    Off
+    Running { kind: Kind, from: u64, ends: u64 }
+    Paused { kind: Kind, left: u64 }
+}
+
+/// One unbroken stretch of focus. A pause ends one and starts another.
+@derive(Eq, Show, std.Json)
+pub struct Stretch { pub task: str, pub start: u64, pub end: u64 }
+
+/// `a - b`, or zero. The wall clock can be set back, so an earlier instant may read as later.
+pub fn since(a: u64, b: u64) -> u64 { if a > b { a - b } else { 0 } }
+
+pub fn Kind.length(k: Kind) -> u64 { match k { .Focus => FOCUS_MS, .Break => BREAK_MS } }
+
+pub fn Timer.start(k: Kind, now: u64) -> Timer { .Running { kind: k, from: now, ends: now + k.length() } }
+
+pub fn Timer.left(t: Timer, now: u64) -> u64 {
+    match t {
+        .Off => 0
+        .Running { kind, ends, .. } => std.num.min(since(ends, now), kind.length())
+        .Paused { left, .. } => left
+    }
+}
+
+pub fn Timer.kind(t: Timer) -> Option<Kind> {
+    match t { .Off => .None, .Running { kind, .. } => .Some(kind), .Paused { kind, .. } => .Some(kind) }
+}
+
+/// The focus stretch a running timer has covered by `now`, if it has covered any.
+pub fn Timer.covered(t: Timer, task: str, now: u64) -> Option<Stretch> {
+    if t is .Running { kind: .Focus, from, ends } {
+        let end = std.num.min(now, ends)
+        if end > from { return .Some(Stretch { task: task.clone(), start: from, end }) }
+    }
+    .None
+}
+
+/// `24:59`. A part of a second still counts, so a new timer reads `25:00`.
+pub fn clock(ms: u64) -> str {
+    let s = (ms + 999) / 1000
+    let (m, r) = (s / 60, s % 60)
+    if r < 10 { "$m:0$r" } else { "$m:$r" }
+}
+
+/// `45m`, `1h 05m`, or `<1m`.
+pub fn duration(ms: u64) -> str {
+    let m = ms / 60_000
+    if m == 0 { return "<1m" }
+    if m < 60 { return "${m}m" }
+    let r = m % 60
+    if r < 10 { "${m / 60}h 0${r}m" } else { "${m / 60}h ${r}m" }
+}
+
+@derive(Eq, Show) pub struct Total { pub task: str, pub ms: u64 }
+
+/// Focus per task since `day_start`, longest first. A stretch over midnight counts only its later part.
+pub fn totals(stretches: Vec<Stretch>, day_start: u64) -> Vec<Total> {
+    let out: Vec<Total> = []
+    for s in stretches {
+        let ms = since(s.end, std.num.max(s.start, day_start))
+        if ms == 0 { continue }
+        let found = false
+        for t in mut out { if t.task == s.task { t.ms += ms; found = true } }
+        if !found { out.push(Total { task: s.task.clone(), ms }) }
+    }
+    out.sort_by({ (a: Total, b: Total) -> Ordering => b.ms.cmp(a.ms) })
+    out
+}

@@ -1,0 +1,35 @@
+/// The whole app without a window: real messages, real drawing, a pretend Mac.
+namespace nib.app.screen_tests
+
+layer QuietMac: nib.Mac {
+    fn adopt_island() -> bool { true }
+    fn take_keys(_on: bool) {}
+    fn notch() -> nib.Notch { nib.Notch { width: 208.0, height: 37.5 } }
+    fn pointer() -> nib.Pt { nib.Pt { x: 0.0, y: 0.0 } }
+    fn reduce_motion() -> bool { false }
+    fn announce(_text: str) {}
+    fn wake_fd() -> i32 { -1 }
+    fn follow_pointer(_on: bool) {}
+    fn drain() {}
+}
+
+test "opening puts the keyboard in the task field, and Enter starts the timer" {
+    provide { QuietMac, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
+        std.sys.Fs.make_dir_all("/nib")?
+        let s = nib.app.State { notch: nib.Mac.notch() }
+        s.settle(0, 0)
+        let w = ui.Scene.open<nib.app.Act>(1024, 470.0, 400.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+        w.input_with(mut s, .Activate { id: ui.key("root").child("island").child("closed").child("open") }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        assert s.model.open
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+        assert Option.Some(w.focused()) == s.field()
+        w.input_with(mut s, .Commit { text: "เขียนรายงาน" }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        assert s.draft.value == "เขียนรายงาน"
+        w.input_with(mut s, .Key { key: .Enter }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        assert s.model.task == "เขียนรายงาน" && s.model.timer.kind() == .Some(.Focus)
+        w.input_with(mut s, .Key { key: .Escape }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        assert !s.model.open
+    }
+}

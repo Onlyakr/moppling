@@ -1,0 +1,52 @@
+/// The files Nib keeps, as text. Each carries a version, and one Nib cannot read is set aside, never overwritten.
+namespace nib
+
+pub const STATE_FILE: str = "state.json"
+pub const STRETCHES_FILE: str = "sessions.json"
+const VERSION: u64 = 1
+
+@derive(std.Json)
+pub struct SavedState { version: u64 = VERSION, look: Look = Look {}, task: str = "", timer: Timer = .Off }
+
+@derive(std.Json)
+pub struct SavedStretches { version: u64 = VERSION, sessions: Vec<Stretch> = [] }
+
+pub fn Model.state_text(m: Model) -> str { std.json.encode(SavedState { look: m.look, task: m.task.clone(), timer: m.timer }) }
+
+pub fn Model.stretches_text(m: Model) -> str { std.json.encode(SavedStretches { sessions: m.stretches.clone() }) }
+
+/// Both report whether they understood the text.
+pub fn Model.load_state(mut m: Model, text: str) -> bool {
+    let saved = try { std.json.decode<SavedState>(text)? } catch { std.json.Bad { .. } => return false }
+    if saved.version != VERSION { return false }
+    let SavedState { look, task, timer, .. } = move saved
+    m.look = look
+    m.task = move task
+    m.timer = timer
+    true
+}
+
+pub fn Model.load_stretches(mut m: Model, text: str) -> bool {
+    let saved = try { std.json.decode<SavedStretches>(text)? } catch { std.json.Bad { .. } => return false }
+    if saved.version != VERSION { return false }
+    let SavedStretches { sessions, .. } = move saved
+    m.stretches = move sessions
+    true
+}
+
+/// Reads what was saved, then lets time catch up.
+pub fn Model.restore(now: u64) -> Model needs { Store } {
+    let m = Model { touched_ms: now }
+    if Store.load(STATE_FILE) is .Some(text) && !m.load_state(text) { Store.set_aside(STATE_FILE) }
+    if Store.load(STRETCHES_FILE) is .Some(text) && !m.load_stretches(text) { Store.set_aside(STRETCHES_FILE) }
+    for o in m.on(.Tick, now) { m.save(o) }
+    // Nobody was there to see it.
+    m.happy_until = 0
+    m
+}
+
+/// Carries out the orders that save, and ignores the rest.
+pub fn Model.save(m: Model, o: Order) needs { Store } {
+    if o == .SaveState { Store.save(STATE_FILE, m.state_text()) }
+    if o == .SaveStretches { Store.save(STRETCHES_FILE, m.stretches_text()) }
+}

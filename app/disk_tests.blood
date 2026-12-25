@@ -1,0 +1,58 @@
+/// The timer and its files together, over an in-memory file system.
+namespace nib.app.disk_tests
+
+const T0: u64 = 1_700_000_000_000
+const MIN: u64 = 60_000
+
+test "a running timer, the look and the sessions survive a restart" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, nib.app.Disk("/nib") } {
+        std.sys.Fs.make_dir_all("/nib")?
+        let m = nib.Model.restore(T0)
+        for o in m.on(.Wear(nib.PRESETS[5].look), T0) { m.save(o) }
+        for o in m.on(.Start("อ่านหนังสือ"), T0) { m.save(o) }
+        for o in m.on(.Pause, T0 + 5 * MIN) { m.save(o) }
+        for o in m.on(.Resume, T0 + 6 * MIN) { m.save(o) }
+
+        let n = nib.Model.restore(T0 + 10 * MIN)
+        assert n.look == nib.PRESETS[5].look && n.task == "อ่านหนังสือ"
+        assert nib.clock(n.timer.left(T0 + 10 * MIN)) == "16:00"
+        assert n.stretches.len() == 1
+
+        // Quit during focus, back the next day: the focus ended when it was due.
+        let late = nib.Model.restore(T0 + 1500 * MIN)
+        assert late.timer == .Off && late.stretches.len() == 2
+        assert late.stretches[1].end == T0 + 26 * MIN
+        // And that was saved at once.
+        assert nib.Model.restore(T0 + 1501 * MIN).stretches.len() == 2
+    }
+}
+
+test "a file Nib cannot read is set aside and not overwritten" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, nib.app.Disk("/nib") } {
+        std.sys.Fs.make_dir_all("/nib")?
+        std.sys.write_text("/nib/sessions.json", "{\"version\":1,\"sess")?
+        std.sys.write_text("/nib/state.json", "{\"version\":99}")?
+        let m = nib.Model.restore(T0)
+        assert m.stretches.len() == 0
+        for o in m.on(.Start("a"), T0) { m.save(o) }
+        assert std.sys.Fs.read_text("/nib/sessions.json.unreadable-1")? == "{\"version\":1,\"sess"
+        assert std.sys.Fs.read_text("/nib/state.json.unreadable-1")? == "{\"version\":99}"
+        assert nib.Model.restore(T0).task == "a"
+    }
+}
+
+/// Bangkok: seven hours east, all year.
+layer Bangkok: std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn zone_offset(_t: std.time.Timestamp) -> i64 { 25_200 }
+    fn sleep(_d: std.time.Duration) {}
+}
+
+test "the day starts at local midnight" {
+    provide { Bangkok } {
+        // 2023-11-14 22:13:20 UTC is already 05:13:20 on the 15th in Bangkok.
+        assert nib.app.day_start(T0) == T0 - (5 * 3600 + 13 * 60 + 20) * 1000
+        assert nib.app.day_start(nib.app.day_start(T0)) == nib.app.day_start(T0)
+    }
+}

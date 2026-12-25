@@ -1,4 +1,4 @@
-/// A posed character as triangles and round-capped lines, ready to paint.
+/// A posed character as triangles and round-capped lines, in painting order: body, extras, then the face.
 namespace nib
 
 @derive(Copy, Eq, Show) pub enum Paint { Body, Eye, White, Gear, Trim }
@@ -10,7 +10,7 @@ pub struct Tri { pub a: Pt, pub b: Pt, pub c: Pt, pub outer_ab: bool, pub outer_
 @derive(Copy, Eq, Show)
 pub struct Line { pub a: Pt, pub ctrl: Pt, pub b: Pt, pub width: f32, pub paint: Paint, pub below: Option<f32> = .None }
 
-pub struct Figure { pub tris: Vec<Tri> = [], pub back: Vec<Line> = [], pub lines: Vec<Line> = [], pub top: Vec<Tri> = [], pub top_lines: Vec<Line> = [] }
+pub struct Figure { pub tris: Vec<Tri> = [], pub back: Vec<Line> = [], pub lines: Vec<Line> = [], pub top: Vec<Tri> = [], pub top_lines: Vec<Line> = [], pub eyes: Vec<Line> = [] }
 
 @derive(Copy) struct Place { pose: Pose, sin: f32, cos: f32 }
 
@@ -83,17 +83,17 @@ fn push_eyes(mut f: Figure, k: Look, b: Body, m: Mood, p: Place, look: Pt) {
         let (x, y) = (xs[i] + look.x, b.eye_y + look.y)
         if m == .Done {
             let (a, c, e) = (p.at(x - r, y + 3.0), p.at(x, y - r - 2.0), p.at(x + r, y + 3.0))
-            f.lines.push(Line { a, ctrl: c, b: e, width: stroke, paint: .Eye })
+            f.eyes.push(Line { a, ctrl: c, b: e, width: stroke, paint: .Eye })
         } else if m == .Sleeping {
-            f.lines.push(p.line(x - r, y + 4.0, x + r, y + 4.0, stroke, .Eye))
+            f.eyes.push(p.line(x - r, y + 4.0, x + r, y + 4.0, stroke, .Eye))
         } else if m == .Oops {
             if one {
-                f.lines.push(p.line(x - 8.0, y - 8.0, x + 8.0, y + 8.0, stroke, .Eye))
-                f.lines.push(p.line(x + 8.0, y - 8.0, x - 8.0, y + 8.0, stroke, .Eye))
+                f.eyes.push(p.line(x - 8.0, y - 8.0, x + 8.0, y + 8.0, stroke, .Eye))
+                f.eyes.push(p.line(x + 8.0, y - 8.0, x - 8.0, y + 8.0, stroke, .Eye))
             } else {
                 let d: f32 = if i == 0 { 5.0 } else { -5.0 }
-                f.lines.push(p.line(x - d, y - 6.0, x + d, y, stroke, .Eye))
-                f.lines.push(p.line(x + d, y, x - d, y + 6.0, stroke, .Eye))
+                f.eyes.push(p.line(x - d, y - 6.0, x + d, y, stroke, .Eye))
+                f.eyes.push(p.line(x + d, y, x - d, y + 6.0, stroke, .Eye))
             }
         } else {
             push_open_eye(mut f, k.eyes, m, p, x, y)
@@ -112,12 +112,12 @@ fn push_open_eye(mut f: Figure, eyes: Eyes, m: Mood, p: Place, x: f32, y: f32) {
             let dot = p.line(x, y, x, y, 2.0 * size, paint)
             // A blink narrows the circle to a flat line of the same width.
             let shut = p.line(x - size * (1.0 - lid), y, x + size * (1.0 - lid), y, 2.0 * size * lid, paint)
-            f.lines.push(Line { below: if half { .Some(p.at(x, y).y) } else { .None }, ..(if lid < 1.0 { shut } else { dot }) })
+            f.eyes.push(Line { below: if half { .Some(p.at(x, y).y) } else { .None }, ..(if lid < 1.0 { shut } else { dot }) })
         }
         return
     }
     let (w0, h0): (f32, f32) = if eyes == .Pill { (4.3, 9.5) } else { (4.9, 4.9) }
     let (w, h) = (w0 * grow, h0 * grow * (if half { 0.42 } else { 1.0 }) * p.pose.blink)
     // A rounded bar is a round-capped line along its longer side.
-    f.lines.push(if h >= w { p.line(x, y - (h - w), x, y + (h - w), 2.0 * w, .Eye) } else { p.line(x - (w - h), y, x + (w - h), y, 2.0 * h, .Eye) })
+    f.eyes.push(if h >= w { p.line(x, y - (h - w), x, y + (h - w), 2.0 * w, .Eye) } else { p.line(x - (w - h), y, x + (w - h), y, 2.0 * h, .Eye) })
 }

@@ -3,7 +3,7 @@ namespace nib.app
 
 pub fn character(mut v: ui.View<Act>, key: str, s: State, size: f32) {
     let look = s.model.look
-    let pose = if s.reduced { s.mood.still() } else { s.mood.pose(s.now_ms - s.mood_since) }
+    let pose = if s.reduced || s.mood == .Sleeping { s.mood.still() } else { s.mood.pose(s.now_ms - s.mood_since) }
     let eyes = if s.mood == .Idle { s.gaze } else { nib.Pt { x: 0.0, y: 0.0 } }
     let f = nib.Figure.of(look, s.mesh, s.mood, pose, eyes)
     v.canvas_static(key, ui.Size { w: size, h: size }) { mut c => paint_figure(mut c, f, size, look.ink.rgb()) }
@@ -12,26 +12,28 @@ pub fn character(mut v: ui.View<Act>, key: str, s: State, size: f32) {
 
 pub fn draw_island(s: State, mut v: ui.View<Act>) {
     let (cw, ch) = s.closed_size()
-    let (tw, th) = if s.model.open { (WIDTH, s.open_height()) } else { (cw, ch) }
-    v.col("root", ui.Box { h: .Fill, align: .Center }) { mut v =>
-        let w = v.spring("w", tw, ui.motion.SETTLE)
-        let h = v.spring("h", th, ui.motion.SETTLE)
-        let grown = ui.clamp01((h - ch) / std.num.max(th - ch, 1.0))
-        let round = 12.0 + 22.0 * ui.clamp01((h - ch) / 100.0)
-        let shell = v.style(ui.Style { bg: ink(0u32), radii: .Some(ui.CornerRadii { bl: round, br: round }), clip_children: true })
-        v.col("island", ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center, style: shell }) { mut v =>
-            if s.model.open {
-                v.key(.Escape, ui.Mods {}, .Core(.Close))
-                draw_tabs(mut v, s)
-                let fade = v.style(ui.Style { opacity: grown, pad: ui.Insets { left: 14.0, top: 6.0, right: 24.0, bottom: 14.0 } })
-                v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fill, style: fade }) { mut v =>
-                    match s.model.page {
-                        .Focus => draw_focus(mut v, s)
-                        .Look => draw_look(mut v, s)
-                    }
+    let (tw, th) = s.wanted_size()
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        // The shape moves on its own layer. Blood gives no focus to a field that is still clipped,
+        // so the page is laid out in full at once and only fades in.
+        let grown: f32 = 1.0
+        v.col("shape", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            let w = v.spring("w", tw, ui.motion.SETTLE)
+            let h = v.spring("h", th, ui.motion.SETTLE)
+            grown = ui.clamp01((h - ch) / std.num.max(th - ch, 1.0))
+            let round = 12.0 + 22.0 * ui.clamp01((h - ch) / 100.0)
+            v.rect("fill", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { bg: ink(0u32), radii: .Some(ui.CornerRadii { bl: round, br: round }) }) })
+        }
+        v.col("island", ui.Box { h: .Fill, align: .Center }) { mut v =>
+            if !s.model.open { draw_closed(mut v, s, cw, ch); return }
+            v.key(.Escape, ui.Mods {}, .Core(.Close))
+            draw_tabs(mut v, s)
+            let fade = v.style(ui.Style { opacity: std.num.max(grown * grown, 0.02), pad: ui.Insets { left: 14.0, top: 6.0, right: 24.0, bottom: 14.0 } })
+            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade }) { mut v =>
+                match s.model.page {
+                    .Focus => draw_focus(mut v, s)
+                    .Look => draw_look(mut v, s)
                 }
-            } else {
-                draw_closed(mut v, s, cw, ch)
             }
         }
     }
@@ -40,9 +42,13 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
 fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
     let st = v.style(ui.Style { pad: ui.Insets.xy(10.0, 0.0), ..type_style(12.0, ui.FACE_MEDIUM, 0u32) })
     v.stack("closed", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
-        v.button_box("open", "Open Nib. ${s.mood.name()}", .Fill, .Fill, v.style(ui.Style { bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0x1a1a1au32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Open))
-        v.row("ears", ui.Box { h: .Fill, align: .Center, style: st }) { mut v =>
+        v.button_box("open", "Open Nib. ${status(s)}", .Fill, .Fill, v.style(ui.Style { bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0x1a1a1au32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Open))
+        v.row("ears", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, style: st }) { mut v =>
             character(mut v, "nib", s, h - 6.0)
+            if s.model.timer.kind().is_some() {
+                v.text("left", nib.clock(s.model.timer.left(s.wall_ms)), v.style(type_style(12.0, ui.FACE_TABULAR_MONO, if s.model.timer is .Paused { .. } { MUTED } else { TEXT })))
+                v.decorative()
+            }
         }
     }
 }
@@ -51,16 +57,68 @@ fn draw_tabs(mut v: ui.View<Act>, s: State) {
     let (_, row) = s.closed_size()
     v.row("tabs", ui.Box { w: .Fixed(WIDTH), h: .Fixed(row), align: .Center, justify: .SpaceBetween, style: v.style(ui.Style { pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
         tab(mut v, "focus", "Focus", s.model.page == .Focus, .Core(.Show(.Focus)))
+        // The dark row under the notch closes the island, as Escape does.
+        v.button_box("close", "Close Nib", .Fill, .Fill, v.style(ui.Style { bg: ink(0u32), hover_bg: ink(0u32), pressed_bg: ink(0u32), ..type_style(1.0, ui.FACE_REGULAR, 0u32) }), .Core(.Close))
         tab(mut v, "look", "Look", s.model.page == .Look, .Core(.Show(.Look)))
     }
 }
 
+/// What the collapsed island says, in words.
+pub fn status(s: State) -> str {
+    let left = nib.clock(s.model.timer.left(s.wall_ms))
+    match s.model.timer {
+        .Off => s.mood.name()
+        .Running { kind: .Focus, .. } => "Focus, $left left"
+        .Running { kind: .Break, .. } => "Break, $left left"
+        .Paused { .. } => "Paused, $left left"
+    }
+}
+
 fn draw_focus(mut v: ui.View<Act>, s: State) {
-    v.row("ready", ui.Box { gap: 12.0, align: .Center, h: .Fill }) { mut v =>
-        character(mut v, "nib", s, 140.0)
-        v.col("words", ui.Box {}) { mut v =>
-            title(mut v, "title", "Ready")
-            note(mut v, "sub", "What are we doing today?")
+    let m = s.model
+    v.row("now", ui.Box { gap: 10.0, align: .Center, h: .Fixed(130.0) }) { mut v =>
+        character(mut v, "nib", s, 124.0)
+        v.col("panel", ui.Box { gap: 6.0 }) { mut v =>
+            if m.timer.kind() is .Some(kind) {
+                v.text("clock", nib.clock(m.timer.left(s.wall_ms)), v.style(type_style(24.0, ui.FACE_TABULAR_MONO, TEXT)))
+                let paused = m.timer is .Paused { .. }
+                line(mut v, "task", if kind == .Break { "Break" } else { m.task }, if paused { " (paused)" } else { "" })
+                bar(mut v, 1.0 - m.timer.left(s.wall_ms).to_f32() / kind.length().to_f32(), m.look.ink.rgb())
+                v.row("do", ui.Box { gap: 6.0, pad: ui.Insets { top: 4.0 } }) { mut v =>
+                    if paused { chip(mut v, "resume", "Resume", true, .Core(.Resume)) } else { chip(mut v, "pause", "Pause", false, .Core(.Pause)) }
+                    if kind == .Focus { chip(mut v, "finish", "Finish", false, .Core(.Finish)) } else { chip(mut v, "next", "Skip break", false, .Core(.Finish)) }
+                }
+            } else {
+                title(mut v, "title", if s.mood == .Done { "Done" } else { "Ready" })
+                v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                    v.text_field("task", "What will you focus on?", s.draft, field_spec(mut v)) { move c => .Draft(c) }
+                    v.on_key(.Enter, ui.Mods {}, .Begin)
+                    chip(mut v, "start", "Start 25:00", true, .Begin)
+                }
+            }
+        }
+    }
+    draw_today(mut v, s)
+}
+
+fn draw_today(mut v: ui.View<Act>, s: State) {
+    let rows = s.today()
+    if rows.len() == 0 { return }
+    let sum: u64 = 0
+    for r in rows { sum += r.ms }
+    v.col("today", ui.Box { style: v.style(ui.Style { pad: ui.Insets { left: 12.0 } }) }) { mut v =>
+        v.row("head", ui.Box { justify: .SpaceBetween }) { mut v =>
+            v.text("name", "Today", v.style(type_style(13.0, ui.FACE_SEMIBOLD, TEXT)))
+            v.describe_heading()
+            v.text("sum", nib.duration(sum), v.style(type_style(13.0, ui.FACE_SEMIBOLD, TEXT)))
+        }
+        v.scroll("rows", ui.Box { h: .Fixed(TODAY_ROW * std.num.min(rows.len(), TODAY_ROWS).to_f32()) }) { mut v =>
+            for i in 0..rows.len() {
+                v.row_ix(i, ui.Box { h: .Fixed(TODAY_ROW), gap: 12.0, align: .Center }) { mut v =>
+                    v.text_box("task", rows[i].task, .Fill, .Hug, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED)))
+                    v.text("ms", nib.duration(rows[i].ms), v.style(type_style(13.0, ui.FACE_REGULAR, MUTED)))
+                }
+            }
         }
     }
 }

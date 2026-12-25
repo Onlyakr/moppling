@@ -13,8 +13,21 @@ pub service Mac {
     /// The pointer, right and down from the top centre of the display.
     fn pointer() -> Pt
     fn reduce_motion() -> bool
+    /// Says `text` to a screen reader.
+    fn announce(text: str)
     /// A descriptor that becomes readable when the pointer moves, or -1.
     fn wake_fd() -> i32
+    /// Whether pointer movement is worth waking for.
+    fn follow_pointer(on: bool)
     /// Empties `wake_fd`, so it can fire again.
     fn drain()
+}
+
+/// Nib's own folder, readable by the owner only. A name is one file in it.
+pub service Store {
+    fn load(name: str) -> Option<str> from {}
+    /// Replaces the whole file at once, or leaves the old one.
+    fn save(name: str, text: str)
+    /// Renames a file Nib cannot read, so nothing is lost.
+    fn set_aside(name: str)
 }

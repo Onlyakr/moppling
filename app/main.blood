@@ -10,47 +10,82 @@ const SENSE_MS: i64 = 1000
 pub fn State.moving(s: State) -> bool {
     if s.reduced || s.mood == .Focus { return false }
     if s.mood == .Idle { return s.now_ms - s.mood_since <= nib.BLINK_MS }
-    s.mood != .Sleeping || s.model.open
+    s.mood != .Sleeping
 }
 
 pub fn declare(s: State, mut sh: ui.app.Shell<Win, Act>) {
-    let (cw, ch) = s.closed_size()
-    let size = if s.large { ui.app.Size.new(WIDTH, s.open_height()) } else { ui.app.Size.new(cw, ch) }
     sh.window_with(.Island, "Nib", ui.app.WindowSpec {
-        kind: .OverlayHud { size, visible: s.ready }
+        kind: .OverlayHud { size: ui.app.Size.new(s.width, s.height), visible: s.ready }
         motion: if s.reduced { .Instant } else { .Full }
         capacity: 1024
     })
+    sh.on_change { w => .Focused(w.focused) }
     if s.moving() { sh.every("move", std.time.millis(FRAME_MS), .Tick) }
     else { sh.every("sense", std.time.millis(SENSE_MS), .Tick) }
     if s.wake_fd >= 0 { sh.fd(s.wake_fd, .Woken) }
 }
 
-pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, std.sys.Clock } {
-    let now = std.sys.Clock.now() / 1_000_000
+pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, nib.Store, std.sys.Clock } {
+    let wall = wall_ms()
+    let field = s.field()
     match move a {
-        .Core(m) => {
-            for o in s.model.on(m, now) { obey(mut s, o, mut cmds) }
-        }
-        .Tick => sense(mut s)
+        .Core(m) => tell(mut s, move m, wall)
+        .Tick => { sense(mut s); tell(mut s, .Tick, wall) }
         .Woken => { nib.Mac.drain(); sense(mut s) }
-        .Shrink => if !s.model.open { s.large = false }
+        .Draft(c) => { let _ = s.draft.apply_change(c) }
+        .Begin => {
+            tell(mut s, .Start(s.draft.value.clone()), wall)
+            s.draft = ui.TextField {}
+        }
+        .Shrink(round) => s.shrink(round)
+        .Focused(on) => {
+            // Going back to another app puts the island away.
+            let left = s.focused && !on
+            s.focused = on
+            if left && s.model.open { tell(mut s, .Close, wall) }
+        }
     }
-    s.settle(now)
+    s.settle(std.sys.Clock.now() / 1_000_000, wall)
+    nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
+    if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
+    if s.resize() is .Some(round) { cmds.after(std.time.millis(400), .Shrink(round)) }
 }
 
-fn obey(mut _s: State, o: nib.Order, mut cmds: ui.Cmds<Act>) needs { nib.Mac } {
+fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store } {
+    for o in s.model.on(move m, wall) { obey(mut s, o) }
+}
+
+pub fn wall_ms() -> u64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns / 1_000_000).to_u64() }
+
+/// Local midnight before `wall`, or UTC midnight when the zone is unknown.
+pub fn day_start(wall: u64) -> u64 needs { std.sys.Clock } {
+    let day: i64 = 86_400_000
+    let now = wall.to_i64()
+    let east = zone_ms(now)
+    let guess = now - (now + east) % day
+    // The offset at midnight differs from now's on the day the clocks change.
+    (guess + east - zone_ms(guess)).to_u64()
+}
+
+fn zone_ms(at: i64) -> i64 needs { std.sys.Clock } {
+    (std.sys.Clock.zone_offset(std.time.Timestamp { ns: at * 1_000_000 }) ?? 0) * 1000
+}
+
+fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store } {
     match o {
         .TakeKeys => nib.Mac.take_keys(true)
-        .GiveKeys => { nib.Mac.take_keys(false); cmds.after(std.time.millis(400), .Shrink) }
+        .GiveKeys => nib.Mac.take_keys(false)
+        .SaveState | .SaveStretches => s.model.save(o)
+        .Announce(text) => nib.Mac.announce(text)
     }
 }
 
 /// Reads what can change without a message: the display, the pointer and Reduce Motion.
-fn sense(mut s: State) needs { nib.Mac } {
+fn sense(mut s: State) needs { nib.Mac, std.sys.Clock } {
+    s.day_ms = day_start(wall_ms())
     s.reduced = nib.Mac.reduce_motion()
     s.notch = nib.Mac.notch()
-    if s.mood != .Idle || s.reduced { return }
+    if s.mood != .Idle || s.reduced { s.gaze = nib.Pt { x: 0.0, y: 0.0 }; return }
     let p = nib.Mac.pointer()
     let (cw, ch) = s.closed_size()
     let (x, y) = if s.model.open { (85.0 - WIDTH / 2.0, ch + 80.0) } else { (26.0 - cw / 2.0, ch / 2.0) }
@@ -58,12 +93,25 @@ fn sense(mut s: State) needs { nib.Mac } {
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost, nib.mac.Native, nib.mac.Live, std.sys.Clock.Live } {
+    provide { ui.WindowHost, nib.mac.Native, nib.mac.Live, std.sys.Host } {
+        let dir = std.sys.Env.var("NIB_DATA") ?? "${std.sys.Env.var("HOME") ?? ""}/Library/Application Support/Nib"
+        if !nib.mac.private_dir(dir) {
+            std.sys.Stdio.eprintln("nib: cannot use its data folder")
+            return 3
+        }
+        provide { Disk(move dir) } { run() }
+    }
+}
+
+fn run() -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, std.sys.Clock } {
+    {
         let r = ui.app.Runner.open<Win, Act>()
         defer r.close()
-        let s = State { notch: nib.Mac.notch(), reduced: nib.Mac.reduce_motion() }
-        s.model.touched_ms = std.sys.Clock.now() / 1_000_000
-        s.settle(s.model.touched_ms)
+        let s = State { model: nib.Model.restore(wall_ms()) }
+        sense(mut s)
+        s.settle(std.sys.Clock.now() / 1_000_000, wall_ms())
+        let _ = s.resize()
+        s.shrink(s.round)
         r.wake_now()
         while r.next(mut s, declare, { _w, s, mut v => draw_island(s, mut v) }, { mut s, move a, mut c => act(mut s, move a, mut c) }) {
             if s.ready { continue }

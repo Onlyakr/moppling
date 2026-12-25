@@ -24,7 +24,7 @@ test "every part combines with every other and fits one canvas" {
         for m in nib.MOODS {
             let f = nib.Figure.of(look, mesh, m, m.still(), nib.Pt { x: 0.0, y: 0.0 })
             assert f.tris.len() + f.top.len() <= CANVAS_TRIS
-            assert f.lines.len() > 0
+            assert f.eyes.len() > 0
         }
     } } }
 }
@@ -35,9 +35,9 @@ test "all eight still poses of a preset can be told apart" {
         for a in nib.MOODS { for b in nib.MOODS {
             if a == b { continue }
             let (fa, fb) = (nib.Figure.of(p.look, mesh, a, a.still(), nib.Pt { x: 0.0, y: 0.0 }), nib.Figure.of(p.look, mesh, b, b.still(), nib.Pt { x: 0.0, y: 0.0 }))
-            let apart = fa.lines.len() != fb.lines.len()
-            if !apart { for i in 0..fa.lines.len() {
-                let (x, y) = (fa.lines[i], fb.lines[i])
+            let apart = fa.eyes.len() != fb.eyes.len()
+            if !apart { for i in 0..fa.eyes.len() {
+                let (x, y) = (fa.eyes[i], fb.eyes[i])
                 if std.f32.abs(x.a.x - y.a.x) + std.f32.abs(x.a.y - y.a.y) + std.f32.abs(x.width - y.width) > 2.0 || x.below != y.below { apart = true }
             } }
             assert apart
