@@ -6,9 +6,13 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [ ] **1. Island and character.** Criteria 1, 2.
 - [ ] **2. Timer and Today.** Criterion 3.
 - [ ] **3. Chat, history, stop, global shortcut.** Criterion 4.
-- [ ] **4. Actions and approvals.** Criteria 5, 6. A separate agent reviews this against SECURITY.md before merge.
+- [ ] **4. Actions and approvals.** Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
 - [ ] **5. Extras.** Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
-- [ ] **6. Hardening.** Criteria 7 to 10 on the finished app, and the `.app` bundle.
+- [ ] **6. Hardening.** Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
+
+## Security audit skill
+
+[cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) at `ff8913ca900023b4b50b7d0db54fb9c321d7d29f`, copied from `skills/security-audit` to `~/.claude/skills/security-audit`. It runs on the owner's Claude plan. Keep its reports outside this repository, because they describe weaknesses. Its findings come from reading code, so they do not replace the tests.
 
 ## Working without the owner
 
