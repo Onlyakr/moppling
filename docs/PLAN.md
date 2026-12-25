@@ -59,4 +59,5 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **A dropped text file goes along as text**, up to 200 KB. Claude Code gets no access to where it came from. Any other file must be in the folder.
 - **An Allow counts only while the file is what it was** when the owner saw the question. Nib checks again just before it answers.
 - **Sounds are made from notes in `core/sound.blood`**, so there are no files to license. They are on until muted in Settings.
+- **Spotify tells every app what it plays**, so showing the track needs no permission. macOS asks only when a button is first pressed.
 - **Files that usually hold keys are off limits to the file tools** even inside the folder. An approved command can still read them.

@@ -9,6 +9,7 @@ pub struct State {
     pub gaze: nib.Pt = nib.Pt { x: 0.0, y: 0.0 }
     pub reduced: bool = false
     pub ready: bool = false
+    pub music: nib.Music = nib.Music {}
     pub home: str = ""
     /// Readable when something outside the window happened.
     pub wake_fd: i32 = -1
@@ -58,6 +59,7 @@ pub enum Act {
     Send
     Scroll(f32)
     Pump
+    Music(nib.Control)
 }
 
 pub const WIDTH: f32 = 470.0
@@ -70,7 +72,7 @@ pub fn State.closed_size(s: State) -> (f32, f32) {
 pub fn State.open_height(s: State) -> f32 {
     let (_, row) = s.closed_size()
     if s.model.ask.is_some() { return row + 356.0 }
-    row + (match s.model.page { .Focus => 150.0 + TODAY_ROW * std.num.min(s.today().len(), TODAY_ROWS).to_f32() + (if s.today().len() > 0 { 30.0 } else { 0.0 }), .Chat => 390.0 + (if s.model.files.len() > 0 { 36.0 } else { 0.0 }), .Chats => 306.0, .Look => 306.0, .Settings => 262.0 })
+    row + (match s.model.page { .Focus => 150.0 + (if s.music.here { 34.0 } else { 0.0 }) + TODAY_ROW * std.num.min(s.today().len(), TODAY_ROWS).to_f32() + (if s.today().len() > 0 { 30.0 } else { 0.0 }), .Chat => 390.0 + (if s.model.files.len() > 0 { 36.0 } else { 0.0 }), .Chats => 306.0, .Look => 306.0, .Settings => 262.0 })
 }
 
 pub const TODAY_ROW: f32 = 22.0

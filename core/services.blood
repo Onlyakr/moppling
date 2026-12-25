@@ -7,6 +7,11 @@ namespace nib
 /// Whether macOS opens Nib at login.
 @derive(Copy, Eq, Show) pub enum Login { Off, On, Waiting, Unavailable }
 
+/// What Spotify plays. `here` means it is open.
+@derive(Eq, Show) pub struct Music { pub here: bool = false, pub playing: bool = false, pub refused: bool = false, pub track: str = "", pub artist: str = "" }
+
+@derive(Copy, Eq, Show) pub enum Control { PlayPause, Next, Previous }
+
 pub service Mac {
     /// Takes over the island window once it exists.
     fn adopt_island() -> bool
@@ -34,6 +39,8 @@ pub service Mac {
     /// Breaks `text` into lines no wider than `width` points, between words in any language.
     fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> from {}
     fn login() -> Login
+    fn music() -> Music from {}
+    fn control_music(c: Control)
     /// Plays a WAV file held in memory.
     fn play(wav: Vec<u8>)
     fn set_login(on: bool)

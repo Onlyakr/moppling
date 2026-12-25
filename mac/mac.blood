@@ -17,6 +17,9 @@ pub extern service Native {
     fn follow_pointer(on: i32) = "nib_follow_pointer"
     fn announce(text: [u8]) = "nib_announce"
     fn play(wav: [u8]) = "nib_play"
+    fn spotify_state() -> i32 = "nib_spotify_state"
+    fn spotify_track(mut into: [u8]) -> i64 = "nib_spotify_track"
+    fn spotify_do(what: i32) = "nib_spotify_do"
     fn login_state() -> i32 = "nib_login_state"
     fn set_login(on: i32) = "nib_set_login"
     fn wrap(text: [u8], width: f32, size: f32, bold: i32, mut ends: [u32]) -> u32 = "nib_wrap"
@@ -93,6 +96,16 @@ pub layer Live: nib.Mac needs { Native } {
         out
     }
     fn play(wav: Vec<u8>) { Native.play(wav.view_of()) }
+    fn music() -> nib.Music {
+        let state = Native.spotify_state()
+        if state & 3 == 0 { return nib.Music {} }
+        let into: [u8; 1024] = [0u8; 1024]
+        let n = Native.spotify_track(mut into)
+        let text = text_or_none(into, n) ?? ""
+        let cut = text.find("\n") ?? text.len()
+        nib.Music { here: true, playing: state & 3 == 2, refused: state & 4 != 0, track: text[0..cut].clone(), artist: if cut < text.len() { text[cut + 1..text.len()].clone() } else { "" } }
+    }
+    fn control_music(c: nib.Control) { Native.spotify_do(match c { .PlayPause => 0, .Next => 1, .Previous => 2 }) }
     fn login() -> nib.Login { match Native.login_state() { 0 => .Off, 1 => .On, 2 => .Waiting, _ => .Unavailable } }
     fn set_login(on: bool) { Native.set_login(if on { 1 } else { 0 }) }
     fn announce(text: str) { Native.announce(std.bytes.of_str(text).view_of()) }

@@ -31,6 +31,7 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
         let _ = s.model.on(.Attach(nib.Attached { name: "บันทึกประชุม.txt", path: "/a", text: .Some("x") }), now)
         let _ = s.model.on(.Attach(nib.Attached { name: "budget.csv", path: "/b", text: .Some("x") }), now)
     }
+    if name == "music" { s.model.page = .Focus; s.music = nib.Music { here: true, playing: true, track: "ผู้ใหญ่ที่ปั๊มน้ำ", artist: "Example Band" } }
     if name == "chats" {
         s.model.threads = [nib.Thread { id: "a", title: "ช่วยสรุปเรื่องปั๊มน้ำ", at: now }, nib.Thread { id: "b", title: "Plan a week of lunches", at: now }]
         s.model.page = .Chats

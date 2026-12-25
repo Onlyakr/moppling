@@ -6,7 +6,7 @@ Package {
     ffi: Ffi {
         symbols: ["nib_*"]
         macos: Link {
-            c_sources: ["island.m", "wake.m", "text.m", "folder.m", "login.m", "drop.m", "sound.m"]
+            c_sources: ["island.m", "wake.m", "text.m", "folder.m", "login.m", "drop.m", "sound.m", "spotify.m"]
             include_dirs: ["."]
             c_flags: ["-std=c23", "-fobjc-arc", "-Wall", "-Wextra", "-Werror"]
             frameworks: ["AppKit", "CoreText", "ServiceManagement"]

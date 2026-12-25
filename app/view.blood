@@ -109,7 +109,18 @@ fn draw_focus(mut v: ui.View<Act>, s: State) {
             }
         }
     }
+    if s.music.here { draw_music(mut v, s.music) }
     draw_today(mut v, s)
+}
+
+fn draw_music(mut v: ui.View<Act>, m: nib.Music) {
+    let what: str = if m.refused { "Allow Nib in System Settings, Automation" } else if m.track == "" { "Spotify" } else if m.artist == "" { m.track.clone() } else { "${m.track} - ${m.artist}" }
+    v.row("music", ui.Box { h: .Fixed(34.0), gap: 4.0, align: .Center, style: v.style(ui.Style { pad: ui.Insets { left: 12.0 } }) }) { mut v =>
+        v.text_box("track", what, .Fill, .Fixed(22.0), v.style(type_style(13.0, ui.FACE_REGULAR, TEXT)))
+        tab(mut v, "previous", "Previous", false, .Music(.Previous))
+        tab(mut v, "play", if m.playing { "Pause music" } else { "Play music" }, true, .Music(.PlayPause))
+        tab(mut v, "next", "Next", false, .Music(.Next))
+    }
 }
 
 fn draw_today(mut v: ui.View<Act>, s: State) {
