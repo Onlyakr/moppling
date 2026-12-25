@@ -1,0 +1,60 @@
+/// The run's state machine, without a process.
+namespace nib.run_tests
+
+const T0: u64 = 1_700_000_000_000
+
+fn started(ask: str) -> nib.Model { let m = nib.Model {}; let _ = m.on(.Ask(ask.clone()), T0); m }
+
+test "a success before the setup report is not believed" {
+    let m = started("a")
+    let out = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
+    assert out.contains(.StopRun(.Kill)) && m.mood(T0 + 1) != .Done
+}
+
+test "a reply that comes only at the end is shown, and the process is given time to finish" {
+    let m = started("a")
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    let _ = m.on(.Hear(.Over { ok: true, note: "hi" }), T0)
+    assert m.chat[1] == nib.Entry { who: .Nib, text: "hi" } && m.mood(T0) == .Done && m.busy()
+    assert m.on(.Tick, T0 + 9_000) == []
+    assert m.on(.Tick, T0 + 10_000) == [nib.Order.StopRun(.Kill)] && !m.busy()
+}
+
+test "stopping while it starts keeps the conversation" {
+    let m = started("a")
+    let _ = m.on(.Stop, T0)
+    let _ = m.on(.Hear(.Began { session: "s" }), T0)
+    let _ = m.on(.Gone { why: "" }, T0)
+    assert m.thread == .Some("s") && m.chat[1].text == "Stopped."
+}
+
+test "folders keep their conversations apart" {
+    let m = nib.Model { threads: [nib.Thread { id: "s", title: "t", folder: .Some("/w"), at: 1 }] }
+    let _ = m.on(.Chose { path: "/v", why: "" }, T0)
+    let _ = m.on(.Continue("s"), T0)
+    assert m.folder == .Some("/w") && m.thread == .Some("s")
+    let _ = m.on(.LeaveFolder, T0)
+    assert m.thread.is_none() && m.chat.len() == 0
+}
+
+test "failures that come as a list are read" {
+    assert nib.hear("{\"type\":\"result\",\"subtype\":\"error_during_execution\",\"is_error\":true,\"errors\":[\"No conversation found\"]}", .None) == [nib.Heard.Over { ok: false, note: "No conversation found" }]
+    for odd in ["", "7", "{", "{\"type\":\"system\",\"subtype\":\"init\"}", "{\"type\":\"stream_event\"}", "{\"type\":\"assistant\",\"message\":{}}"] {
+        for h in nib.hear(odd, .None) { assert h is .Trouble { .. } }
+    }
+}
+
+test "setup reports are checked in full" {
+    let good = "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s\",\"cwd\":\"/w\",\"tools\":[\"Bash\"],\"mcp_servers\":[{\"name\":\"nib\",\"status\":\"connected\"}],\"slash_commands\":[],\"skills\":[],\"plugins\":[],\"permissionMode\":\"default\",\"apiKeySource\":\"none\",\"sandbox_enabled\":true}"
+    assert nib.hear(good, .Some("/w")) == [nib.Heard.Began { session: "s" }]
+    for (from, to) in [
+        ("/w", "/v"), ("[\"Bash\"]", "[\"WebFetch\"]"), ("\"name\":\"nib\"", "\"name\":\"other\""), ("connected", "failed"), ("[{\"name\":\"nib\",\"status\":\"connected\"}]", "[]")
+        ("\"skills\":[]", "\"skills\":[\"x\"]"), ("\"plugins\":[]", "\"plugins\":[{\"name\":\"p\",\"path\":\"/p\",\"source\":\"p@builtin\"}]")
+        ("\"default\"", "\"bypassPermissions\""), ("\"none\"", "\"ANTHROPIC_API_KEY\""), ("\"sandbox_enabled\":true", "\"sandbox_enabled\":false"), (",\"sandbox_enabled\":true", "")
+    ] {
+        assert good.contains(from)
+        assert nib.hear(good.replace(from, to), .Some("/w"))[0] is .Trouble { .. }
+    }
+    // A run without a folder must have no tools.
+    assert nib.hear(good, .None)[0] is .Trouble { .. }
+}

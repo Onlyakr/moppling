@@ -14,13 +14,14 @@ pub struct SavedState {
     timer: Timer
     sessions: Vec<Stretch>
     shortcut: Shortcut = Shortcut {}
+    folder: Option<str> = .None
 }
 
 @derive(std.Json)
 pub struct SavedThreads { version: u64, chats: Vec<Thread> }
 
 pub fn Model.state_text(m: Model) -> str {
-    std.json.encode(SavedState { version: VERSION, look: m.look, task: m.task.clone(), timer: m.timer, sessions: m.stretches.clone(), shortcut: m.shortcut })
+    std.json.encode(SavedState { version: VERSION, look: m.look, task: m.task.clone(), timer: m.timer, sessions: m.stretches.clone(), shortcut: m.shortcut, folder: m.folder.clone() })
 }
 
 pub fn Model.threads_text(m: Model) -> str { std.json.encode(SavedThreads { version: VERSION, chats: m.threads.clone() }) }
@@ -38,12 +39,14 @@ fn Timer.sound(t: Timer) -> bool {
 pub fn Model.load_state(mut m: Model, text: str) -> bool {
     let saved = try { std.json.decode<SavedState>(text)? } catch { std.json.Bad { .. } => return false }
     if saved.version != VERSION || !saved.timer.sound() { return false }
-    let SavedState { look, task, timer, sessions, shortcut, .. } = move saved
+    for s in saved.sessions { if s.end < s.start || s.end - s.start > FOCUS_MS { return false } }
+    let SavedState { look, task, timer, sessions, shortcut, folder, .. } = move saved
     m.look = look
     m.task = move task
     m.timer = timer
     m.stretches = move sessions
     m.shortcut = shortcut
+    m.folder = move folder
     true
 }
 

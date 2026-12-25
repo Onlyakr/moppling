@@ -1,0 +1,45 @@
+/// Wrapping with the real CoreText, and the view over the wrapped lines.
+namespace nib.app.pane_tests
+
+fn joined(lines: Vec<str>) -> str { std.text.join(lines, "") }
+
+test "wrapping loses nothing, whatever the text holds" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let long: str = ""
+        for _i in 0..400u64 { long.push("ผู้ใหญ่ที่ปั๊มน้ำมีน้ำใจ ") }
+        for text in ["", "a", "\u{feff}ราคา 5 บาท!", "\u{feff}สวัสดี hello", "👩‍👩‍👧 family 🇹🇭 x", "e\u{301}e\u{301}", "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww", long.clone()] {
+            for bold in [false, true] { assert joined(nib.Mac.wrap(text, 420.0, 13.5, bold)) == text }
+        }
+        assert nib.Mac.wrap("one\n\ntwo\n", 420.0, 13.5, false) == ["one", "", "two", ""]
+        assert nib.Mac.wrap(long, 420.0, 13.5, false).len() > 20
+    }
+}
+
+test "the pane follows the end, holds its place when scrolled up, and drops replaced messages" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let p = nib.app.Pane {}
+        let chat: Vec<nib.Entry> = [nib.Entry { who: .Nib, text: "" }]
+        for i in 0..40u64 { chat[0].text.push("line $i\n"); p.show(chat, 0) }
+        let (_, end) = p.view()
+        assert end == p.lines.len()
+        p.scroll(-5.0)
+        let (first, _) = p.view()
+        chat[0].text.push("more\n")
+        p.show(chat, 0)
+        assert p.view().0 == first
+        p.scroll(1000.0)
+        assert p.view().1 == p.lines.len()
+        p.show([nib.Entry { who: .Nib, text: chat[0].text.replace("line", "LINE") }], 1)
+        assert p.lines[0].text == "LINE 0"
+    }
+}
+
+test "a long question starts at its first line and says how much there is" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let lines: Vec<nib.AskLine> = [nib.AskLine { mark: .In, text: "n $i" } for i in 0..240u64]
+        let p = nib.app.Pane.of_ask(nib.Ask { id: 1, title: "t", lines })
+        assert p.view() == (0, 11) && p.place() == "Lines 1 to 11 of 240. Scroll for the rest."
+        p.scroll(1000.0)
+        assert p.view().1 == 240 && p.lines[239].text == "+ n 239"
+    }
+}

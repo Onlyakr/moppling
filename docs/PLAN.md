@@ -6,7 +6,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **1. Island and character.** [Evidence](evidence/m1.md). Criteria 1, 2.
 - [x] **2. Timer and Today.** [Evidence](evidence/m2.md). Criterion 3.
 - [x] **3. Chat, history, stop, global shortcut.** [Evidence](evidence/m3.md). Criterion 4.
-- [ ] **4. Actions and approvals.** Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
+- [x] **4. Actions and approvals.** [Evidence](evidence/m4.md). Criteria 5, 6. Before merge, an agent that did not write the code reviews the change with the `security-audit` skill and against SECURITY.md.
 - [ ] **5. Extras.** Open at login, file drop, sounds, Spotify, voice. Each is its own pull request, so one that fails does not hold back the rest.
 - [ ] **6. Hardening.** Criteria 7 to 10 on the finished app, the `.app` bundle, and one full `security-audit` run at effort `medium`. Confirm each finding, fix it, and add a test for it.
 
@@ -51,3 +51,7 @@ List what only a person can check, with steps: macOS permission dialogs, speakin
 - **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nib keeps only ids and titles. Claude still knows what was said.
 - **Shortcuts are a choice of 20, not a recording.** They name keys by position, so they work the same in a Thai layout.
 - **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
+- **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nib's own check of each path before it asks.
+- **Nib refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 4 MB.
+- **A question opens the island without taking the keyboard**, and an Allow in its first 0.6 seconds is ignored.
+- **Files that usually hold keys are off limits to the file tools** even inside the folder. An approved command can still read them.

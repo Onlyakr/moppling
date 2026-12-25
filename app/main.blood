@@ -43,7 +43,15 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             if s.unsaved_state { obey(mut s, .SaveState) }
             if s.unsaved_threads { obey(mut s, .SaveThreads) }
         }
-        .Woken => { nib.Mac.drain(); sense(mut s) }
+        .Woken => {
+            nib.Mac.drain()
+            if nib.Mac.quitting() { cmds.quit() }
+            sense(mut s)
+            if nib.Mac.picked_folder() is .Some(path) {
+                tell(mut s, chosen(path, s.home), wall)
+                if s.model.open { nib.Mac.take_keys(true) }
+            }
+        }
         .Draft(c) => { let _ = s.draft.apply_change(c) }
         .Begin => {
             tell(mut s, .Start(s.draft.value.clone()), wall)
@@ -55,17 +63,19 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             s.request = ui.TextField {}
             s.pane.up = 0.0
         }
-        .Scroll(lines) => s.pane.scroll(lines)
+        .Scroll(lines) => if s.model.ask.is_some() { s.ask_pane.scroll(lines) } else { s.pane.scroll(lines) }
         .Pump => pump(mut s, wall)
         .Shrink(round) => s.shrink(round)
         .Focused(on) => {
             // Going back to another app puts the island away.
             let left = s.focused && !on
             s.focused = on
-            if left && s.model.open && !s.model.busy() { tell(mut s, .Close, wall) }
+            if left && s.model.open && !s.model.busy() && !s.model.choosing { tell(mut s, .Close, wall) }
         }
     }
-    s.pane.show(s.model.chat)
+    s.pane.show(s.model.chat, s.model.chat_round)
+    // Whatever the owner was typing or about to press, it was not an answer to this question.
+    if s.show_ask() { cmds.focus(ui.Id.none()) }
     s.settle(std.sys.Clock.now() / 1_000_000, wall)
     nib.Mac.follow_pointer(s.mood == .Idle && !s.reduced)
     if s.field() != field && s.field() is .Some(id) { cmds.focus(id) }
@@ -80,6 +90,11 @@ fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, ni
     }
 }
 
+fn chosen(path: str, home: str) -> nib.Msg needs { nib.Mac } {
+    if path == "" { return .Chose { path: "", why: "" } }
+    try { nib.Msg.Chose { path: check_folder(path, home)?, why: "" } } catch { NoRun { why } => nib.Msg.Chose { path: "", why } }
+}
+
 /// A clock that is set shows as the wall clock and the steady one drifting apart.
 fn watch_clock(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
     let steady = nib.Mac.steady_ms()
@@ -92,8 +107,10 @@ fn watch_clock(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } 
 }
 
 fn pump(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
-    let nib.Pumped { lines, gone } = nib.Agent.pump()
-    for l in lines { for h in nib.hear(l, false) { tell(mut s, .Hear(h.clone()), wall) } }
+    let nib.Pumped { lines, gone, ask, withdrawn } = nib.Agent.pump()
+    for l in lines { for h in nib.hear(l, s.model.run_folder) { tell(mut s, .Hear(h.clone()), wall) } }
+    if withdrawn { tell(mut s, .Withdrawn, wall) }
+    if move ask is .Some(a) { tell(mut s, .Asked(move a), wall) }
     if move gone is .Some(why) { tell(mut s, .Gone { why }, wall) }
 }
 
@@ -121,6 +138,9 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .SaveThreads => s.unsaved_threads = !s.model.save(o)
         .StartRun(_) => {}
         .StopRun(how) => nib.Agent.stop(how)
+        .Reply { id, allow } => nib.Agent.reply(id, allow)
+        .PickFolder => nib.Mac.pick_folder()
+        .ShowIsland => nib.Mac.offer_keys()
         .BindShortcut(_) => s.bind = true
         .Announce(text) => nib.Mac.announce(text)
     }
@@ -141,7 +161,7 @@ fn sense(mut s: State) needs { nib.Mac, std.sys.Clock } {
 pub fn main() -> u8 {
     provide { ui.WindowHost, nib.mac.Native, nib.mac.Live, std.sys.Host } {
         let dir = std.sys.Env.var("NIB_DATA") ?? "${std.sys.Env.var("HOME") ?? ""}/Library/Application Support/Nib"
-        if !nib.mac.private_dir(dir) {
+        if !nib.Mac.private_dir(dir) {
             std.sys.Stdio.eprintln("nib: cannot use its data folder")
             return 3
         }
@@ -154,20 +174,22 @@ pub fn main() -> u8 {
         defer held.release()
         let home = std.sys.Env.var("HOME") ?? ""
         let empty = "$dir/chat"
-        if !nib.mac.private_dir(empty) { return 3 }
-        let places = Places { program: find_claude(home), empty: move empty, env: child_env(home) }
+        if !nib.Mac.private_dir(empty) { return 3 }
+        let here = std.path.parent(std.sys.Process.self_path() ?? "") ?? ""
+        let places = Places { program: find_claude(home), helper: "$here/nib-approve", run: "$dir/run", leftover: "$dir/child", home: home.clone(), empty: move empty, env: child_env(home) }
+        end_leftover(places.leftover)
         let slot = std.sync.Mutex.new(Slot.new())
-        let code = provide { Disk(move dir), Claude(slot, places) } { run() }
+        let code = provide { Disk(move dir), Claude(slot, places) } { run(home) }
         Slot.end(slot.into_inner())
         code
     }
 }
 
-fn run() -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, std.sys.Clock } {
+fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, std.sys.Clock } {
     {
         let r = ui.app.Runner.open<Win, Act>()
         defer r.close()
-        let s = State { model: nib.Model.restore(wall_ms()) }
+        let s = State { model: nib.Model.restore(wall_ms()), home: home.clone() }
         sense(mut s)
         s.settle(std.sys.Clock.now() / 1_000_000, wall_ms())
         let _ = s.resize()

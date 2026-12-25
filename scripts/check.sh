@@ -68,6 +68,8 @@ scan=$!
 failed=0
 if [ -f workspace.blood ]; then
 	blood check || failed=1
+	# The approval tests start the real helper.
+	[ "$failed" = 1 ] || blood build nib.approve.main -o build/nib-approve || failed=1
 	[ "$failed" = 1 ] || { blood lint && blood test; } || failed=1
 fi
 wait "$scan" || failed=1

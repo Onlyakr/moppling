@@ -31,6 +31,7 @@ pub fn draw_island(s: State, mut v: ui.View<Act>) {
             draw_tabs(mut v, s)
             let fade = v.style(ui.Style { opacity: std.num.max(grown * grown, 0.02), pad: ui.Insets { left: 14.0, top: 6.0, right: 24.0, bottom: 14.0 } })
             v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade }) { mut v =>
+                if s.model.ask is .Some(a) { draw_ask(mut v, s, a); return }
                 match s.model.page {
                     .Focus => draw_focus(mut v, s)
                     .Chat => draw_chat(mut v, s)
@@ -73,6 +74,7 @@ fn draw_tabs(mut v: ui.View<Act>, s: State) {
 /// What the collapsed island says, in words.
 pub fn status(s: State) -> str {
     let left = nib.clock(s.model.timer.left(s.wall_ms))
+    if s.model.ask is .Some(a) { return "Needs you. ${a.title}" }
     if s.model.busy() { return doing(s) }
     match s.model.timer {
         .Off => s.mood.name()
@@ -90,10 +92,11 @@ fn draw_focus(mut v: ui.View<Act>, s: State) {
             if m.timer.kind() is .Some(kind) {
                 v.text("clock", nib.clock(m.timer.left(s.wall_ms)), v.style(type_style(24.0, ui.FACE_TABULAR_MONO, TEXT)))
                 let paused = m.timer is .Paused { .. }
-                line(mut v, "task", if kind == .Break { "Break" } else { m.task }, if paused { " (paused)" } else { "" })
+                let what: str = if kind == .Break { "Break" } else { m.task.clone() }
+                line(mut v, "task", if paused { "Paused: $what" } else { what })
                 bar(mut v, 1.0 - m.timer.left(s.wall_ms).to_f32() / kind.length().to_f32(), m.look.ink.rgb())
                 v.row("do", ui.Box { gap: 6.0, pad: ui.Insets { top: 4.0 } }) { mut v =>
-                    if paused { chip(mut v, "resume", "Resume", true, .Core(.Resume)) } else { chip(mut v, "pause", "Pause", false, .Core(.Pause)) }
+                    if paused { primary(mut v, "resume", "Resume", .Core(.Resume)) } else { chip(mut v, "pause", "Pause", false, .Core(.Pause)) }
                     if kind == .Focus { chip(mut v, "finish", "Finish", false, .Core(.Finish)) } else { chip(mut v, "next", "Skip break", false, .Core(.Finish)) }
                 }
             } else {
@@ -101,7 +104,7 @@ fn draw_focus(mut v: ui.View<Act>, s: State) {
                 v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
                     v.text_field("task", "What will you focus on?", s.draft, field_spec(mut v, s.draft)) { move c => .Draft(c) }
                     v.on_key(.Enter, ui.Mods {}, .Begin)
-                    chip(mut v, "start", "Start 25:00", true, .Begin)
+                    primary(mut v, "start", "Start 25:00", .Begin)
                 }
             }
         }
@@ -173,6 +176,7 @@ pub fn doing(s: State) -> str {
         .Replying => "Replying"
         .Working { what } => what.clone()
         .Stopping { .. } => "Stopping"
+        .Closing { .. } => "Done"
     }
 }
 
@@ -182,7 +186,7 @@ fn draw_chat(mut v: ui.View<Act>, s: State) {
         v.row("head", ui.Box { h: .Fixed(52.0), gap: 8.0, align: .Center }) { mut v =>
             character(mut v, "nib", s, 52.0)
             v.text_box("doing", doing(s), .Fill, .Hug, v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
-            if m.busy() { chip(mut v, "stop", "Stop", true, .Core(.Stop)) } else {
+            if m.busy() && !(m.run is .Closing { .. }) { primary(mut v, "stop", "Stop", .Core(.Stop)) } else {
                 if m.chat.len() > 0 { chip(mut v, "new", "New", false, .Core(.NewChat)) }
                 if m.threads.len() > 0 { chip(mut v, "earlier", "Earlier", false, .Core(.Show(.Chats))) }
             }
@@ -191,8 +195,17 @@ fn draw_chat(mut v: ui.View<Act>, s: State) {
         v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
             v.text_field("request", "Ask anything", s.request, field_spec(mut v, s.request)) { move c => .Request(c) }
             v.on_key(.Enter, ui.Mods {}, .Send)
-            chip(mut v, "send", "Send", !m.busy(), .Send)
-            if m.busy() { v.describe(ui.DISABLED, "") }
+            if m.busy() { chip(mut v, "send", "Send", false, .Send); v.describe(ui.DISABLED, "") } else { primary(mut v, "send", "Send", .Send) }
+        }
+        v.row("where", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            if m.folder is .Some(f) {
+                note(mut v, "in", "Works in")
+                chip(mut v, "folder", nib.visible(nib.base_name(f)), false, .Core(.ChooseFolder))
+                chip(mut v, "leave", "Leave folder", false, .Core(.LeaveFolder))
+            } else {
+                chip(mut v, "folder", "Choose a folder", false, .Core(.ChooseFolder))
+                note(mut v, "in", "to let Claude read and edit files")
+            }
         }
     }
 }
@@ -204,7 +217,7 @@ pub fn draw_pane(mut v: ui.View<Act>, p: Pane, empty: str) {
         if empty != "" { note(mut v, "empty", empty) }
         for i in first..end {
             let l = p.lines[i]
-            let (face, color) = match l.who { .Owner => (ui.FACE_SEMIBOLD, TEXT), .Nib => (ui.FACE_REGULAR, TEXT), .Note => (ui.FACE_REGULAR, MUTED) }
+            let (face, color) = match l.tone { .Owner => (ui.FACE_SEMIBOLD, TEXT), .Nib | .In => (ui.FACE_REGULAR, TEXT), .Note | .Out => (ui.FACE_REGULAR, MUTED) }
             v.col_ix(i, ui.Box { h: .Fixed(PANE_LINE) }) { mut v => if l.text != "" { v.text("line", l.text, v.style(type_style(PANE_SIZE, face, color))) } }
         }
     }
@@ -214,6 +227,23 @@ pub fn draw_pane(mut v: ui.View<Act>, p: Pane, empty: str) {
     } }
     v.key(.PageUp, ui.Mods {}, .Scroll(-(PANE_ROWS - 1).to_f32()))
     v.key(.PageDown, ui.Mods {}, .Scroll((PANE_ROWS - 1).to_f32()))
+}
+
+/// One call and its two answers. Nothing here is a default: Enter does nothing until the owner moves to a button.
+fn draw_ask(mut v: ui.View<Act>, s: State, a: nib.Ask) {
+    v.col("asking", ui.Box { gap: 8.0, style: v.style(ui.Style { pad: ui.Insets { left: 8.0 } }) }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed(52.0), gap: 8.0, align: .Center }) { mut v =>
+            character(mut v, "nib", s, 52.0)
+            v.text_box("title", a.title, .Fill, .Hug, v.style(type_style(15.0, ui.FACE_SEMIBOLD, TEXT)))
+            v.describe_heading()
+        }
+        draw_pane(mut v, s.ask_pane, "")
+        v.row("answers", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            v.text_box("place", s.ask_pane.place(), .Fill, .Hug, v.style(type_style(12.0, ui.FACE_REGULAR, MUTED)))
+            chip(mut v, "deny", "Deny", false, .Core(.Answer { id: a.id, allow: false }))
+            primary(mut v, "allow", "Allow", .Core(.Answer { id: a.id, allow: true }))
+        }
+    }
 }
 
 fn draw_chats(mut v: ui.View<Act>, s: State) {

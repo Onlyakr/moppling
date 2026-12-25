@@ -1,0 +1,176 @@
+/// The app's end of an approval. The helper connects to a private socket, proves the run's token and
+/// sends one call. It gets one word back. Every failure closes the connection, which means no.
+namespace nib.app
+
+/// The largest call Nib shows. A larger one is denied.
+const CALL_MAX: u64 = 4_194_304
+/// The largest file Nib compares a new version with.
+const FILE_MAX: u64 = 1_048_576
+/// Only the owner may open the socket.
+const OWNER_ONLY: u32 = 384
+
+linear enum Talk { Quiet, Reading { fd: std.os.Fd, got: std.bytes.Bytes }, Waiting { fd: std.os.Fd, id: u64 } }
+
+/// `Shut` belongs to a run without a folder, which has nothing to ask.
+pub linear enum Gate { Shut, Open { listener: std.os.Fd, talk: Talk, token: str, folder: str, next: u64 } }
+
+/// What the gate saw.
+pub enum Seen { Nothing, Asks { ask: nib.Ask }, Left }
+
+pub fn Gate.new() -> Gate { .Shut }
+
+pub fn Gate.open(socket: str, token: str, folder: str) -> Gate needs { std.sys.Unix, std.sys.Net } fails { std.sys.IoError } {
+    let listener = std.sys.Unix.listen_with_mode(socket, 4, OWNER_ONLY)?
+    let ready = (try std.sys.Net.set_nonblocking(listener, true)).is_ok()
+    if !ready {
+        std.sys.Net.close(move listener) ?? ()
+        fail std.sys.io(std.sys.IoKind.Denied, socket)
+    }
+    .Open { listener: move listener, talk: .Quiet, token: token.clone(), folder: folder.clone(), next: 1 }
+}
+
+pub fn Gate.close(move g: Gate) needs { std.sys.Net } {
+    match move g {
+        .Shut => {}
+        .Open { listener, talk, .. } => { talk_close(move talk); std.sys.Net.close(move listener) ?? () }
+    }
+}
+
+fn talk_close(move t: Talk) needs { std.sys.Net } {
+    match move t {
+        .Quiet => {}
+        .Reading { fd, .. } => std.sys.Net.close(move fd) ?? ()
+        .Waiting { fd, .. } => std.sys.Net.close(move fd) ?? ()
+    }
+}
+
+/// Looks once, without waiting.
+pub fn Gate.pump(mut g: Gate) -> Seen needs { std.sys.Unix, std.sys.Net, std.sys.Fs, nib.Mac } {
+    match std.mem.replace(mut g, .Shut) {
+        .Shut => .Nothing
+        .Open { listener, talk, token, folder, next } => {
+            let (after, seen) = step(listener, move talk, token, folder, next)
+            let id = if seen is .Asks { .. } { next + 1 } else { next }
+            Gate.close(std.mem.replace(mut g, .Open { listener: move listener, talk: move after, token: move token, folder: move folder, next: id }))
+            seen
+        }
+    }
+}
+
+fn step(listener: std.os.Fd, move talk: Talk, token: str, folder: str, id: u64) -> (Talk, Seen) needs { std.sys.Unix, std.sys.Net, std.sys.Fs, nib.Mac } {
+    match move talk {
+        .Quiet => match try std.sys.Unix.accept(listener) {
+            .Err(_) => (Talk.Quiet, Seen.Nothing)
+            .Ok(fd) => {
+                let ready = same_user(fd) && (try std.sys.Net.set_nonblocking(fd, true)).is_ok()
+                if ready { (Talk.Reading { fd: move fd, got: std.bytes.Bytes.new() }, Seen.Nothing) } else {
+                    std.sys.Net.close(move fd) ?? ()
+                    (Talk.Quiet, Seen.Nothing)
+                }
+            }
+        }
+        .Reading { fd, got } => {
+            let alive = receive(fd, mut got)
+            let whole = got.len() > 0 && got.view_of()[got.len() - 1] == '\n'
+            if !whole && alive && got.len() <= CALL_MAX { return (Talk.Reading { fd: move fd, got: move got }, Seen.Nothing) }
+            if whole && judge(got.to_str() ?? "", token, folder, id) is .Some(ask) {
+                return (Talk.Waiting { fd: move fd, id }, Seen.Asks { ask: ask.clone() })
+            }
+            std.sys.Net.close(move fd) ?? ()
+            (Talk.Quiet, Seen.Nothing)
+        }
+        .Waiting { fd, id: asked } => {
+            // The helper says nothing more. Its end closing means Claude Code gave up on the call.
+            let extra = std.bytes.Bytes.new()
+            if receive(fd, mut extra) && extra.len() == 0 { return (Talk.Waiting { fd: move fd, id: asked }, Seen.Nothing) }
+            std.sys.Net.close(move fd) ?? ()
+            (Talk.Quiet, Seen.Left)
+        }
+    }
+}
+
+/// Whether the other end runs as the owner, by comparing it with a socket Nib made for itself.
+fn same_user(fd: std.os.Fd) -> bool needs { std.sys.Unix, std.sys.Net } {
+    try {
+        let (a, b) = std.sys.Unix.pair()?
+        let me = try std.sys.Unix.peer(a)
+        std.sys.Net.close(move a) ?? ()
+        std.sys.Net.close(move b) ?? ()
+        me? == std.sys.Unix.peer(fd)?
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// Reads what is there. False once the other end has closed.
+fn receive(fd: std.os.Fd, mut into: std.bytes.Bytes) -> bool needs { std.sys.Net } {
+    while into.len() <= CALL_MAX {
+        let n = try { std.sys.Net.recv(fd, mut into)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => return true
+            std.sys.IoError { .. } => return false
+        }
+        if n == 0 { return false }
+    }
+    true
+}
+
+/// The question to put to the owner, or `None` when the answer is no without asking.
+fn judge(message: str, token: str, folder: str, id: u64) -> Option<nib.Ask> needs { std.sys.Fs, nib.Mac } {
+    let cut = message.find("\n") ?? 0
+    if !same(message[0..cut], token) { return .None }
+    let call = try { nib.read_call(message[cut + 1..message.len()])? } catch { nib.Refused { .. } => return .None }
+    let before = nib.Before.Missing
+    if call.path() is .Some(path) {
+        if !inside(folder, path) { return .None }
+        if std.sys.Fs.exists(path) ?? true {
+            before = try { nib.Before.Text { text: std.sys.Fs.read_regular_bounded_nofollow(path, FILE_MAX)?.to_str()? } } catch {
+                std.sys.IoError { .. } => nib.Before.Unreadable
+                std.Malformed { .. } => nib.Before.Unreadable
+            }
+        }
+    }
+    .Some(nib.Ask.of(id, call, folder, before, 0))
+}
+
+/// Compares every byte, whatever the first ones say.
+fn same(a: str, b: str) -> bool {
+    if a.len() != b.len() || b.len() == 0 { return false }
+    let diff: u8 = 0
+    for i in 0..a.len() { diff = diff | (a.byte(i) ^ b.byte(i)) }
+    diff == 0
+}
+
+/// Whether `path` is really in `folder` once every link is followed. Claude Code checks this too.
+/// Nib does not rely on it.
+pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
+    if !path.starts_with("/") { return false }
+    for part in path.split("/") { if part == ".." || part == "." { return false } }
+    let at = path.clone()
+    // The file, and the folders above it, may not exist yet. The nearest thing that does must be inside.
+    loop {
+        if nib.Mac.real_path(at) is .Some(real) { return real.starts_with("$folder/") || (real == folder && at != path) }
+        // Something is there that leads nowhere: a broken link, which a write would follow.
+        if nib.Mac.is_link(at) { return false }
+        let up = (std.path.parent(at) ?? "").clone()
+        if up == "" || up == at { return false }
+        at = move up
+        continue()
+    }
+}
+
+pub fn Gate.answer(mut g: Gate, id: u64, allow: bool) needs { std.sys.Net } {
+    match std.mem.replace(mut g, .Shut) {
+        .Shut => {}
+        .Open { listener, talk, token, folder, next } => {
+            let after: Talk = match move talk {
+                .Waiting { fd, id: waiting } => if waiting == id {
+                    // A failed send leaves the helper without its word, which means no.
+                    let _ = (try std.sys.Net.send(fd, std.bytes.of_str(if allow { "allow\n" } else { "deny\n" }).view_of())).is_ok()
+                    std.sys.Net.close(move fd) ?? ()
+                    .Quiet
+                } else { .Waiting { fd: move fd, id: waiting } }
+                .Quiet => .Quiet
+                .Reading { fd, got } => .Reading { fd: move fd, got: move got }
+            }
+            Gate.close(std.mem.replace(mut g, .Open { listener: move listener, talk: move after, token: move token, folder: move folder, next }))
+        }
+    }
+}

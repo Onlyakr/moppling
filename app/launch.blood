@@ -1,0 +1,67 @@
+/// Starts one run.
+namespace nib.app
+
+@derive(Eq, Show) pub struct NoRun { pub why: str }
+
+/// macOS allows a socket path 103 bytes.
+const SOCKET_PATH_MAX: u64 = 103
+
+/// The folder as it is now. It may have moved, or become a link, since the owner picked it.
+pub fn check_folder(path: str, home: str) -> str needs { nib.Mac } fails { NoRun } {
+    let .Some(real) = nib.Mac.real_path(path) else { fail NoRun { why: "The folder ${nib.base_name(path)} is not there any more." } }
+    if nib.refuse_folder(real, home) is .Some(why) { fail NoRun { why: why.clone() } }
+    real
+}
+
+pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
+    let cmd = std.sys.command(places.program)
+    let env = places.env.clone()
+    cmd.cwd = places.empty.clone()
+    let gate = Gate.new()
+    errdefer gate.close()
+    if job.folder is .Some(f) {
+        if check_folder(f, places.home)? != f { fail NoRun { why: "The folder has moved. Pick it again." } }
+        Gate.close(std.mem.replace(mut gate, prepare(f, places)?))
+        cmd.cwd = f.clone()
+        cmd.args = arguments(job, "${places.run}/settings.json", "${places.run}/servers.json")
+        env.push("CLAUDE_CODE_TMPDIR=${places.run}/tmp")
+    } else { cmd.args = arguments(job, "{\"disableAllHooks\":true}", "") }
+    cmd.env = .Some(move env)
+    let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
+        std.sys.IoError { .. } => fail NoRun { why: "Claude Code could not be started. Is it installed?" }
+    }
+    let pid = child.pid().to_u64()
+    // Only a crash reads this back. Without it a leftover run simply cannot be found.
+    let _ = (try std.sys.write_text(places.leftover, "$pid ${nib.Mac.started(pid)}")).is_ok()
+    let live = Live { child: move child, gate: move gate, unsent: std.bytes.Bytes.from_vec(std.bytes.of_str(job.prompt)), sent: 0, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new() }
+    live.feed()
+    live
+}
+
+/// Ends the run of a Nib that crashed.
+pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
+    let text = std.sys.Fs.read_text(file) ?? ""
+    let parts = text.split(" ")
+    if parts.len() == 2 { nib.Mac.end_leftover(std.num.parse_u64(parts[0]) ?? 0, std.num.parse_u64(parts[1]) ?? 0) }
+    let _ = (try std.sys.Fs.remove(file)).is_ok()
+}
+
+/// Makes the run's private folder anew, with a new token, and opens the gate.
+fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
+    let socket = "${places.run}/s"
+    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "Your home folder's path is too long for Nib's socket." } }
+    try {
+        if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
+        let tmp = "${places.run}/tmp"
+        if !nib.Mac.private_dir(places.run) || !nib.Mac.private_dir(tmp) { fail std.sys.io(std.sys.IoKind.Denied, "") }
+        let token: Vec<u8> = []
+        for b in std.sys.Random.bytes(32)? { token.push_hex(b.to_u64(), 2, .Lower) }
+        let secret = token.to_str() ?? ""
+        std.sys.write_text("${places.run}/settings.json", settings_for(folder, nib.Mac.real_path(tmp) ?? tmp))?
+        std.sys.write_text("${places.run}/servers.json", servers_for(places.helper, socket, secret))?
+        Gate.open(socket, secret, folder)?
+    } catch {
+        std.sys.IoError { .. } => fail NoRun { why: "Nib could not prepare approvals, so it did not start." }
+        std.os.Errno { .. } => fail NoRun { why: "Nib could not prepare approvals, so it did not start." }
+    }
+}

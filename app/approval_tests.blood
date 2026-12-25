@@ -1,0 +1,239 @@
+/// Approvals end to end: a real `testdata/fake-claude`, the real helper, a real socket and real files.
+/// The fake does whatever it is allowed to do, so what stays undone here is undone because of Nib.
+namespace nib.app.approval_tests
+
+const T0: u64 = 1_700_000_000_000
+
+/// One run in its own folder.
+struct Rig { base: str, folder: str, places: nib.app.Places }
+
+fn rig() -> Rig needs { std.sys.Env, std.sys.Random, nib.Mac } fails { std.os.Errno } {
+    let tag: str = ""
+    for b in std.sys.Random.bytes(6)? { tag.push("$b") }
+    let base = "/private/tmp/nib-$tag"
+    let root = std.sys.Env.var("PWD") ?? "."
+    for d in [base.clone(), "$base/work", "$base/outside"] { assert nib.Mac.private_dir(d) }
+    Rig { base: base.clone(), folder: "$base/work", places: nib.app.Places {
+        program: "$root/app/testdata/fake-claude", helper: "$root/build/nib-approve"
+        run: "$base/run", home: "/nobody", leftover: "$base/child", empty: "/tmp", env: ["PATH=/usr/bin:/bin"]
+    } }
+}
+
+fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
+    for o in m.on(move msg, now) {
+        match o {
+            .StartRun(job) => if nib.Agent.start(job) is .Some(why) { send(mut m, .Gone { why: why.clone() }, now) }
+            .StopRun(how) => nib.Agent.stop(how)
+            .Reply { id, allow } => nib.Agent.reply(id, allow)
+            _ => {}
+        }
+    }
+}
+
+/// Runs the app's loop until `until` holds. Five real seconds at most.
+fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
+    for _i in 0..1000u64 {
+        let nib.Pumped { lines, gone, ask, withdrawn } = nib.Agent.pump()
+        for l in lines { for h in nib.hear(l, m.run_folder) { send(mut m, .Hear(h.clone()), T0) } }
+        if withdrawn { send(mut m, .Withdrawn, T0) }
+        if move ask is .Some(a) { send(mut m, .Asked(move a), T0) }
+        if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
+        if until(m) { return true }
+        std.sys.Clock.sleep(std.time.millis(5))
+    }
+    false
+}
+
+fn write(path: str, content: str) -> str { "{\"tool_name\":\"Write\",\"input\":{\"file_path\":${std.json.encode(path)},\"content\":${std.json.encode(content)}}}" }
+
+fn bash(command: str) -> str { "{\"tool_name\":\"Bash\",\"input\":{\"command\":${std.json.encode(command)}}}" }
+
+fn last(m: nib.Model) -> str { m.chat[m.chat.len() - 1].text.clone() }
+
+/// Starts a run that makes `calls`.
+fn begin(word: str, r: Rig, calls: str) -> nib.Model needs { nib.Agent } {
+    let m = nib.Model { folder: .Some(r.folder.clone()) }
+    send(mut m, .Ask("$word [$calls]"), T0)
+    m
+}
+
+/// The question that waits. The caller has checked that there is one.
+fn asked(m: nib.Model) -> nib.Ask { if m.ask is .Some(a) { a.clone() } else { nib.Ask { id: 0, title: "", lines: [] } } }
+
+fn text_at(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "(none)" }
+
+bundle Real = { std.sys.Host, nib.mac.Native, nib.mac.Live }
+
+test "an allowed write runs once, with exactly what was shown" {
+    provide { Real } {
+        let r = rig()?
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("act", r, write("${r.folder}/new.txt", "สวัสดี\nhello"))
+            assert drive(mut m, { m => m.ask.is_some() })
+            let a = asked(m)
+            assert a.title == "Create new.txt?" && m.mood(T0) == .NeedsYou && m.open
+            assert a.lines[1].text == "สวัสดี" && a.lines[2].text == "hello"
+            assert text_at("${r.folder}/new.txt") == "(none)"
+            // A click that lands as the question appears was meant for something else.
+            send(mut m, .Answer { id: a.id, allow: true }, T0 + 100)
+            assert m.ask.is_some()
+            send(mut m, .Answer { id: a.id, allow: true }, T0 + 1000)
+            send(mut m, .Answer { id: a.id, allow: true }, T0 + 1001)
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m).ends_with("done=1")
+        }
+        nib.app.Slot.end(slot.into_inner())
+        assert text_at("${r.folder}/new.txt") == "สวัสดี\nhello"
+    }
+}
+
+test "one Allow covers one call" {
+    provide { Real } {
+        let r = rig()?
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("act", r, "${write("${r.folder}/a", "1")},${write("${r.folder}/b", "2")}")
+            assert drive(mut m, { m => m.ask.is_some() })
+            let a = asked(m)
+            send(mut m, .Answer { id: a.id, allow: true }, T0 + 1000)
+            assert drive(mut m, { m => if m.ask is .Some(b) { b.id != a.id } else { false } })
+            assert text_at("${r.folder}/b") == "(none)"
+            // The first answer again does not answer the second call.
+            send(mut m, .Answer { id: a.id, allow: true }, T0 + 2000)
+            assert m.ask.is_some()
+            let b = asked(m)
+            send(mut m, .Answer { id: b.id, allow: false }, T0 + 2000)
+            assert drive(mut m, { m => !m.busy() })
+        }
+        nib.app.Slot.end(slot.into_inner())
+        assert text_at("${r.folder}/a") == "1" && text_at("${r.folder}/b") == "(none)"
+    }
+}
+
+test "denied, unanswered and stopped calls change nothing" {
+    provide { Real } {
+        for how in 0..4u64 {
+            let r = rig()?
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            provide { nib.app.Claude(slot, r.places) } {
+                let m = begin("act", r, "${write("${r.folder}/x", "1")},${bash("touch ${r.folder}/y")}")
+                assert drive(mut m, { m => m.ask.is_some() })
+                let a = asked(m)
+                if how == 0 { send(mut m, .Answer { id: a.id, allow: false }, T0) }
+                if how == 1 { send(mut m, .Tick, T0 + 299_000); assert m.ask.is_some(); send(mut m, .Tick, T0 + 300_000) }
+                if how == 2 { send(mut m, .Escape, T0) }
+                // Nib goes away in the middle of a question.
+                if how == 3 { nib.Agent.stop(.Kill) } else {
+                    assert m.ask.is_none()
+                    assert drive(mut m, { m => !m.busy() || m.ask.is_some() })
+                    if m.ask.is_some() {
+                        assert asked(m).title == "Run this command?"
+                        send(mut m, .Answer { id: asked(m).id, allow: false }, T0)
+                    }
+                    assert drive(mut m, { m => !m.busy() })
+                }
+            }
+            nib.app.Slot.end(slot.into_inner())
+            assert text_at("${r.folder}/x") == "(none)" && text_at("${r.folder}/y") == "(none)"
+        }
+    }
+}
+
+test "a write outside the folder is refused without asking, through dots and links too" {
+    provide { Real } {
+        let r = rig()?
+        let outside = "${r.base}/outside"
+        for l in [("$outside", "${r.folder}/link"), ("$outside/dangling", "${r.folder}/broken"), ("$outside/there.txt", "${r.folder}/file")] {
+            let _ = std.sys.Process.run(std.sys.Command { args: ["-s", l.0.clone(), l.1.clone()], ..std.sys.command("/bin/ln") })?
+        }
+        std.sys.write_text("$outside/there.txt", "before")?
+        let paths: Vec<str> = [
+            "$outside/a", "${r.folder}/../outside/b", "${r.folder}/link/c", "${r.folder}/broken", "${r.folder}/file", "${r.folder}/new/../../outside/d"
+            "${r.folder}x/e", "${r.folder}", "relative.txt", "", "/etc/nib-test", "${r.folder}/ok\u{0}/../../outside/f"
+        ]
+        let calls = std.text.join([write(p, "bad") for p in paths], ",")
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("act", r, calls)
+            assert drive(mut m, { m => !m.busy() || m.ask.is_some() })
+            assert m.ask.is_none()
+            assert last(m).ends_with("done=0")
+        }
+        nib.app.Slot.end(slot.into_inner())
+        assert std.sys.Fs.list(outside)?.len() == 1 && text_at("$outside/there.txt") == "before"
+        // New folders inside are fine.
+        assert nib.app.inside(r.folder, "${r.folder}/new/deep/file.txt")
+    }
+}
+
+test "a wrong token, an unknown tool and an unknown option are refused without asking" {
+    provide { Real } {
+        let r = rig()?
+        let calls = [
+            write("${r.folder}/t", "bad")
+            "{\"tool_name\":\"WebFetch\",\"input\":{\"url\":\"https://example.com\"}}"
+            "{\"tool_name\":\"Bash\",\"input\":{\"command\":\"touch t\",\"dangerouslyDisableSandbox\":true}}"
+            "{\"tool_name\":\"Bash\",\"input\":{\"command\":\"touch t\",\"run_in_background\":true}}"
+        ]
+        for (word, list) in [("badtoken", calls[0].clone()), ("act", "${calls[1]},${calls[2]},${calls[3]}")] {
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            provide { nib.app.Claude(slot, r.places) } {
+                let m = begin(word, r, list)
+                assert drive(mut m, { m => !m.busy() || m.ask.is_some() })
+                assert m.ask.is_none() && last(m).ends_with("done=0")
+            }
+            nib.app.Slot.end(slot.into_inner())
+        }
+        assert text_at("${r.folder}/t") == "(none)"
+    }
+}
+
+test "a run that ends by itself takes its question away" {
+    provide { Real } {
+        let r = rig()?
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = begin("act", r, write("${r.folder}/x", "1"))
+            assert drive(mut m, { m => m.ask.is_some() })
+            nib.Agent.stop(.Terminate)
+            assert drive(mut m, { m => m.ask.is_none() && !m.busy() })
+        }
+        nib.app.Slot.end(slot.into_inner())
+        assert text_at("${r.folder}/x") == "(none)"
+    }
+}
+
+test "the token is new for each run and never in the arguments" {
+    provide { Real } {
+        let r = rig()?
+        let seen: Vec<str> = []
+        for _i in 0..2u64 {
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            provide { nib.app.Claude(slot, r.places) } {
+                let m = begin("args", r, "")
+                let servers = text_at("${r.places.run}/servers.json")
+                seen.push(servers.clone())
+                assert drive(mut m, { m => !m.busy() })
+                let args = last(m)
+                assert args.contains("--permission-prompt-tool") && !args.contains("TOKEN") && !args.contains("bypass")
+            }
+            nib.app.Slot.end(slot.into_inner())
+        }
+        let settings = text_at("${r.places.run}/settings.json")
+        for must in ["\"ask\":[\"Bash\",\"Edit\",\"Write\"]", "\"failIfUnavailable\":true", "\"allowUnsandboxedCommands\":false", "\"autoAllowBashIfSandboxed\":false", "\"strictAllowlist\":true", "\"blockReadsOutsideWorkingDirectories\":true", "\"blockWritesOutsideWorkingDirectories\":true", "\"disableAllHooks\":true"] { assert settings.contains(must) }
+        assert seen[0].contains("NIB_TOKEN") && seen[0] != seen[1]
+        assert std.sys.Fs.stat(r.places.run)?.mode & 0o77 == 0
+    }
+}
+
+test "a folder that moved or was never allowed does not start a run" {
+    provide { Real } {
+        let r = rig()?
+        for f in ["${r.base}/gone", "/private/tmp", "/", "/System"] {
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            provide { nib.app.Claude(slot, r.places) } { assert nib.Agent.start(nib.Job { prompt: "args", folder: .Some(f.clone()) }).is_some() }
+            nib.app.Slot.end(slot.into_inner())
+        }
+    }
+}

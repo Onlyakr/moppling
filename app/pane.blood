@@ -6,12 +6,17 @@ pub const PANE_SIZE: f32 = 13.5
 pub const PANE_LINE: f32 = 21.0
 pub const PANE_ROWS: u64 = 11
 
-pub struct PaneLine { pub who: nib.Who, pub text: str }
+@derive(Copy, Eq) pub enum Tone { Owner, Nib, Note, Out, In }
+
+pub struct PaneLine { pub tone: Tone, pub text: str }
+
+fn tone_of(w: nib.Who) -> Tone { match w { .Owner => .Owner, .Nib => .Nib, .Note => .Note } }
 
 @derive(Copy) struct Wrapped { len: u64, count: u64 }
 
 pub struct Pane {
     pub lines: Vec<PaneLine> = []
+    round: u64 = 0
     /// One per message, to tell which changed.
     wrapped: Vec<Wrapped> = []
     /// Lines between the last one and the bottom of the view.
@@ -19,25 +24,48 @@ pub struct Pane {
 }
 
 /// Wraps what changed. Only the last message grows, so earlier ones are left alone.
-pub fn Pane.show(mut p: Pane, chat: Vec<nib.Entry>) needs { nib.Mac } {
+/// `round` changes when messages were replaced, not added to.
+pub fn Pane.show(mut p: Pane, chat: Vec<nib.Entry>, round: u64) needs { nib.Mac } {
+    if round != p.round { p = Pane { round } }
     let same: u64 = 0
     let kept: u64 = 0
     while same < p.wrapped.len() && same < chat.len() && p.wrapped[same].len == chat[same].text.len() { kept += p.wrapped[same].count; same += 1 }
     if same == chat.len() && same == p.wrapped.len() { return }
     let before = p.lines.len()
-    while p.lines.len() > kept { let _ = p.lines.pop() ?? PaneLine { who: .Note, text: "" } }
+    while p.lines.len() > kept { let _ = p.lines.pop() ?? PaneLine { tone: .Note, text: "" } }
     while p.wrapped.len() > same { let _ = p.wrapped.pop() ?? Wrapped { len: 0, count: 0 } }
     for i in same..chat.len() {
         let e = chat[i]
-        let rows = nib.Mac.wrap(e.text, PANE_WIDTH, PANE_SIZE)
+        let rows = nib.Mac.wrap(e.text, PANE_WIDTH, PANE_SIZE, e.who == .Owner)
         let n = rows.len() + 1
-        for r in move rows { p.lines.push(PaneLine { who: e.who, text: r.trim_end() }) }
-        p.lines.push(PaneLine { who: e.who, text: "" })
+        for r in move rows { p.lines.push(PaneLine { tone: tone_of(e.who), text: r.trim_end() }) }
+        p.lines.push(PaneLine { tone: tone_of(e.who), text: "" })
         p.wrapped.push(Wrapped { len: e.text.len(), count: n })
     }
     // Reading further up stays put while new lines arrive below.
     if p.up > 0.0 && p.lines.len() > before { p.up += (p.lines.len() - before).to_f32() }
     p.scroll(0.0)
+}
+
+/// Shows a question from its first line. Every line is there, however long: what does not fit is counted.
+pub fn Pane.of_ask(a: nib.Ask) -> Pane needs { nib.Mac } {
+    let p = Pane {}
+    for l in a.lines {
+        let (tone, sign): (Tone, str) = match l.mark { .Plain => (.Nib, ""), .Out => (.Out, "− "), .In => (.In, "+ "), .Note => (.Note, "") }
+        let first = true
+        for r in nib.Mac.wrap("$sign${l.text}", PANE_WIDTH, PANE_SIZE, false) {
+            p.lines.push(PaneLine { tone, text: if first || sign == "" { r.clone() } else { "   $r" } })
+            first = false
+        }
+    }
+    p.up = nib.since(p.lines.len(), PANE_ROWS).to_f32()
+    p
+}
+
+/// `Lines 1 to 11 of 240`, or nothing when all of it is in view.
+pub fn Pane.place(p: Pane) -> str {
+    let (first, end) = p.view()
+    if p.lines.len() <= PANE_ROWS { "" } else { "Lines ${first + 1} to $end of ${p.lines.len()}. Scroll for the rest." }
 }
 
 pub fn Pane.scroll(mut p: Pane, lines: f32) {

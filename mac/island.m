@@ -1,9 +1,6 @@
 // The island window: Blood's OverlayHud can neither sit in the notch row nor take the keyboard.
 #import <AppKit/AppKit.h>
-#include <errno.h>
 #include <stdint.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include "wake.h"
 
@@ -49,6 +46,9 @@ int32_t nib_island_adopt(void) {
     return 1;
 }
 
+// Lets a click on the island take the keyboard, and takes nothing now.
+void nib_island_offer_keys(void) { [g_island setValue:@YES forKey:@"allowsKey"]; }
+
 // Lets the island take the keyboard without activating Nib, or gives the keyboard back.
 void nib_island_keys(int32_t on) {
     if (!g_island) return;
@@ -81,26 +81,15 @@ void nib_pointer(float *x, float *y) {
 
 int32_t nib_reduce_motion(void) { return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0; }
 
-static NSString *text_of(const uint8_t *bytes, size_t n) {
-    return [[NSString alloc] initWithBytes:bytes length:n encoding:NSUTF8StringEncoding] ?: @"";
+NSString *nib_text(const uint8_t *bytes, size_t n) {
+    // NSString's own initializer drops a leading byte order mark, and every offset after it would be wrong.
+    return CFBridgingRelease(CFStringCreateWithBytes(NULL, bytes, (CFIndex)n, kCFStringEncodingUTF8, false)) ?: @"";
 }
 
 void nib_announce(const uint8_t *text, size_t n) {
     if (!g_island) return;
     NSAccessibilityPostNotificationWithUserInfo(g_island, NSAccessibilityAnnouncementRequestedNotification, @{
-        NSAccessibilityAnnouncementKey: text_of(text, n),
+        NSAccessibilityAnnouncementKey: nib_text(text, n),
         NSAccessibilityPriorityKey: @(NSAccessibilityPriorityHigh),
     });
-}
-
-// Creates `path` for the owner alone, or tightens it. Refuses a link and another user's folder.
-int32_t nib_private_dir(const uint8_t *path, size_t n) {
-    NSString *p = text_of(path, n);
-    if (!p.isAbsolutePath) return 0;
-    [NSFileManager.defaultManager createDirectoryAtPath:p.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-    const char *c = p.fileSystemRepresentation;
-    if (mkdir(c, 0700) != 0 && errno != EEXIST) return 0;
-    struct stat st;
-    if (lstat(c, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid()) return 0;
-    return chmod(c, 0700) == 0 ? 1 : 0;
 }
