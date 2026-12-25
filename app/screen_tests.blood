@@ -11,6 +11,7 @@ layer QuietMac: nib.Mac {
     fn wake_fd() -> i32 { -1 }
     fn follow_pointer(_on: bool) {}
     fn drain() {}
+    fn dropped_file() -> Option<str> { .None }
     fn login() -> nib.Login { .Off }
     fn set_login(_on: bool) {}
     fn quitting() -> bool { false }

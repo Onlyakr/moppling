@@ -22,6 +22,7 @@ pub extern service Native {
     fn private_dir(path: [u8]) -> i32 = "nib_private_dir"
     fn offer_keys() = "nib_island_offer_keys"
     fn pick_folder() = "nib_pick_folder"
+    fn dropped_file(mut path: [u8]) -> i64 = "nib_dropped_file"
     fn picked_folder(mut path: [u8]) -> i64 = "nib_picked_folder"
     fn real_path(path: [u8], mut real: [u8]) -> i64 = "nib_real_path"
     fn is_link(path: [u8]) -> i32 = "nib_is_link"
@@ -36,6 +37,11 @@ pub layer Live: nib.Mac needs { Native } {
     fn picked_folder() -> Option<str> {
         let into: [u8; 1024] = [0u8; 1024]
         let n = Native.picked_folder(mut into)
+        text_or_none(into, n)
+    }
+    fn dropped_file() -> Option<str> {
+        let into: [u8; 1024] = [0u8; 1024]
+        let n = Native.dropped_file(mut into)
         text_or_none(into, n)
     }
     fn real_path(path: str) -> Option<str> {

@@ -39,7 +39,7 @@ int64_t nib_picked_folder(uint8_t *out, size_t cap) {
     return n < 0 ? 0 : n;
 }
 
-// Opens `path` and asks the kernel where that is. Unlike a walk over names, the answer cannot be raced.
+// Opens `path` and asks the kernel where that is. The answer is true for that moment only.
 int64_t nib_real_path(const uint8_t *path, size_t n, uint8_t *out, size_t cap) {
     NSString *p = nib_text(path, n);
     if (!p.isAbsolutePath) return -1;
@@ -54,6 +54,8 @@ int64_t nib_real_path(const uint8_t *path, size_t n, uint8_t *out, size_t cap) {
 int32_t nib_is_link(const uint8_t *path, size_t n) {
     struct stat st;
     NSString *p = nib_text(path, n);
+    // A slash at the end would make lstat follow the link.
+    while (p.length > 1 && [p hasSuffix:@"/"]) p = [p substringToIndex:p.length - 1];
     return p.length && lstat(p.fileSystemRepresentation, &st) == 0 && S_ISLNK(st.st_mode) ? 1 : 0;
 }
 

@@ -51,6 +51,8 @@ pub struct Model {
     /// The folder of the current run, and the call that waits for the owner.
     pub run_folder: Option<str> = .None
     pub ask: Option<Ask> = .None
+    /// Files that go with the next request.
+    pub files: Vec<Attached> = []
     /// The owner is choosing a folder in a macOS panel.
     pub choosing: bool = false
     pub login: Login = .Off
@@ -95,6 +97,10 @@ pub enum Msg {
     Continue(str)
     /// Lines from the run, understood.
     Hear(Heard)
+    Attach(Attached)
+    /// A dropped file that cannot go along, and why.
+    CannotAttach { why: str }
+    Detach(str)
     ChooseFolder
     /// The panel closed. An empty path means nothing was chosen, and `why` says what was wrong with a choice.
     Chose { path: str, why: str }
@@ -200,6 +206,15 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             out.push(.SaveState)
         }
         .Hear(h) => m.hear(move h, now, mut out)
+        .Attach(f) => {
+            m.page = .Chat
+            open(mut m, mut out)
+            let known = for x in m.files { if x.path == f.path { break true } } else { false }
+            if known {} else if m.files.len() >= ATTACHED_MAX { m.chat.push(Entry { who: .Note, text: "Nib takes ${ATTACHED_MAX} files at a time." }) }
+            else { out.push(.Announce("Attached ${f.name}")); m.files.push(move f) }
+        }
+        .CannotAttach { why } => { m.page = .Chat; open(mut m, mut out); m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
+        .Detach(path) => m.files = [f.clone() for f in m.files if f.path != path]
         .ChooseFolder => if !m.choosing && m.run is .None { m.choosing = true; out.push(.PickFolder) }
         .Chose { path, why } => {
             m.choosing = false
@@ -238,14 +253,17 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     if text == "" || !(m.run is .None) { return }
     m.page = .Chat
     m.asked = text.clone()
-    m.chat.push(Entry { who: .Owner, text: text.clone() })
+    let shown = text.clone()
+    for f in m.files { shown.push("\n+ ${visible(f.name)}") }
+    m.chat.push(Entry { who: .Owner, text: move shown })
     m.trim_chat()
     m.run = .Starting
     m.run_folder = m.folder.clone()
     m.sad_until = 0
     m.happy_until = 0
     let _ = now
-    out.push(.StartRun(Job { prompt: text.clone(), resume: m.thread.clone(), folder: m.folder.clone() }))
+    out.push(.StartRun(Job { prompt: with_files(text, m.files), resume: m.thread.clone(), folder: m.folder.clone() }))
+    m.files.clear()
 }
 
 /// Another folder means another conversation, because Claude Code keeps them per folder.
@@ -255,6 +273,8 @@ fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
     m.thread = .None
     m.chat.clear()
     m.chat_round += 1
+    // A file that is only named by its path belongs to the folder it is in.
+    m.files = [f.clone() for f in m.files if f.text.is_some()]
     out.push(.SaveState)
 }
 

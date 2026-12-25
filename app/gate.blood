@@ -9,7 +9,10 @@ const FILE_MAX: u64 = 1_048_576
 /// Only the owner may open the socket.
 const OWNER_ONLY: u32 = 384
 
-linear enum Talk { Quiet, Reading { fd: std.os.Fd, got: std.bytes.Bytes }, Waiting { fd: std.os.Fd, id: u64 } }
+linear enum Talk { Quiet, Reading { fd: std.os.Fd, got: std.bytes.Bytes }, Waiting { fd: std.os.Fd, id: u64, about: Option<About> } }
+
+/// The file a question is about, as it was when the owner saw it.
+struct About { path: str, before: nib.Before }
 
 /// `Shut` belongs to a run without a folder, which has nothing to ask.
 pub linear enum Gate { Shut, Open { listener: std.os.Fd, talk: Talk, token: str, folder: str, next: u64 } }
@@ -73,16 +76,16 @@ fn step(listener: std.os.Fd, move talk: Talk, token: str, folder: str, id: u64) 
             let alive = receive(fd, mut got)
             let whole = got.len() > 0 && got.view_of()[got.len() - 1] == '\n'
             if !whole && alive && got.len() <= CALL_MAX { return (Talk.Reading { fd: move fd, got: move got }, Seen.Nothing) }
-            if whole && judge(got.to_str() ?? "", token, folder, id) is .Some(ask) {
-                return (Talk.Waiting { fd: move fd, id }, Seen.Asks { ask: ask.clone() })
+            if whole && judge(got.to_str() ?? "", token, folder, id) is .Some(j) {
+                return (Talk.Waiting { fd: move fd, id, about: j.about.clone() }, Seen.Asks { ask: j.ask.clone() })
             }
             std.sys.Net.close(move fd) ?? ()
             (Talk.Quiet, Seen.Nothing)
         }
-        .Waiting { fd, id: asked } => {
+        .Waiting { fd, id: asked, about } => {
             // The helper says nothing more. Its end closing means Claude Code gave up on the call.
             let extra = std.bytes.Bytes.new()
-            if receive(fd, mut extra) && extra.len() == 0 { return (Talk.Waiting { fd: move fd, id: asked }, Seen.Nothing) }
+            if receive(fd, mut extra) && extra.len() == 0 { return (Talk.Waiting { fd: move fd, id: asked, about: move about }, Seen.Nothing) }
             std.sys.Net.close(move fd) ?? ()
             (Talk.Quiet, Seen.Left)
         }
@@ -112,22 +115,25 @@ fn receive(fd: std.os.Fd, mut into: std.bytes.Bytes) -> bool needs { std.sys.Net
     true
 }
 
+struct Judged { ask: nib.Ask, about: Option<About> }
+
 /// The question to put to the owner, or `None` when the answer is no without asking.
-fn judge(message: str, token: str, folder: str, id: u64) -> Option<nib.Ask> needs { std.sys.Fs, nib.Mac } {
+fn judge(message: str, token: str, folder: str, id: u64) -> Option<Judged> needs { std.sys.Fs, nib.Mac } {
     let cut = message.find("\n") ?? 0
     if !same(message[0..cut], token) { return .None }
     let call = try { nib.read_call(message[cut + 1..message.len()])? } catch { nib.Refused { .. } => return .None }
-    let before = nib.Before.Missing
-    if call.path() is .Some(path) {
-        if !inside(folder, path) { return .None }
-        if std.sys.Fs.exists(path) ?? true {
-            before = try { nib.Before.Text { text: std.sys.Fs.read_regular_bounded_nofollow(path, FILE_MAX)?.to_str()? } } catch {
-                std.sys.IoError { .. } => nib.Before.Unreadable
-                std.Malformed { .. } => nib.Before.Unreadable
-            }
-        }
+    let .Some(path) = call.path() else { return .Some(Judged { ask: nib.Ask.of(id, call, folder, .Missing, 0), about: .None }) }
+    if !inside(folder, path) { return .None }
+    let before = look(path)
+    .Some(Judged { ask: nib.Ask.of(id, call, folder, before, 0), about: .Some(About { path: path.clone(), before: before.clone() }) })
+}
+
+fn look(path: str) -> nib.Before needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists(path) ?? true) { return .Missing }
+    try { nib.Before.Text { text: std.sys.Fs.read_regular_bounded_nofollow(path, FILE_MAX)?.to_str()? } } catch {
+        std.sys.IoError { .. } => nib.Before.Unreadable
+        std.Malformed { .. } => nib.Before.Unreadable
     }
-    .Some(nib.Ask.of(id, call, folder, before, 0))
 }
 
 /// Compares every byte, whatever the first ones say.
@@ -142,7 +148,9 @@ fn same(a: str, b: str) -> bool {
 /// Nib does not rely on it.
 pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
     if !path.starts_with("/") { return false }
-    for part in path.split("/") { if part == ".." || part == "." { return false } }
+    // A name must have one spelling, so that what is checked here is what gets opened.
+    let names = path[1..path.len()].clone()
+    for part in names.split("/") { if part == ".." || part == "." || part == "" { return false } }
     let at = path.clone()
     // The file, and the folders above it, may not exist yet. The nearest thing that does must be inside.
     loop {
@@ -156,17 +164,20 @@ pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
     }
 }
 
-pub fn Gate.answer(mut g: Gate, id: u64, allow: bool) needs { std.sys.Net } {
+/// Sends the owner's answer. An Allow counts only while the file is where and what it was when it was shown:
+/// something else may have changed it, or put a link in its place, while the question waited.
+pub fn Gate.answer(mut g: Gate, id: u64, allow: bool) needs { std.sys.Net, std.sys.Fs, nib.Mac } {
     match std.mem.replace(mut g, .Shut) {
         .Shut => {}
         .Open { listener, talk, token, folder, next } => {
             let after: Talk = match move talk {
-                .Waiting { fd, id: waiting } => if waiting == id {
+                .Waiting { fd, id: waiting, about } => if waiting == id {
+                    let same = if about is .Some(a) { inside(folder, a.path) && look(a.path) == a.before } else { true }
                     // A failed send leaves the helper without its word, which means no.
-                    let _ = (try std.sys.Net.send(fd, std.bytes.of_str(if allow { "allow\n" } else { "deny\n" }).view_of())).is_ok()
+                    let _ = (try std.sys.Net.send(fd, std.bytes.of_str(if allow && same { "allow\n" } else { "deny\n" }).view_of())).is_ok()
                     std.sys.Net.close(move fd) ?? ()
                     .Quiet
-                } else { .Waiting { fd: move fd, id: waiting } }
+                } else { .Waiting { fd: move fd, id: waiting, about: move about } }
                 .Quiet => .Quiet
                 .Reading { fd, got } => .Reading { fd: move fd, got: move got }
             }

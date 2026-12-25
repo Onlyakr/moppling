@@ -10,6 +10,7 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
     if name != "closed" && name != "icon" { s.model.open = true }
     if name == "look" { s.model.page = .Look }
     let now: u64 = 40_000_000
+    s.model.touched_ms = now
     if name == "focus" || name == "paused" || name == "closed" {
         s.model.stretches = [
             nib.Stretch { task: "Write the report", start: 10_000_000, end: 14_500_000 }
@@ -24,6 +25,10 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
         let _ = s.model.on(.Hear(.Said { text: THAI }), now)
         if name == "long" { for _i in 0..6u64 { let _ = s.model.on(.Hear(.Said { text: THAI }), now) } }
         else { let _ = s.model.on(.Hear(.Over { ok: true, note: "" }), now) }
+    }
+    if name == "files" {
+        let _ = s.model.on(.Attach(nib.Attached { name: "บันทึกประชุม.txt", path: "/a", text: .Some("x") }), now)
+        let _ = s.model.on(.Attach(nib.Attached { name: "budget.csv", path: "/b", text: .Some("x") }), now)
     }
     if name == "chats" {
         s.model.threads = [nib.Thread { id: "a", title: "ช่วยสรุปเรื่องปั๊มน้ำ", at: now }, nib.Thread { id: "b", title: "Plan a week of lunches", at: now }]
