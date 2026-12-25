@@ -275,5 +275,10 @@ fn draw_settings(mut v: ui.View<Act>, s: State) {
         v.row("held", ui.Box { gap: 6.0 }) { mut v => for h in nib.HELD { named_chip(mut v, h.name(), h.words(), m.shortcut.held == h, .Core(.Bind(nib.Shortcut { held: h, key: m.shortcut.key }))) } }
         v.row("key", ui.Box { gap: 6.0 }) { mut v => for k in nib.KEYS { chip(mut v, k.name(), k.name(), m.shortcut.key == k, .Core(.Bind(nib.Shortcut { held: m.shortcut.held, key: k }))) } }
         if !m.shortcut_ok { note(mut v, "taken", "Another app uses this shortcut. Choose another.") }
+        switch_row(mut v, "login", "Open at login", m.login is .On | .Waiting, match m.login {
+            .Waiting => "Allow it in System Settings, Login Items"
+            .Unavailable => "Only for Nib.app"
+            _ => ""
+        }) { Act.Core(.SetLogin(m.login == .Off)) }
     }
 }

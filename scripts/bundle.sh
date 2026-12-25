@@ -1,0 +1,35 @@
+#!/bin/bash
+# Builds build/Nib.app, signed ad hoc for this Mac.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PATH="$HOME/.blood/bin:$PATH"
+
+blood build nib.app.main -o build/nib
+blood build nib.approve.main -o build/nib-approve
+blood build nib.app.preview.main -o build/preview
+
+app=build/Nib.app
+new=$(mktemp -d build/bundle.XXXXXX)/Nib.app
+mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
+cp bundle/Info.plist "$new/Contents/Info.plist"
+cp build/nib build/nib-approve "$new/Contents/MacOS/"
+
+icons="$(dirname "$new")/Nib.iconset"
+mkdir "$icons"
+build/preview "$icons/full.png" icon
+for size in 16 32 128 256 512; do
+	sips -z "$size" "$size" "$icons/full.png" --out "$icons/icon_${size}x${size}.png" >/dev/null
+	sips -z $((size * 2)) $((size * 2)) "$icons/full.png" --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+done
+rm "$icons/full.png"
+iconutil -c icns "$icons" -o "$new/Contents/Resources/Nib.icns"
+
+# The hardened runtime keeps other programs from loading code into Nib.
+codesign --force --sign - --options runtime "$new/Contents/MacOS/nib-approve"
+codesign --force --sign - --options runtime --entitlements bundle/entitlements.plist "$new"
+codesign --verify --strict --deep "$new"
+
+rm -rf "$app"
+mv "$new" "$app"
+rm -rf "$(dirname "$new")"
+echo "ok: $app"

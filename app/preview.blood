@@ -7,7 +7,7 @@ const THAI: str = "ผู้ใหญ่ที่อยู่ใกล้ปั�
 /// Invented states, one per screen worth looking at.
 pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
     let s = nib.app.State { notch: nib.Notch { width: 208.0, height: 37.5 }, ready: true }
-    if name != "closed" { s.model.open = true }
+    if name != "closed" && name != "icon" { s.model.open = true }
     if name == "look" { s.model.page = .Look }
     let now: u64 = 40_000_000
     if name == "focus" || name == "paused" || name == "closed" {
@@ -40,7 +40,16 @@ pub fn main() -> u8 {
         let args = std.os.args()
         if args.len() < 2 { return 1 }
         let s = scene(args[1])
+        if args[1] == "icon" { return if nib.app.render_png(args[0], 512.0, 512.0, s, draw_icon) { 0 } else { 2 } }
         let (w, h) = if s.model.open { (nib.app.WIDTH, s.open_height()) } else { s.closed_size() }
         if nib.app.render_png(args[0], w, h, s, nib.app.draw_island) { 0 } else { 2 }
+    }
+}
+
+/// The app icon: Nib on a black tile.
+fn draw_icon(s: nib.app.State, mut v: ui.View<nib.app.Act>) {
+    let tile = v.style(ui.Style { bg: nib.app.ink(0u32), radius: 92.0, corners: .Squircle })
+    v.col("root", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.col("tile", ui.Box { w: .Fixed(416.0), h: .Fixed(416.0), align: .Center, justify: .Center, style: tile }) { mut v => nib.app.character(mut v, "nib", s, 380.0) }
     }
 }
