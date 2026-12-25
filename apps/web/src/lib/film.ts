@@ -1,0 +1,35 @@
+/** Plays a film while it is in view and the visitor has not paused the page. */
+const root = document.documentElement;
+const films = new Set<HTMLVideoElement>();
+const seen = new WeakSet<HTMLVideoElement>();
+const eye = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    const v = target as HTMLVideoElement;
+    if (isIntersecting) seen.add(v); else seen.delete(v);
+    settle(v);
+  }
+}, { threshold: 0.3 });
+
+function settle(v: HTMLVideoElement) {
+  if (seen.has(v) && films.has(v) && !root.classList.contains("paused")) v.play().catch(() => {});
+  else v.pause();
+}
+
+export function film(v: HTMLVideoElement) {
+  films.add(v);
+  eye.observe(v);
+  settle(v);
+}
+/** Takes a film off, so it stays still until `film` is called again. */
+export function rest(v: HTMLVideoElement) {
+  films.delete(v);
+  settle(v);
+}
+export function pause(on: boolean) {
+  root.classList.toggle("paused", on);
+  document.querySelector("#motion")?.setAttribute("aria-pressed", String(on));
+  films.forEach(settle);
+}
+
+document.querySelector("#motion")?.addEventListener("click", () => pause(!root.classList.contains("paused")));
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) pause(true);

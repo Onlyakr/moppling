@@ -1,0 +1,70 @@
+---
+import { getImage } from "astro:assets";
+import shut from "../assets/hero.png";
+import opened from "../assets/hero-open.png";
+import Monster from "./Monster.astro";
+const poster = await getImage({ src: shut, format: "webp" });
+const still = await getImage({ src: opened, format: "webp" });
+---
+<section class="hero" aria-labelledby="title">
+  <div class="film" data-still={still.src}>
+    <video src="/clips/hero.mp4" poster={poster.src} width="500" height="380" muted loop playsinline preload="auto"
+      aria-label="Film of the real app. Nib opens from the notch, a 25 minute focus on “Write the report” starts, and Nib closes again with the time beside it."></video>
+    <div class="empty" aria-hidden="true"></div>
+    <div class="jumper" aria-hidden="true"><Monster /></div>
+  </div>
+  <h1 id="title">There's a monster in your notch.</h1>
+  <p>Nib is a small Mac app. It keeps your focus time, gives work to Claude Code, and asks before anything changes.</p>
+  <p class="state"><a href="#demo">Watch it work</a> <span>Not out yet. It will need macOS 15 on Apple silicon.</span></p>
+</section>
+
+<style>
+  .hero { min-height: min(100svh, 1000px); padding: 0 20px 56px; display: flex; flex-direction: column; align-items: center; text-align: center; overflow-x: clip; }
+  /* The film's own top edge is the page's top edge. Its last 40 points are always empty. */
+  .film { position: relative; z-index: 11; flex: none; width: min(500px, 100vw); height: calc(min(500px, 100vw) * .68); pointer-events: none; }
+  video { display: block; width: 100%; height: auto; clip-path: inset(0 0 10.5% 0); }
+  .empty { position: absolute; top: 0; left: 20%; width: 60%; height: 11.2%; background: #000; border-radius: 0 0 12px 12px; }
+  .jumper { position: absolute; left: 50%; bottom: 0; width: 46%; margin-left: -23%; aspect-ratio: 120 / 108; }
+  .jumper :global(.monster-box) { height: 100%; }
+  .landed .empty, .landed .jumper { display: none; }
+  h1 { font-size: clamp(50px, min(9.6vw, 15svh), 148px); max-width: 9.2em; margin-top: clamp(4px, 2svh, 20px); }
+  p { max-width: 34em; margin-top: 24px; font-size: clamp(18px, 1.5vw, 21px); color: var(--quiet); }
+  .state { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: center; align-items: center; font-size: 15px; }
+  .state a { background: #0a0a0a; color: #fff; font-weight: 550; text-decoration: none; padding: 11px 20px; border-radius: 22px; transition: scale .14s var(--out), background .14s; }
+  .state a:hover { background: #2a2a2a; }
+  .state a:active { scale: .97; }
+</style>
+
+<script>
+  import { animate } from "motion";
+  import { film } from "../lib/film";
+
+  const stage = document.querySelector<HTMLElement>(".hero .film")!;
+  const video = stage.querySelector("video")!;
+  const jumper = stage.querySelector<HTMLElement>(".jumper")!;
+
+  // Where Nib sits beside the notch in the film: a 32 point figure, 124 from the left and 19 from the top, of 500.
+  async function jump() {
+    await animate(jumper, { scaleY: [1, .84], scaleX: [1, 1.08] }, { duration: .26, ease: "easeOut" });
+    const from = stage.getBoundingClientRect();
+    const unit = from.width / 500;
+    const x = 124 * unit - from.width / 2;
+    const y = 19 * unit - (from.height - jumper.offsetHeight / 2);
+    const scale = (34 * unit) / jumper.offsetWidth;
+    animate(jumper, { x }, { duration: .52, ease: "linear" });
+    animate(jumper, { scaleX: scale, scaleY: scale }, { duration: .52, ease: "easeInOut" });
+    await animate(jumper, { y }, { duration: .52, ease: [.2, .8, .4, 1] });
+    stage.classList.add("landed");
+  }
+
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    stage.classList.add("landed");
+    video.poster = stage.dataset.still!;
+  } else {
+    jumper.style.transformOrigin = "50% 50%";
+    setTimeout(async () => {
+      await jump();
+      film(video);
+    }, 1500);
+  }
+</script>

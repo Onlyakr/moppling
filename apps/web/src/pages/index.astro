@@ -1,0 +1,11 @@
+---
+import Page from "../layouts/Page.astro";
+import Hero from "../components/Hero.astro";
+import Demo from "../components/Demo.astro";
+import End from "../components/End.astro";
+---
+<Page home title="Nib, a monster in your Mac's notch" description="Nib is a small Mac app that keeps your focus time, gives work to Claude Code, and asks before anything changes.">
+  <Hero />
+  <Demo />
+  <End slot="after" />
+</Page>

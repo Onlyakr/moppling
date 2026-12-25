@@ -1,0 +1,90 @@
+---
+import Monster from "./Monster.astro";
+import { PRESETS } from "../lib/monster";
+---
+<footer class="end">
+  <div class="words">
+    <h2>Now go do one thing for 25 minutes.</h2>
+    <ul aria-label="Characters">
+      {PRESETS.map((p, i) => <li><button type="button" class="who" aria-pressed={i === 0 ? "true" : "false"}>{p.name}</button></li>)}
+    </ul>
+  </div>
+  <div class="giant" id="giant"><Monster /></div>
+  <div class="small">
+    <nav aria-label="Footer"><a href="/#demo">Watch it work</a><a href="/privacy">Privacy</a><a href="#main">Back to the notch</a></nav>
+    <p>Nib is an independent project. It is not made by Anthropic or Apple.</p>
+  </div>
+</footer>
+
+<style>
+  .end { position: relative; min-height: 100svh; background: #000; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
+  .words { padding: clamp(72px, 12svh, 130px) 20px 0; text-align: center; display: grid; justify-items: center; }
+  h2 { font-size: clamp(40px, min(6.4vw, 11svh), 96px); max-width: 11em; }
+  ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; margin-top: 24px; }
+  .who { height: 44px; padding: 0 14px; font-size: 16px; color: #8f8f8f; transition: color .14s, scale .14s var(--out); }
+  @media (max-width: 400px) { .who { padding: 0 9px; } }
+  .who:hover, .who[aria-pressed="true"] { color: #fff; }
+  .who:active { scale: .96; }
+  /* Only the top of the head fits. The rest is below the page. */
+  .giant { position: relative; flex: 1; min-height: 300px; margin-top: 20px; cursor: pointer; }
+  .giant :global(.monster-box) { --tall: min(72svh, 112vw); position: absolute; bottom: calc(var(--tall) * -.04); left: 50%; height: var(--tall); width: calc(var(--tall) * 120 / 108); margin-left: calc(var(--tall) * -60 / 108); }
+  .small { position: absolute; inset: auto 0 0; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 4px 24px; justify-content: space-between; align-items: center; background: #000; font-size: 14px; color: #a5a5a5; }
+  .small nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  .small a { padding: 6px 0; text-decoration: none; }
+  .small a:hover { color: #fff; }
+  /* With room at the sides, the head comes straight out of the end of the page. */
+  @media (min-width: 1100px) {
+    .giant :global(.monster-box) { --tall: min(86svh, 56vw); bottom: calc(var(--tall) * -.33); }
+    .small { background: none; pointer-events: none; align-items: end; padding: 24px; }
+    .small a { pointer-events: auto; }
+    .small nav { flex-direction: column; }
+    .small p { max-width: 15em; text-align: right; }
+  }
+</style>
+
+<script>
+  import { animate } from "motion";
+  import { monster, PRESETS, type Mood } from "../lib/monster";
+  import { gaze } from "../lib/gaze";
+
+  const NAP_MS = 7000;
+  const giant = document.querySelector<HTMLElement>("#giant")!;
+  const box = giant.querySelector<HTMLElement>(".monster-box")!;
+  const names = [...document.querySelectorAll<HTMLButtonElement>(".end .who")];
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let who = 0;
+  let mood: Mood = "idle";
+  let nap = 0;
+  let glad = 0;
+
+  function draw(next: Mood) {
+    mood = next;
+    box.innerHTML = monster(PRESETS[who]!, mood);
+    gaze();
+  }
+  /** Awake for a while, then asleep again when nobody moves. */
+  function wake() {
+    if (mood === "sleep") draw("idle");
+    clearTimeout(nap);
+    if (!reduced) nap = window.setTimeout(() => draw("sleep"), NAP_MS);
+  }
+  function meet(i: number) {
+    who = i;
+    names.forEach((n, k) => n.setAttribute("aria-pressed", String(k === i)));
+    clearTimeout(glad);
+    draw("done");
+    glad = window.setTimeout(() => { draw("idle"); wake(); }, 900);
+    // Ducks under the edge as one, and comes up as another.
+    if (!reduced) animate(box, { y: ["45%", "0%"] }, { type: "spring", visualDuration: .38, bounce: .32 });
+  }
+  names.forEach((n, i) => n.addEventListener("click", () => meet(i)));
+  giant.addEventListener("click", () => meet((who + 1) % PRESETS.length));
+
+  new IntersectionObserver(([e], eye) => {
+    if (!e!.isIntersecting) return;
+    eye.disconnect();
+    addEventListener("pointermove", wake, { passive: true });
+    wake();
+    if (!reduced) animate(box, { y: ["60%", "0%"] }, { type: "spring", visualDuration: .7, bounce: .28 });
+  }, { threshold: .35 }).observe(giant);
+</script>
