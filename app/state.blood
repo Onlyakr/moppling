@@ -9,6 +9,7 @@ pub struct State {
     pub gaze: nib.Pt = nib.Pt { x: 0.0, y: 0.0 }
     pub reduced: bool = false
     pub ready: bool = false
+    pub home: str = ""
     /// Readable when something outside the window happened.
     pub wake_fd: i32 = -1
     /// The window's size. It grows at once, and shrinks only after the island has been seen to.
@@ -36,6 +37,9 @@ pub struct State {
     /// What the owner is typing to Nib.
     pub request: ui.TextField = ui.TextField {}
     pub pane: Pane = Pane {}
+    /// The question on show, and which one it is.
+    pub ask_pane: Pane = Pane {}
+    pub ask_id: Option<u64> = .None
     pub mood: nib.Mood = .Idle
     pub mood_since: u64 = 0
 }
@@ -65,7 +69,8 @@ pub fn State.closed_size(s: State) -> (f32, f32) {
 
 pub fn State.open_height(s: State) -> f32 {
     let (_, row) = s.closed_size()
-    row + (match s.model.page { .Focus => 150.0 + TODAY_ROW * std.num.min(s.today().len(), TODAY_ROWS).to_f32() + (if s.today().len() > 0 { 30.0 } else { 0.0 }), .Chat => 356.0, .Chats => 306.0, .Look => 306.0, .Settings => 176.0 })
+    if s.model.ask.is_some() { return row + 356.0 }
+    row + (match s.model.page { .Focus => 150.0 + TODAY_ROW * std.num.min(s.today().len(), TODAY_ROWS).to_f32() + (if s.today().len() > 0 { 30.0 } else { 0.0 }), .Chat => 390.0, .Chats => 306.0, .Look => 306.0, .Settings => 176.0 })
 }
 
 pub const TODAY_ROW: f32 = 22.0
@@ -80,7 +85,7 @@ pub fn State.today(s: State) -> Vec<nib.Total> {
 
 /// The text field on show, which takes the keyboard as soon as it appears.
 pub fn State.field(s: State) -> Option<ui.Id> {
-    if !s.model.open { return .None }
+    if !s.model.open || s.model.ask.is_some() { return .None }
     let page = ui.key("root").child("island").child("page")
     match s.model.page {
         .Focus => if s.model.timer is .Off { .Some(page.child("now").child("panel").child("ask").child("task")) } else { .None }
@@ -116,6 +121,15 @@ pub fn State.resize(mut s: State) -> Option<u64> {
     s.round += 1
     if s.reduced || (was_w <= w && was_h <= h) { s.width = w; s.height = h; return .None }
     .Some(s.round)
+}
+
+/// Gives a new question its own view, from the top.
+pub fn State.show_ask(mut s: State) -> bool needs { nib.Mac } {
+    let id: Option<u64> = if s.model.ask is .Some(a) { .Some(a.id) } else { .None }
+    if id == s.ask_id { return false }
+    s.ask_id = id
+    if s.model.ask is .Some(a) { s.ask_pane = Pane.of_ask(a) }
+    id.is_some()
 }
 
 pub fn State.shrink(mut s: State, round: u64) {

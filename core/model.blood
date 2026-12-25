@@ -22,6 +22,8 @@ pub enum Run {
     Working { what: str }
     /// Asked to stop at `asked`, and how firmly.
     Stopping { asked: u64, step: Stop }
+    /// Answered at `asked`. The process is saving the conversation and will end by itself.
+    Closing { asked: u64 }
 }
 
 @derive(Copy, Eq, Show) pub enum Stop { Interrupt, Terminate, Kill }
@@ -44,11 +46,20 @@ pub struct Model {
     pub threads: Vec<Thread> = []
     /// The conversation the next request continues.
     pub thread: Option<str> = .None
+    /// The real path of the folder Claude Code may work in.
+    pub folder: Option<str> = .None
+    /// The folder of the current run, and the call that waits for the owner.
+    pub run_folder: Option<str> = .None
+    pub ask: Option<Ask> = .None
+    /// The owner is choosing a folder in a macOS panel.
+    pub choosing: bool = false
     pub shortcut: Shortcut = Shortcut {}
     /// Whether macOS accepted the shortcut.
     pub shortcut_ok: bool = true
     /// The request the current run answers.
     pub asked: str = ""
+    /// Changes when messages on screen were replaced rather than added to.
+    pub chat_round: u64 = 0
 }
 
 @derive(Eq, Show)
@@ -79,6 +90,15 @@ pub enum Msg {
     Continue(str)
     /// Lines from the run, understood.
     Hear(Heard)
+    ChooseFolder
+    /// The panel closed. An empty path means nothing was chosen, and `why` says what was wrong with a choice.
+    Chose { path: str, why: str }
+    LeaveFolder
+    /// A call waits for the owner. `id` tells answers apart.
+    Asked(Ask)
+    Answer { id: u64, allow: bool }
+    /// Claude Code no longer waits for the answer.
+    Withdrawn
     /// The run's process is gone.
     Gone { why: str }
     /// Time has passed. Nothing the owner did.
@@ -87,13 +107,18 @@ pub enum Msg {
 
 /// Work for the outside world, in order.
 @derive(Eq, Show)
-pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut) }
+pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), StartRun(Job), StopRun(Stop), BindShortcut(Shortcut), PickFolder, Reply { id: u64, allow: bool }, ShowIsland }
 
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
 const SAD_MS: u64 = 6_000
 /// How long a run may take to obey before Nib gets firmer.
+const CLOSE_MS: u64 = 10_000
 const STOP_STEP_MS: u64 = 3_000
+/// An unanswered call is denied after this long.
+const ASK_MS: u64 = 300_000
+/// An Allow this soon after the question appeared was meant for something else on the screen.
+pub const TOO_SOON_MS: u64 = 600
 const THREADS_KEPT: u64 = 50
 const CHAT_BYTES: u64 = 400_000
 const TASK_BYTES: u64 = 200
@@ -102,10 +127,11 @@ pub const UNNAMED: str = "Focus"
 pub fn Model.busy(m: Model) -> bool { !(m.run is .None) }
 
 pub fn Model.mood(m: Model, now: u64) -> Mood {
+    if m.ask.is_some() { return .NeedsYou }
     match m.run {
         .Starting | .Thinking | .Replying | .Stopping { .. } => return .Thinking
         .Working { .. } => return .Working
-        .None => {}
+        .None | .Closing { .. } => {}
     }
     if now < m.sad_until { return .Oops }
     if now < m.happy_until { return .Done }
@@ -117,7 +143,7 @@ pub fn Model.mood(m: Model, now: u64) -> Mood {
 pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
     if msg is .ClockMoved { by } { m.shift(by); return [.SaveState] }
     let out = m.catch_up(now)
-    if !(msg is .Tick | .Hear(_) | .Gone { .. } | .Bound(_)) { m.touched_ms = now }
+    if !(msg is .Tick | .Hear(_) | .Gone { .. } | .Bound(_) | .Asked(_) | .Withdrawn) { m.touched_ms = now }
     match move msg {
         .Open => open(mut m, mut out)
         .Close => close(mut m, mut out)
@@ -128,7 +154,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Bind(k) => { m.shortcut = k; out.push(.BindShortcut(k)); out.push(.SaveState) }
         .Bound(ok) => m.shortcut_ok = ok
         .ClockMoved { .. } => {}
-        .Escape => if m.busy() && !(m.run is .Stopping { .. }) { m.stop(now, mut out) } else { close(mut m, mut out) }
+        .Escape => if m.busy() && !(m.run is .Stopping { .. } | .Closing { .. }) { m.stop(now, mut out) } else { close(mut m, mut out) }
         .Start(task) => if m.timer.kind() != .Some(.Focus) {
             let named = clip(task.trim(), TASK_BYTES)
             m.task = if named == "" { UNNAMED.clone() } else { move named }
@@ -157,20 +183,45 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         }
         .Ask(text) => m.ask(text.trim(), now, mut out)
         .Stop => m.stop(now, mut out)
-        .NewChat => if m.run is .None { m.thread = .None; m.chat.clear(); m.page = .Chat }
+        .NewChat => if m.run is .None { m.thread = .None; m.chat.clear(); m.chat_round += 1; m.page = .Chat }
         .Continue(id) => if m.run is .None {
+            m.chat_round += 1
             m.chat = [Entry { who: .Note, text: "Claude Code keeps the earlier messages. Ask to go on." }]
+            for t in m.threads { if t.id == id { m.folder = t.folder.clone() } }
             m.thread = .Some(id)
             m.page = .Chat
+            out.push(.SaveState)
         }
         .Hear(h) => m.hear(move h, now, mut out)
-        .Gone { why } => if !(m.run is .None) {
-            if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else { m.fail(if why == "" { "Claude Code ended without an answer." } else { why }, now, mut out) }
+        .ChooseFolder => if !m.choosing && m.run is .None { m.choosing = true; out.push(.PickFolder) }
+        .Chose { path, why } => {
+            m.choosing = false
+            if why != "" { m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
+            else if path != "" && m.run is .None { m.work_in(.Some(path), mut out) }
         }
-        .Tick => if m.run is .Stopping { asked, step } && since(now, asked) >= STOP_STEP_MS {
+        .LeaveFolder => if m.run is .None { m.work_in(.None, mut out) }
+        .Asked(a) => if m.run is .None | .Stopping { .. } || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else {
+            out.push(.Announce("Nib needs you. ${a.title}"))
+            m.ask = .Some(Ask { since: now, ..a })
+            if !m.open { m.open = true; out.push(.ShowIsland) }
+        }
+        .Answer { id, allow } => m.answer(id, allow, now, mut out)
+        .Withdrawn => m.ask = .None
+        .Gone { why } => if !(m.run is .None) {
+            m.ask = .None
+            if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else if m.run is .Closing { .. } { m.run = .None } else { m.fail(if why == "" { "Claude Code ended without an answer." } else { why }, now, mut out) }
+        }
+        .Tick => {
+            if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)) }
+            if m.ask is .Some(a) && since(now, a.since) >= ASK_MS {
+                m.deny(mut out)
+                m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Nib said no." })
+            }
+            if m.run is .Stopping { asked, step } && since(now, asked) >= STOP_STEP_MS {
             let next: Stop = if step == .Interrupt { .Terminate } else { .Kill }
             m.run = .Stopping { asked: now, step: next }
             out.push(.StopRun(next))
+            }
         }
     }
     out
@@ -183,28 +234,56 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     m.chat.push(Entry { who: .Owner, text: text.clone() })
     m.trim_chat()
     m.run = .Starting
+    m.run_folder = m.folder.clone()
     m.sad_until = 0
     m.happy_until = 0
     let _ = now
-    out.push(.StartRun(Job { prompt: text.clone(), resume: m.thread.clone() }))
+    out.push(.StartRun(Job { prompt: text.clone(), resume: m.thread.clone(), folder: m.folder.clone() }))
+}
+
+/// Another folder means another conversation, because Claude Code keeps them per folder.
+fn Model.work_in(mut m: Model, move folder: Option<str>, mut out: Vec<Order>) {
+    if m.folder == folder { return }
+    m.folder = move folder
+    m.thread = .None
+    m.chat.clear()
+    m.chat_round += 1
+    out.push(.SaveState)
+}
+
+fn Model.answer(mut m: Model, id: u64, allow: bool, now: u64, mut out: Vec<Order>) {
+    let .Some(a) = m.ask else { return }
+    if a.id != id || (allow && since(now, a.since) < TOO_SOON_MS) { return }
+    m.ask = .None
+    out.push(.Reply { id, allow })
+}
+
+/// Says no to a waiting call.
+fn Model.deny(mut m: Model, mut out: Vec<Order>) {
+    if m.ask is .Some(a) { out.push(.Reply { id: a.id, allow: false }) }
+    m.ask = .None
 }
 
 fn Model.stop(mut m: Model, now: u64, mut out: Vec<Order>) {
-    if m.run is .None | .Stopping { .. } { return }
+    if m.run is .None | .Stopping { .. } | .Closing { .. } { return }
+    m.deny(mut out)
     m.run = .Stopping { asked: now, step: .Interrupt }
     out.push(.StopRun(.Interrupt))
     out.push(.Announce("Stopping"))
 }
 
 fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
-    if m.run is .None | .Stopping { .. } { return }
-    if m.run is .Starting && !(h is .Began { .. } | .Trouble { .. } | .Over { .. }) {
+    // A run stopped while it started has a conversation all the same.
+    if m.run is .Stopping { .. } && h is .Began { session } && m.thread.is_none() { m.remember(session.clone(), now); out.push(.SaveThreads) }
+    if m.run is .None | .Stopping { .. } | .Closing { .. } { return }
+    if m.run is .Starting && !(h is .Began { .. } | .Trouble { .. } | .Over { ok: false, .. }) {
         m.hear(.Trouble { why: "work before its setup report" }, now, mut out)
         return
     }
     match move h {
         .Began { session } => { m.run = .Thinking; m.remember(move session, now); out.push(.SaveThreads) }
         .Trouble { why } => {
+            m.deny(mut out)
             m.fail("Nib stopped this run. It loaded something unexpected: $why.", now, mut out)
             m.run = .Stopping { asked: now, step: .Kill }
             out.push(.StopRun(.Kill))
@@ -219,7 +298,8 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
         }
         .Using { tool, what } => m.run = .Working { what: if what == "" { tool } else { "$tool $what" } }
         .Over { ok, note } => if ok {
-            m.run = .None
+            if note != "" && (m.chat.len() == 0 || m.chat[m.chat.len() - 1].who != .Nib) { m.chat.push(Entry { who: .Nib, text: note }) }
+            m.run = .Closing { asked: now }
             m.happy_until = now + HAPPY_MS
             let said = if m.chat.len() > 0 { clip(m.chat[m.chat.len() - 1].text, 300) } else { "" }
             out.push(.Announce("Nib replied. $said"))
@@ -245,7 +325,7 @@ fn Model.remember(mut m: Model, move id: str, now: u64) {
     for t in m.threads {
         if t.id == id || m.thread == .Some(t.id.clone()) { title = t.title.clone() } else if kept.len() + 1 < THREADS_KEPT { kept.push(t.clone()) }
     }
-    m.threads = [Thread { id: id.clone(), title, at: now }]
+    m.threads = [Thread { id: id.clone(), title, folder: m.run_folder.clone(), at: now }]
     for t in move kept { m.threads.push(move t) }
     m.thread = .Some(move id)
 }
@@ -258,12 +338,15 @@ fn Model.trim_chat(mut m: Model) {
     let gone: u64 = 0
     while total > CHAT_BYTES * 3 / 4 && gone + 1 < m.chat.len() { total -= m.chat[gone].text.len(); gone += 1 }
     m.chat = m.chat.slice(gone, m.chat.len())
+    m.chat_round += 1
 }
 
 /// Moves every instant still in play along with the clock, so what is left stays the same.
 fn Model.shift(mut m: Model, by: i64) {
     if m.timer is .Running { kind, from, ends } { m.timer = .Running { kind, from: moved(from, by), ends: moved(ends, by) } }
+    if m.run is .Closing { asked } { m.run = .Closing { asked: moved(asked, by) } }
     if m.run is .Stopping { asked, step } { m.run = .Stopping { asked: moved(asked, by), step } }
+    if m.ask is .Some(a) { m.ask = .Some(Ask { since: moved(a.since, by), ..a.clone() }) }
     m.touched_ms = moved(m.touched_ms, by)
     m.happy_until = moved(m.happy_until, by)
     m.sad_until = moved(m.sad_until, by)

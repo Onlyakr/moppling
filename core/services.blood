@@ -9,6 +9,17 @@ pub service Mac {
     fn adopt_island() -> bool
     /// Lets the island take the keyboard, or gives the keyboard back to the front app.
     fn take_keys(on: bool)
+    /// Lets a click on the island take the keyboard, without taking it now.
+    fn offer_keys()
+    /// Opens the macOS folder panel. The choice arrives through `wake_fd`.
+    fn pick_folder()
+    /// The path chosen since the last call: empty if the panel was cancelled, `None` if it is still open.
+    fn picked_folder() -> Option<str> from {}
+    /// Makes `path` a real folder only the owner can open. False when it cannot be one.
+    fn private_dir(path: str) -> bool
+    fn is_link(path: str) -> bool
+    /// Where `path` really is, with every link followed, or `None` when nothing is there.
+    fn real_path(path: str) -> Option<str> from {}
     fn notch() -> Notch
     /// The pointer, right and down from the top centre of the display.
     fn pointer() -> Pt
@@ -16,11 +27,17 @@ pub service Mac {
     /// Milliseconds that nobody can set, counting time asleep.
     fn steady_ms() -> u64
     /// Breaks `text` into lines no wider than `width` points, between words in any language.
-    fn wrap(text: str, width: f32, size: f32) -> Vec<str> from {}
+    fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> from {}
     /// Says `text` to a screen reader.
     fn announce(text: str)
     /// A descriptor that becomes readable when the pointer moves, or -1.
     fn wake_fd() -> i32
+    /// Whether macOS asked Nib to quit.
+    fn quitting() -> bool
+    /// Ends the run that a Nib that crashed left behind, if it is still the same process.
+    fn end_leftover(pid: u64, started: u64)
+    /// When process `pid` started, or 0.
+    fn started(pid: u64) -> u64
     /// Whether pointer movement is worth waking for.
     fn follow_pointer(on: bool)
     /// Empties `wake_fd`, so it can fire again.
@@ -37,7 +54,7 @@ pub service Store {
 }
 
 /// What came out of a run since the last look.
-pub struct Pumped { pub lines: Vec<str> = [], pub gone: Option<str> = .None }
+pub struct Pumped { pub lines: Vec<str> = [], pub gone: Option<str> = .None, pub ask: Option<Ask> = .None, pub withdrawn: bool = false }
 
 /// Claude Code, one run at a time.
 pub service Agent {
@@ -46,4 +63,6 @@ pub service Agent {
     /// Never waits.
     fn pump() -> Pumped from {}
     fn stop(how: Stop)
+    /// Answers the one call that waits. Anything else is ignored.
+    fn reply(id: u64, allow: bool)
 }

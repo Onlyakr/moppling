@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Stands in for `claude` in tests. The first word of the request picks what it does."""
-import json, os, signal, sys, time
+import json, os, signal, subprocess, sys, time
 
 args = sys.argv[1:]
 prompt = sys.stdin.read()
@@ -26,10 +26,44 @@ if word == "crash":
     print("fake: out of luck", file=sys.stderr)
     sys.exit(3)
 
+
+
+class Helper:
+    """Asks Nib through its helper, the way Claude Code does."""
+
+    def __init__(self):
+        spec = json.load(open(option("--mcp-config")))["mcpServers"]["nib"]
+        env = dict(spec["env"], PATH="/usr/bin:/bin")
+        if word == "badtoken":
+            env["NIB_TOKEN"] = "0" * 64
+        self.p = subprocess.Popen([spec["command"], *spec["args"]], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.n = 0
+        self.rpc("initialize", protocolVersion="2025-06-18")
+
+    def rpc(self, method, **params):
+        self.n += 1
+        self.p.stdin.write(json.dumps(dict(jsonrpc="2.0", id=self.n, method=method, params=params), ensure_ascii=False) + "\n")
+        self.p.stdin.flush()
+        return json.loads(self.p.stdout.readline())["result"]
+
+    def allowed(self, call):
+        r = json.loads(self.rpc("tools/call", name="approve", arguments=call)["content"][0]["text"])
+        return r["updatedInput"] if r["behavior"] == "allow" else None
+
+
+def act(call, given):
+    """Does what was allowed, with no checks of its own, so that a test sees what Nib alone prevents."""
+    if call["tool_name"] == "Write":
+        with open(given["file_path"], "a") as f:
+            f.write(given["content"])
+    if call["tool_name"] == "Bash":
+        subprocess.run(["/bin/sh", "-c", given["command"]], check=False)
+
+
 tools = [t for t in (option("--tools") or "").split(",") if t]
 init = dict(
     type="system", subtype="init", session_id=option("--resume") or "11111111-2222-4333-8444-555555555555",
-    cwd=os.getcwd(), tools=tools, mcp_servers=[], slash_commands=[], skills=[],
+    cwd=os.getcwd(), tools=tools, mcp_servers=[dict(name="nib", status="connected")] if tools else [], slash_commands=[], skills=[],
     plugins=[dict(name="cc-plugin-agents-md", path="builtin", source="cc-plugin-agents-md@builtin")],
     permissionMode="default", apiKeySource="none", sandbox_enabled=bool(tools),
 )
@@ -50,6 +84,15 @@ else:
     text = "ได้เลย น้ำใจงามที่สุด"
 for part in [text[i : i + 5] for i in range(0, len(text), 5)]:
     piece(type="content_block_delta", index=1, delta=dict(type="text_delta", text=part))
+if word in ("act", "badtoken"):
+    helper = Helper()
+    done = 0
+    for call in json.loads(prompt.split(None, 1)[1]):
+        given = helper.allowed(dict(call, tool_use_id="toolu_x"))
+        if given is not None:
+            act(call, given)
+            done += 1
+    piece(type="content_block_delta", index=1, delta=dict(type="text_delta", text=f" done={done}"))
 while word in ("slow", "stubborn"):
     time.sleep(0.01)
 if word == "refuse":

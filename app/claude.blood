@@ -4,6 +4,13 @@ namespace nib.app
 /// Where a run finds things. All of it is Nib's own, except `program`.
 pub struct Places {
     pub program: str
+    /// The approval helper, which ships beside Nib.
+    pub helper: str
+    /// A private folder that each run with a folder makes anew.
+    pub run: str
+    pub home: str
+    /// Names the current run's process, for a Nib that starts after a crash.
+    pub leftover: str
     /// The working directory of a run without a folder: private and empty.
     pub empty: str
     /// The child's whole environment. Nothing else reaches it, so no API key can.
@@ -12,62 +19,48 @@ pub struct Places {
 
 const LINE_MAX: u64 = 16_777_216
 
-pub linear struct Live { child: std.sys.IoChild, held: std.bytes.Bytes, errors: std.bytes.Bytes }
+pub linear struct Live { child: std.sys.IoChild, gate: Gate, unsent: std.bytes.Bytes, sent: u64, held: std.bytes.Bytes, errors: std.bytes.Bytes }
 
 pub linear enum Slot { Empty, Busy { live: Live } }
 
 pub fn Slot.new() -> Slot { .Empty }
 
 /// Ends whatever still runs.
-pub fn Slot.end(move s: Slot) needs { std.sys.Process } {
+pub fn Slot.end(move s: Slot) needs { std.sys.Process, std.sys.Net } {
     match move s {
         .Empty => {}
-        .Busy { live } => { let Live { child, .. } = move live; child.abort() }
+        .Busy { live } => {
+            // The gate closes first, so a call that still waits is denied before its process goes.
+            let Live { child, gate, .. } = move live
+            gate.close()
+            child.abort()
+        }
     }
 }
 
-/// The arguments of a run. Everything a folder, a user or a plugin could add is switched off.
-pub fn arguments(job: nib.Job) -> Vec<str> {
-    let a: Vec<str> = [
-        "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose"
-        "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome"
-        "--permission-mode", "manual", "--settings", settings()
-    ]
-    if job.resume is .Some(id) { a.push("--resume"); a.push(id.clone()) }
-    a.push("--tools")
-    a.push("")
-    a
-}
-
-fn settings() -> str { "{\"disableAllHooks\":true}" }
-
-pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agent needs { std.sys.Process } {
+pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agent needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } {
     fn start(job: nib.Job) -> Option<str> {
-        let cmd = std.sys.command(places.program)
-        cmd.cwd = places.empty.clone()
-        cmd.args = arguments(job)
-        cmd.env = .Some(places.env.clone())
-        try {
-            let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
-            let sent = try { child.write_all(std.bytes.of_str(job.prompt).view_of())?; true } catch { std.sys.IoError { .. } => false }
-            child.close_stdin()
-            slot.with { mut s =>
-                let old = std.mem.replace(mut s, .Busy { live: Live { child: move child, held: std.bytes.Bytes.new(), errors: std.bytes.Bytes.new() } })
-                Slot.end(move old)
-            }
-            if sent { .None } else { .Some("Claude Code did not take the request.") }
-        } catch {
-            std.sys.IoError { .. } => .Some("Claude Code could not be started. Is it installed?")
+        slot.with { mut s => Slot.end(std.mem.replace(mut s, .Empty)) }
+        match try launch(job, places) {
+            .Ok(live) => { slot.with { mut s => Slot.end(std.mem.replace(mut s, .Busy { live: move live })) }; .None }
+            .Err(e) => .Some(e.why)
         }
     }
     fn pump() -> nib.Pumped { slot.with { mut s => pump_slot(mut s) } }
     fn stop(how: nib.Stop) {
         slot.with { mut s =>
-            if how == .Kill { let old = std.mem.replace(mut s, .Empty); Slot.end(move old); return }
-            if s is .Busy { live } {
+            if how == .Kill { Slot.end(std.mem.replace(mut s, .Empty)) } else if s is .Busy { live } {
                 let signal: i32 = if how == .Interrupt { 2 } else { 15 }
                 // It may be gone already. The next pump sees that.
                 let _ = (try std.sys.Process.kill(live.child.pid().to_u64(), signal)).is_ok()
+            }
+        }
+    }
+    fn reply(id: u64, allow: bool) {
+        slot.with { mut s =>
+            match std.mem.replace(mut s, .Empty) {
+                .Empty => {}
+                .Busy { live } => { live.gate.answer(id, allow); Slot.end(std.mem.replace(mut s, .Busy { live: move live })) }
             }
         }
     }
@@ -77,26 +70,42 @@ const READS_A_PUMP: u64 = 64
 const ERRORS_KEPT: u64 = 8192
 
 /// Everything the run has printed, without waiting. The run is gone once its output has ended.
-fn pump_slot(mut s: Slot) -> nib.Pumped needs { std.sys.Process } {
+fn pump_slot(mut s: Slot) -> nib.Pumped needs { std.sys.Process, std.sys.Fs, std.sys.Unix, std.sys.Net, nib.Mac } {
     match std.mem.replace(mut s, .Empty) {
         .Empty => nib.Pumped { gone: .Some("") }
         .Busy { live } => {
             let ended = live.read()
             let lines = take_lines(mut live.held)
+            let out = nib.Pumped { lines }
+            match live.gate.pump() { .Nothing => {}, .Asks { ask } => out.ask = .Some(ask), .Left => out.withdrawn = true }
             if ended {
                 let why = last_line(live.errors.to_str() ?? "")
                 Slot.end(.Busy { live: move live })
-                nib.Pumped { lines, gone: .Some(why) }
+                out.gone = .Some(why)
             } else {
                 Slot.end(std.mem.replace(mut s, .Busy { live: move live }))
-                nib.Pumped { lines }
             }
+            out
         }
     }
 }
 
+/// Sends what the child will take of the request, without waiting for it.
+fn Live.feed(mut l: Live) needs { std.sys.Process } {
+    while l.sent < l.unsent.len() {
+        let n = try { l.child.write_some(l.unsent.view_of()[l.sent..l.unsent.len()])? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => return
+            // It closed its end. What it prints or how it ends will say why.
+            std.sys.IoError { .. } => l.unsent.len() - l.sent
+        }
+        l.sent += n
+        if l.sent == l.unsent.len() { l.child.close_stdin() }
+    }
+}
+
 /// Reads what is ready. True once there will be no more.
-fn Live.read(mut l: Live) -> bool {
+fn Live.read(mut l: Live) -> bool needs { std.sys.Process } {
+    l.feed()
     let ended = false
     for _i in 0..READS_A_PUMP {
         let more = try { l.child.read_stdout_within(mut l.held, 0)? } catch {

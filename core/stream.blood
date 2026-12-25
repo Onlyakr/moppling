@@ -30,16 +30,17 @@ pub fn is_folder_tool(name: str) -> bool { for t in FOLDER_TOOLS { if t == name 
 
 /// What one line means. A line of an unknown kind means nothing, and so does one that is not JSON:
 /// neither can start a run, because a run counts as set up only after `Began`.
-pub fn hear(line: str, with_folder: bool) -> Vec<Heard> {
-    try { hear_line(std.json.Cursor.new(std.bytes.of_str(line).view_of()), with_folder)? } catch { std.json.Bad { .. } => [] }
+/// `folder` is the real path the run was started in, or `None` for a run without tools.
+pub fn hear(line: str, folder: Option<str>) -> Vec<Heard> {
+    try { hear_line(std.json.Cursor.new(std.bytes.of_str(line).view_of()), folder)? } catch { std.json.Bad { .. } => [] }
 }
 
-fn hear_line(c: std.json.Cursor, with_folder: bool) -> Vec<Heard> fails { std.json.Bad } {
+fn hear_line(c: std.json.Cursor, folder: Option<str>) -> Vec<Heard> fails { std.json.Bad } {
     let kind = c.str_or("type", "")?
     let sub = c.str_or("subtype", "")?
     if kind == "system" && sub == "init" {
         // An init Nib cannot read is one it cannot vouch for.
-        let why = try { trouble(c, with_folder)? } catch { std.json.Bad { .. } => "its setup report could not be read" }
+        let why = try { trouble(c, folder)? } catch { std.json.Bad { .. } => "its setup report could not be read" }
         if why != "" { return [.Trouble { why }] }
         return [.Began { session: c.field("session_id")?.as_str()? }]
     }
@@ -48,10 +49,13 @@ fn hear_line(c: std.json.Cursor, with_folder: bool) -> Vec<Heard> fails { std.js
     if kind == "assistant" { return hear_tools(c.field("message")?.field("content")?)? }
     if kind == "result" {
         let ok = sub == "success" && !c.bool_or("is_error", true)?
-        return [.Over { ok, note: if ok { "" } else { clip(c.str_or("result", sub)?, 400) } }]
+        return [.Over { ok, note: if ok { c.str_or("result", "")? } else { clip(c.str_or("result", first_error(c) ?? sub)?, 400) } }]
     }
     []
 }
+
+/// Some failures come as a list with no `result`.
+fn first_error(c: std.json.Cursor) -> str fails { std.json.Bad } { c.field("errors")?.index(0)?.as_str()? }
 
 fn hear_piece(e: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
     let kind = e.str_or("type", "")?
@@ -84,7 +88,9 @@ fn hear_tools(content: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
 }
 
 /// Why this setup is not the one Nib asked for, or an empty string.
-fn trouble(c: std.json.Cursor, with_folder: bool) -> str fails { std.json.Bad } {
+fn trouble(c: std.json.Cursor, folder: Option<str>) -> str fails { std.json.Bad } {
+    let with_folder = folder.is_some()
+    if folder is .Some(f) && c.field("cwd")?.as_str()? != f { return "another folder" }
     let tools = c.field("tools")?
     loop {
         let .Some(t) = tools.next_elem()? else { break }
@@ -92,14 +98,17 @@ fn trouble(c: std.json.Cursor, with_folder: bool) -> str fails { std.json.Bad } 
         if !with_folder || !is_folder_tool(name) { return "the tool $name" }
         continue()
     }
+    let helper = false
     let servers = c.field("mcp_servers")?
     loop {
         let .Some(s) = servers.next_elem()? else { break }
         let name = s.field("name")?.as_str()?
         if !with_folder || name != "nib" { return "the MCP server $name" }
-        if s.field("status")?.as_str()? == "failed" { return "Nib's own approval helper failed" }
+        if s.field("status")?.as_str()? == "failed" { return "no approval helper" }
+        helper = true
         continue()
     }
+    if with_folder && !helper { return "no approval helper" }
     for key in ["slash_commands", "skills"] {
         let list = c.field(key)?
         if list.next_elem()? is .Some(_) { return "a skill or command" }

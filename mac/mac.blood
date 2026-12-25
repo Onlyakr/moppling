@@ -11,16 +11,38 @@ pub extern service Native {
     fn wake_fd() -> i32 = "nib_wake_fd"
     fn steady_ms() -> u64 = "nib_steady_ms"
     fn drain() = "nib_drain"
+    fn quitting() -> i32 = "nib_quitting"
+    fn end_leftover(pid: u64, started: u64) = "nib_end_leftover"
+    fn started(pid: u64) -> u64 = "nib_started"
     fn follow_pointer(on: i32) = "nib_follow_pointer"
     fn announce(text: [u8]) = "nib_announce"
-    fn wrap(text: [u8], width: f32, size: f32, mut ends: [u32]) -> u32 = "nib_wrap"
+    fn wrap(text: [u8], width: f32, size: f32, bold: i32, mut ends: [u32]) -> u32 = "nib_wrap"
     fn private_dir(path: [u8]) -> i32 = "nib_private_dir"
+    fn offer_keys() = "nib_island_offer_keys"
+    fn pick_folder() = "nib_pick_folder"
+    fn picked_folder(mut path: [u8]) -> i64 = "nib_picked_folder"
+    fn real_path(path: [u8], mut real: [u8]) -> i64 = "nib_real_path"
+    fn is_link(path: [u8]) -> i32 = "nib_is_link"
 }
 
 /// This Mac.
 pub layer Live: nib.Mac needs { Native } {
     fn adopt_island() -> bool { Native.adopt() == 1 }
     fn take_keys(on: bool) { Native.keys(if on { 1 } else { 0 }) }
+    fn offer_keys() { Native.offer_keys() }
+    fn pick_folder() { Native.pick_folder() }
+    fn picked_folder() -> Option<str> {
+        let into: [u8; 1024] = [0u8; 1024]
+        let n = Native.picked_folder(mut into)
+        text_or_none(into, n)
+    }
+    fn real_path(path: str) -> Option<str> {
+        let into: [u8; 1024] = [0u8; 1024]
+        let n = Native.real_path(std.bytes.of_str(path).view_of(), mut into)
+        text_or_none(into, n)
+    }
+    fn is_link(path: str) -> bool { Native.is_link(std.bytes.of_str(path).view_of()) == 1 }
+    fn private_dir(path: str) -> bool { nib.mac.private_dir(path) }
     fn notch() -> nib.Notch {
         let (w, h) = (Float { v: 0.0 }, Float { v: 0.0 })
         Native.notch(mut w, mut h)
@@ -35,18 +57,25 @@ pub layer Live: nib.Mac needs { Native } {
     fn steady_ms() -> u64 { Native.steady_ms() }
     fn wake_fd() -> i32 { Native.wake_fd() }
     fn drain() { Native.drain() }
+    fn quitting() -> bool { Native.quitting() == 1 }
+    fn end_leftover(pid: u64, started: u64) { Native.end_leftover(pid, started) }
+    fn started(pid: u64) -> u64 { Native.started(pid) }
     fn follow_pointer(on: bool) { Native.follow_pointer(if on { 1 } else { 0 }) }
-    fn wrap(text: str, width: f32, size: f32) -> Vec<str> {
+    fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> {
         let out: Vec<str> = []
         for line in text.split("\n") {
             let from: u64 = 0
             loop {
                 let ends: [u32; 256] = [0u32; 256]
                 let rest = line[from..line.len()]
-                let n = Native.wrap(std.bytes.of_str(rest).view_of(), width, size, mut ends).to_u64()
+                let n = Native.wrap(std.bytes.of_str(rest).view_of(), width, size, if bold { 1 } else { 0 }, mut ends).to_u64()
                 let start: u64 = 0
-                for i in 0..n { out.push(line[from + start..from + ends[i].to_u64()].clone()); start = ends[i].to_u64() }
-                if n == 0 { out.push(line[from..line.len()].clone()); break }
+                for i in 0..n {
+                    // A cut inside a character would stop the app, so native offsets are not trusted.
+                    let end = line.floor_char_boundary(std.num.min(from + ends[i].to_u64(), line.len())) - from
+                    if end > start { out.push(line[from + start..from + end].clone()); start = end }
+                }
+                if start == 0 { out.push(line[from..line.len()].clone()); break }
                 if from + start >= line.len() { break }
                 from += start
                 continue()
@@ -55,6 +84,13 @@ pub layer Live: nib.Mac needs { Native } {
         out
     }
     fn announce(text: str) { Native.announce(std.bytes.of_str(text).view_of()) }
+}
+
+/// The first `n` bytes, or `None` when `n` is negative or they are not text.
+fn text_or_none(bytes: [u8; 1024], n: i64) -> Option<str> {
+    if n < 0 { return .None }
+    let all: Vec<u8> = [b for b in bytes]
+    try { .Some(std.text.from_utf8_slice(all.view_of()[0..n.to_u64()])?) } catch { std.Malformed { .. } => .None }
 }
 
 /// Makes `path` a real folder only the owner can open. False when it cannot be one.

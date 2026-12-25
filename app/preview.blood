@@ -30,7 +30,7 @@ pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
         s.model.page = .Chats
     }
     if name == "settings" { s.model.page = .Settings; s.model.shortcut_ok = false }
-    s.pane.show(s.model.chat)
+    s.pane.show(s.model.chat, 0)
     s.settle(1000, now)
     s
 }

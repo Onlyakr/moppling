@@ -1,0 +1,171 @@
+/// What Claude Code asks to do, and how the owner sees it. Everything here is untrusted text.
+namespace nib
+
+/// How a line of an approval reads: plain, removed, added, or Nib's own words.
+@derive(Copy, Eq, Show) pub enum Mark { Plain, Out, In, Note }
+
+@derive(Eq, Show) pub struct AskLine { pub mark: Mark, pub text: str }
+
+/// One call waiting for one answer.
+@derive(Eq, Show)
+pub struct Ask {
+    pub id: u64
+    pub title: str
+    pub lines: Vec<AskLine>
+    pub since: u64 = 0
+}
+
+/// A call Nib understands. Any other is refused.
+@derive(Eq, Show)
+pub enum Call {
+    Command { text: str, purpose: str, extra: Vec<str> }
+    Edit { path: str, old: str, new: str, every: bool }
+    Write { path: str, content: str }
+}
+
+pub fn Call.path(c: Call) -> Option<str> {
+    match c { .Command { .. } => .None, .Edit { path, .. } => .Some(path.clone()), .Write { path, .. } => .Some(path.clone()) }
+}
+
+@derive(Eq, Show) pub struct Refused { pub why: str }
+
+/// Reads the arguments Claude Code gives a permission tool. Fails on anything unusual, because what
+/// Nib cannot show in full it must not allow.
+pub fn read_call(json: str) -> Call fails { Refused } {
+    let call = try { read_call_json(std.json.Cursor.new(std.bytes.of_str(json).view_of()))? } catch {
+        std.json.Bad { .. } => fail Refused { why: "Nib could not read this request." }
+        Refused { why } => fail Refused { why }
+    }
+    // The system would cut a path at a zero byte, so what it opens would not be what Nib shows.
+    if call.path() is .Some(p) { for c in p.chars() { if c < 0x20 || c == 0x7f { fail Refused { why: "This path holds a control character." } } } }
+    call
+}
+
+fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
+    let tool = c.field("tool_name")?.as_str()?
+    let input = c.field("input")?
+    let known: [str; 6] = match tool {
+        "Bash" => ["command", "description", "timeout", "", "", ""]
+        "Edit" => ["file_path", "old_string", "new_string", "replace_all", "", ""]
+        "Write" => ["file_path", "content", "", "", "", ""]
+        _ => fail Refused { why: "Nib allows only commands, edits and new files." }
+    }
+    let seen: Vec<str> = []
+    let walk = input
+    loop {
+        let .Some(f) = walk.next_field()? else { break }
+        let key = f.key_str()?
+        if seen.contains(key) { fail Refused { why: "This request names $key twice." } }
+        let expected = for k in known { if k == key { break true } } else { false }
+        // A switch that is off changes nothing. One that is on is something Nib does not offer.
+        if !expected {
+            let raw = std.text.from_utf8_slice(f.value.raw()?) ?? "?"
+            if raw != "false" && raw != "null" { fail Refused { why: "Nib does not support the option ${clip(key, 60)}." } }
+        }
+        seen.push(key)
+        continue()
+    }
+    match tool {
+        "Bash" => {
+            let extra: Vec<str> = []
+            if input.opt_field("timeout")? is .Some(t) { extra.push("Time limit: ${std.text.from_utf8_slice(t.raw()?) ?? "?"} ms") }
+            .Command { text: input.field("command")?.as_str()?, purpose: input.str_or("description", "")?, extra }
+        }
+        "Edit" => .Edit { path: input.field("file_path")?.as_str()?, old: input.field("old_string")?.as_str()?, new: input.field("new_string")?.as_str()?, every: input.bool_or("replace_all", false)? }
+        _ => .Write { path: input.field("file_path")?.as_str()?, content: input.field("content")?.as_str()? }
+    }
+}
+
+/// The file a `Write` would replace.
+@derive(Eq, Show) pub enum Before { Missing, Text { text: str }, Unreadable }
+
+pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
+    let lines: Vec<AskLine> = []
+    let title: str = ""
+    match c {
+        .Command { text, purpose, extra } => {
+            title = "Run this command?"
+            push_lines(mut lines, .Plain, text)
+            for e in extra { lines.push(AskLine { mark: .Note, text: visible(e) }) }
+            if purpose != "" { lines.push(AskLine { mark: .Note, text: visible("Claude says: $purpose") }) }
+        }
+        .Edit { path, old, new, every } => {
+            title = "Edit ${name_in(path, folder)}?"
+            lines.push(AskLine { mark: .Note, text: visible(path) })
+            if every { lines.push(AskLine { mark: .Note, text: "Every match in the file changes." }) }
+            push_diff(mut lines, old, new)
+        }
+        .Write { path, content } => {
+            lines.push(AskLine { mark: .Note, text: visible(path) })
+            match before {
+                .Missing => { title = "Create ${name_in(path, folder)}?"; push_lines(mut lines, .In, content) }
+                .Text { text } => { title = "Replace ${name_in(path, folder)}?"; push_diff(mut lines, text, content) }
+                .Unreadable => {
+                    title = "Replace ${name_in(path, folder)}?"
+                    lines.push(AskLine { mark: .Note, text: "The file there now is too large or is not text, so Nib cannot show what is lost." })
+                    push_lines(mut lines, .In, content)
+                }
+            }
+        }
+    }
+    Ask { id, title, lines, since: now }
+}
+
+/// The path from the folder down, shortened from the left to fit a title. The full path is always in the lines.
+fn name_in(path: str, folder: str) -> str {
+    let short = visible(if path.starts_with("$folder/") { path[folder.len() + 1..path.len()] } else { path })
+    if short.len() <= 48 { return short }
+    let from = short.len() - 44
+    while !short.is_char_boundary(from) { from += 1 }
+    "…${short[from..short.len()]}"
+}
+
+fn push_lines(mut out: Vec<AskLine>, mark: Mark, text: str) {
+    for l in text.split("\n") { out.push(AskLine { mark, text: visible(l) }) }
+}
+
+/// Removed and added lines. Lines both share at the start and the end are counted, not shown.
+fn push_diff(mut out: Vec<AskLine>, old: str, new: str) {
+    let (a, b) = (old.split("\n"), new.split("\n"))
+    let most = std.num.min(a.len(), b.len())
+    let head: u64 = 0
+    while head < most && a[head] == b[head] { head += 1 }
+    let tail: u64 = 0
+    while tail < most - head && a[a.len() - 1 - tail] == b[b.len() - 1 - tail] { tail += 1 }
+    if head > 0 { out.push(AskLine { mark: .Note, text: unchanged(head) }) }
+    for i in head..a.len() - tail { out.push(AskLine { mark: .Out, text: visible(a[i]) }) }
+    for i in head..b.len() - tail { out.push(AskLine { mark: .In, text: visible(b[i]) }) }
+    if tail > 0 { out.push(AskLine { mark: .Note, text: unchanged(tail) }) }
+}
+
+fn unchanged(n: u64) -> str { if n == 1 { "1 line stays the same" } else { "$n lines stay the same" } }
+
+/// `s` with every character that hides, moves or reorders text spelled out, such as `⟨U+202E⟩`.
+pub fn visible(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() {
+        if hides(c) { out.push("⟨U+${hex4(c)}⟩") } else { out.push_char(c) }
+    }
+    out
+}
+
+fn hides(c: u32) -> bool {
+    c < 0x20 || (c >= 0x7f && c <= 0xa0) || c == 0xad || c == 0x34f || c == 0x61c || c == 0x115f || c == 0x1160 || c == 0x1680
+        || (c >= 0x17b4 && c <= 0x17b5) || (c >= 0x180b && c <= 0x180f) || (c >= 0x2000 && c <= 0x200f) || (c >= 0x2028 && c <= 0x202f)
+        || (c >= 0x205f && c <= 0x206f) || c == 0x2800 || c == 0x3000 || c == 0x3164 || (c >= 0xfe00 && c <= 0xfe0f) || c == 0xfeff || c == 0xffa0
+        || (c >= 0xfff0 && c <= 0xfffb) || (c >= 0x1d173 && c <= 0x1d17a) || (c >= 0xe0000 && c <= 0xe0fff)
+}
+
+fn hex4(c: u32) -> str {
+    let digits = "0123456789ABCDEF"
+    let out: str = ""
+    let shift: u32 = 20
+    loop {
+        let d = (c >> shift & 15u32).to_u64()
+        if out != "" || d != 0 || shift <= 12 { out.push(digits[d..d + 1]) }
+        if shift == 0 { break }
+        shift -= 4
+        continue()
+    }
+    out
+}

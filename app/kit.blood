@@ -20,8 +20,16 @@ pub fn title(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.sty
 pub fn body(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(14.0, ui.FACE_REGULAR, TEXT))) }
 pub fn note(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED))) }
 
+/// The likeliest next step, drawn in white. It is not a default: Enter presses it only while it has focus.
+pub fn primary(mut v: ui.View<Act>, key: str, label: str, move act: Act) { pill(mut v, key, label, true, move act) }
+
 /// A button. `on` marks the chosen one of a set, and is what a screen reader calls selected.
 pub fn chip(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
+    pill(mut v, key, label, on, move act)
+    if on { v.describe(ui.SELECTED, "") }
+}
+
+fn pill(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
     let (bg, fg) = if on { (TEXT, 0u32) } else { (CHIP, TEXT) }
     let st = v.style(ui.Style {
         bg: ink(bg), hover_bg: ink(if on { 0xe2e2e2u32 } else { CHIP_HOVER }), pressed_bg: ink(if on { 0xc8c8c8u32 } else { 0x4a4a4au32 })
@@ -29,7 +37,6 @@ pub fn chip(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) 
         ..type_style(13.0, ui.FACE_MEDIUM, fg)
     })
     v.button_box(key, label, .Hug, .Fixed(28.0), st, move act)
-    if on { v.describe(ui.SELECTED, "") }
 }
 
 /// A plain text button for the row beside the notch.
@@ -39,11 +46,10 @@ pub fn tab(mut v: ui.View<Act>, key: str, label: str, on: bool, move act: Act) {
     if on { v.describe(ui.SELECTED, "") }
 }
 
-/// One line of text that gives way to `tail` when it is too long.
-pub fn line(mut v: ui.View<Act>, key: str, text: str, tail: str) {
-    v.row(key, ui.Box {}) { mut v =>
-        v.text_box("text", text, if tail == "" { .Fill } else { .Hug }, .Hug, v.style(type_style(14.0, ui.FACE_REGULAR, MUTED)))
-        if tail != "" { v.text("tail", tail, v.style(type_style(14.0, ui.FACE_REGULAR, MUTED))) }
+/// Exactly one line, which ends in dots when it is too long.
+pub fn line(mut v: ui.View<Act>, key: str, text: str) {
+    v.row(key, ui.Box { h: .Fixed(22.0) }) { mut v =>
+        v.text_box("text", text, .Fill, .Fixed(22.0), v.style(type_style(14.0, ui.FACE_REGULAR, MUTED)))
     }
 }
 

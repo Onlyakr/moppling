@@ -1,0 +1,60 @@
+namespace nib.ask_tests
+
+fn words(a: nib.Ask) -> Vec<str> { [l.text.clone() for l in a.lines] }
+
+fn ask(json: str, before: nib.Before) -> nib.Ask fails { nib.Refused } { nib.Ask.of(1, nib.read_call(json)?, "/w", before, 0) }
+
+test "a command is shown whole, with what Claude says about it apart" {
+    let a = ask("{\"tool_name\":\"Bash\",\"input\":{\"command\":\"echo a\\nrm -rf b\",\"description\":\"Print a\",\"timeout\":5000}}", .Missing)?
+    assert a.title == "Run this command?"
+    assert words(a) == ["echo a", "rm -rf b", "Time limit: 5000 ms", "Claude says: Print a"]
+    assert a.lines[3].mark == .Note
+}
+
+test "characters that hide or reorder text are spelled out" {
+    assert nib.visible("ls \u{202e}fdp.exe\u{202c}") == "ls ⟨U+202E⟩fdp.exe⟨U+202C⟩"
+    assert nib.visible("a\tb\rc\u{0}\u{1b}[2K") == "a⟨U+0009⟩b⟨U+000D⟩c⟨U+0000⟩⟨U+001B⟩[2K"
+    assert nib.visible("x\u{200b}\u{2066}\u{feff}\u{a0}\u{e0041}") == "x⟨U+200B⟩⟨U+2066⟩⟨U+FEFF⟩⟨U+00A0⟩⟨U+E0041⟩"
+    assert nib.visible("น้ำใจ ผู้ใหญ่ é 😀") == "น้ำใจ ผู้ใหญ่ é 😀"
+}
+
+test "an edit shows what goes and what comes, and counts what stays" {
+    let a = ask("{\"tool_name\":\"Edit\",\"input\":{\"file_path\":\"/w/d/a.txt\",\"old_string\":\"k\\none\\nend\",\"new_string\":\"k\\ntwo\\nthree\\nend\",\"replace_all\":true}}", .Missing)?
+    assert a.title == "Edit d/a.txt?"
+    assert words(a) == ["/w/d/a.txt", "Every match in the file changes.", "1 line stays the same", "one", "two", "three", "1 line stays the same"]
+    assert a.lines[3].mark == .Out && a.lines[4].mark == .In
+}
+
+test "a write over a file says so and shows what is lost" {
+    let json = "{\"tool_name\":\"Write\",\"input\":{\"file_path\":\"/w/a\",\"content\":\"new\"}}"
+    assert ask(json, .Missing)?.title == "Create a?"
+    let a = ask(json, .Text { text: "old" })?
+    assert a.title == "Replace a?" && words(a) == ["/w/a", "old", "new"]
+    assert words(ask(json, .Unreadable)?)[1].contains("cannot show")
+}
+
+test "what Nib does not understand it refuses" {
+    for json in [
+        "", "{}", "[]", "{\"tool_name\":\"Bash\"}", "{\"tool_name\":\"Bash\",\"input\":{}}"
+        "{\"tool_name\":\"Bash\",\"input\":{\"command\":7}}"
+        "{\"tool_name\":\"Task\",\"input\":{\"prompt\":\"x\"}}"
+        "{\"tool_name\":\"Bash\",\"input\":{\"command\":\"a\",\"command\":\"b\"}}"
+        "{\"tool_name\":\"Bash\",\"input\":{\"command\":\"a\",\"surprise\":\"b\"}}"
+        "{\"tool_name\":\"Write\",\"input\":{\"file_path\":\"/w/a\\u0000b\",\"content\":\"\"}}"
+    ] { assert !(try nib.read_call(json)).is_ok() }
+}
+
+test "a long file is all there" {
+    let text: str = ""
+    for i in 0..3000u64 { text.push("line $i\n") }
+    let a = ask("{\"tool_name\":\"Write\",\"input\":{\"file_path\":\"/w/a\",\"content\":${std.json.encode(text)}}}", .Missing)?
+    assert a.lines.len() == 3002 && a.lines[3000].text == "line 2999"
+}
+
+test "folders that hold more than a project are refused" {
+    let home = "/home-of/example"
+    for bad in ["/", "/home-of", "/home-of/example", "/HOME-OF/Example", "$home/Library", "$home/library/Mail", "$home/.ssh", "$home/.config/x", "/etc", "/private/tmp", "/Volumes", "/home-of/other/x", "/System/x", "/usr/local", "relative", "$home/a/../.ssh"] {
+        assert nib.refuse_folder(bad, home).is_some()
+    }
+    for good in ["$home/Documents", "$home/Code/x", "$home/Code/.hidden", "/Volumes/Disk/x", "/private/tmp/x"] { assert nib.refuse_folder(good, home).is_none() }
+}

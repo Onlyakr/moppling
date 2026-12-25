@@ -1,0 +1,71 @@
+/// A stdio MCP server with one tool, `approve`.
+namespace nib.approve
+
+const REPLY_MAX: u64 = 64
+const LINE_MAX: u64 = 16_777_216
+
+/// Asks Nib about one call. Every failure is a no.
+fn ask(socket: str, token: str, call: str) -> bool needs { std.sys.Unix, std.sys.Net } {
+    try {
+        let fd = std.sys.Unix.connect(socket)?
+        defer { std.sys.Net.close(move fd) ?? () }
+        std.sys.Net.send(fd, std.bytes.of_str("$token\n$call\n").view_of())?
+        let got = std.bytes.Bytes.new()
+        while got.len() < REPLY_MAX && std.sys.Net.recv(fd, mut got)? > 0 {}
+        got.view_of().eq(b"allow\n")
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// The answer in the shape Claude Code expects. An allowed call runs with exactly the input that was shown.
+fn verdict(allowed: bool, input: str) -> str {
+    if allowed { "{\"behavior\":\"allow\",\"updatedInput\":$input}" } else { "{\"behavior\":\"deny\",\"message\":\"The owner said no.\"}" }
+}
+
+fn text_result(text: str) -> str { "{\"content\":[{\"type\":\"text\",\"text\":${std.json.encode(text)}}]}" }
+
+/// The reply to one JSON-RPC line, or `None` for a notification.
+pub fn answer(line: str, socket: str, token: str) -> Option<str> needs { std.sys.Unix, std.sys.Net } fails { std.json.Bad, std.Malformed } {
+    let c = std.json.Cursor.new(std.bytes.of_str(line).view_of())
+    let .Some(id) = c.opt_field("id")? else { return .None }
+    let id_text = std.text.from_utf8_slice(id.raw()?)?
+    let result: str = match c.str_or("method", "")? {
+        "initialize" => {
+            let version = c.field("params")?.str_or("protocolVersion", "2025-06-18")?
+            "{\"protocolVersion\":${std.json.encode(version)},\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"nib\",\"version\":\"1\"}}"
+        }
+        "ping" => "{}"
+        "tools/list" => "{\"tools\":[{\"name\":\"approve\",\"description\":\"Asks the owner to allow one call\",\"inputSchema\":{\"type\":\"object\"}}]}"
+        "tools/call" => {
+            let call = c.field("params")?.field("arguments")?
+            let input = std.text.from_utf8_slice(call.field("input")?.raw()?)?
+            let whole = std.text.from_utf8_slice(call.raw()?)?
+            // One line is one call, so a line break between its parts would end it early.
+            text_result(verdict(!whole.contains("\n") && ask(socket, token, whole), input))
+        }
+        _ => return .Some("{\"jsonrpc\":\"2.0\",\"id\":$id_text,\"error\":{\"code\":-32601,\"message\":\"Unknown method\"}}\n")
+    }
+    .Some("{\"jsonrpc\":\"2.0\",\"id\":$id_text,\"result\":$result}\n")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Unix.Live, std.sys.Net.Live } {
+        let socket = std.sys.Env.var("NIB_SOCKET") ?? ""
+        let token = std.sys.Env.var("NIB_TOKEN") ?? ""
+        let held = std.bytes.Bytes.new()
+        let from: u64 = 0
+        loop {
+            let end = for i in from..held.len() { if held.view_of()[i] == '\n' { break i } } else { held.len() }
+            if end == held.len() {
+                if held.len() - from > LINE_MAX { return 1 }
+                if (std.sys.Stdio.read_in(mut held) ?? 0) == 0 { return 0 }
+                continue()
+            }
+            let line = std.text.from_utf8_slice(held.view_of()[from..end]) ?? ""
+            from = end + 1
+            // A line it cannot read gets no reply, and Claude Code treats that as a no.
+            let reply = answer(line, socket, token) ?? Option.None
+            if reply is .Some(r) { if !(try std.sys.Stdio.write_out(r)).is_ok() { return 1 } }
+            continue()
+        }
+    }
+}

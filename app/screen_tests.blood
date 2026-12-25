@@ -11,14 +11,24 @@ layer QuietMac: nib.Mac {
     fn wake_fd() -> i32 { -1 }
     fn follow_pointer(_on: bool) {}
     fn drain() {}
+    fn quitting() -> bool { false }
+    fn end_leftover(_pid: u64, _started: u64) {}
+    fn started(_pid: u64) -> u64 { 0 }
+    fn offer_keys() {}
+    fn pick_folder() {}
+    fn picked_folder() -> Option<str> { .None }
+    fn private_dir(_path: str) -> bool { true }
+    fn is_link(_path: str) -> bool { false }
+    fn real_path(path: str) -> Option<str> { .Some(path.clone()) }
     fn steady_ms() -> u64 { 0 }
-    fn wrap(text: str, _width: f32, _size: f32) -> Vec<str> { text.split("\n") }
+    fn wrap(text: str, _width: f32, _size: f32, _bold: bool) -> Vec<str> { text.split("\n") }
 }
 
 layer NoAgent: nib.Agent {
     fn start(_job: nib.Job) -> Option<str> { .Some("no agent") }
     fn pump() -> nib.Pumped { nib.Pumped { gone: .Some("") } }
     fn stop(_how: nib.Stop) {}
+    fn reply(_id: u64, _allow: bool) {}
 }
 
 test "opening puts the keyboard in the task field, and Enter starts the timer" {
