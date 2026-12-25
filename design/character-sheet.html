@@ -1,0 +1,71 @@
+<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>Nib character sheet</title><style>:root{--font-sans:system-ui,sans-serif;--foreground:#eee;--background:#0b0b0b;--muted:#222;--muted-foreground:#a5a5a5;--border:#333;--ring:#fff;--radius:10px}
+*{box-sizing:border-box}body{margin:0 auto;padding:24px;max-width:776px;background:var(--background);font-family:var(--font-sans);color:var(--foreground);line-height:1.5}
+h2{font-size:20px;line-height:1.35;margin:36px 0 2px}.note{margin:0 0 14px;font-size:15px;color:var(--muted-foreground)}
+.desk{background:#d8d5cd;border-radius:var(--radius);height:270px;padding:0 16px;display:flex;justify-content:center}
+.isl{background:#000;color:#fff;width:100%;max-width:470px;height:196px;border-radius:0 0 34px 34px;padding:30px 24px 18px 14px;display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center}
+.isl svg{width:150px;height:150px;display:block}.tt{font-size:24px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}.ss{font-size:14px;color:#a5a5a5}
+.ex{margin-top:12px;min-height:34px;font-size:14px}.ex b{display:inline-block;font-weight:500;border-radius:17px;padding:6px 16px;margin-right:6px;background:#262626}.ex b.y{background:#fff;color:#000}
+.ex i{display:block;height:5px;border-radius:3px;background:#2a2a2a;overflow:hidden;margin-top:14px}.ex i:before{content:"";display:block;width:32%;height:100%;border-radius:3px;background:var(--c)}
+.ex span{display:block;border-radius:17px;background:#1d1d1d;color:#9b9b9b;padding:6px 14px}
+.maker{display:grid;grid-template-columns:60px 1fr;gap:10px 12px;align-items:center;margin-top:18px;font-size:14px}.maker>span{color:var(--muted-foreground)}.opts{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:1px solid var(--border);border-radius:9px;padding:5px 12px;min-height:34px}button:hover{background:var(--muted)}
+button[aria-pressed=true]{background:var(--foreground);color:var(--background);border-color:var(--foreground)}button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.sw{width:34px;padding:0;border-radius:50%}.sw[aria-pressed=true]{outline:2px solid var(--foreground);outline-offset:2px}
+.grid{display:grid;background:#000;color:#fff;border-radius:var(--radius);padding:12px;gap:4px;border:1px solid var(--border)}#presets{grid-template-columns:repeat(3,1fr)}#states{grid-template-columns:repeat(4,1fr)}
+.cell{border:0;border-radius:10px;padding:14px 6px 10px;font-size:14px;color:#fff}.cell:hover{background:#161616}.cell[aria-pressed=true]{background:#242424;color:#fff}
+.cell svg{width:104px;height:104px;display:block;margin:0 auto 6px;max-width:100%}.cell small{display:block;color:#a5a5a5;font-size:13px;line-height:1.4}.cell i{font-style:normal}
+@media(max-width:520px){#presets,#states{grid-template-columns:1fr 1fr}.isl{grid-template-columns:96px 1fr}.isl svg{width:96px;height:96px}.tt{font-size:20px}}
+svg{overflow:visible}.bd{transform-box:view-box;transform-origin:60px 104px;animation:br 4s ease-in-out infinite}@keyframes br{50%{transform:scale(1.02,.975)}}
+.ey{transform-box:fill-box;transform-origin:center;animation:bl 5s infinite}@keyframes bl{0%,95%,100%{transform:none}97.5%{transform:scaleY(.08)}}
+.look{transition:transform .18s ease-out}
+.s-think .bd{animation:tl 3s ease-in-out infinite}@keyframes tl{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+.s-work .bd{animation:wk .5s ease-in-out infinite alternate}@keyframes wk{to{transform:translateY(-2.5px)}}.s-work .ey{animation:sc 1.5s ease-in-out infinite alternate}@keyframes sc{from{transform:translateX(-7px)}to{transform:translateX(7px)}}
+.s-ask .bd{animation:ak 1.6s ease-in-out infinite}@keyframes ak{0%,60%,100%{transform:none}15%,45%{transform:translateY(-7px) rotate(5deg)}30%{transform:rotate(5deg)}}
+.s-done .bd{animation:jp 1.5s cubic-bezier(.3,0,.4,1) infinite}@keyframes jp{0%,50%,100%{transform:none}8%{transform:scale(1.1,.86)}24%{transform:translateY(-16px) scale(.94,1.07)}38%{transform:scale(1.06,.93)}}
+.s-error .bd{animation:er 2.2s infinite}@keyframes er{0%,40%,100%{transform:none}8%,24%{transform:translateX(-4px)}16%,32%{transform:translateX(4px)}}
+.s-sleep .bd{animation:sl 5s ease-in-out infinite}@keyframes sl{0%,100%{transform:scale(1.06,.84)}50%{transform:scale(1.03,.9)}}
+@media(prefers-reduced-motion:reduce){svg *{animation:none!important}}
+</style></head><body>
+<h2>แบบใหม่ของเรา</h2><p class="note">เลื่อนเมาส์ให้ตามองตาม หรือเปลี่ยนชิ้นส่วนด้านล่าง</p>
+<div class="desk"><div class="isl"><div id="big"></div><div><div class="tt" id="tt"></div><div class="ss" id="ss"></div><div class="ex" id="ex"></div></div></div></div>
+<div class="maker" id="maker"></div>
+<h2>ชุดเริ่มต้น 6 ตัว</h2><p class="note">จำได้จากเงาของรูปทรง แม้ย่อเล็กมาก</p><div class="grid" id="presets"></div>
+<h2>ท่าทางตามสถานะ</h2><p class="note">ใช้แค่ตาและการขยับตัว กดเพื่อดูใน Island ด้านบน</p><div class="grid" id="states"></div>
+<script>
+const B={Nub:{d:"M30 34C28 21 37 17 44 27C54 24 66 24 76 27C83 17 92 21 90 34C101 45 105 60 103 76C101 96 85 104 60 104C35 104 19 96 17 76C15 60 19 45 30 34Z",e:61,t:26,x:60,w:43},
+Pebble:{d:"M50 28C76 20 104 42 106 70C108 94 88 104 60 104C30 104 12 94 14 72C16 50 30 34 50 28Z",e:62,t:26,x:58,w:45},
+Arch:{d:"M60 20C86 20 98 40 98 64V92C98 108 77 108 76 95C75 86 45 86 44 95C43 108 22 108 22 92V64C22 40 34 20 60 20Z",e:52,t:20,x:60,w:38},
+Fin:{d:"M74 14C78 32 105 44 105 72C105 94 86 104 60 104C34 104 15 94 15 70C15 44 44 42 56 26C62 18 71 4 74 14Z",e:68,t:22,x:62,w:45},
+Crown:{d:"M24 46C17 25 33 20 41 34C46 15 74 15 79 34C87 20 103 25 96 46C106 62 105 82 98 92C89 107 31 107 22 92C15 82 14 62 24 46Z",e:64,t:21,x:60,w:43},
+Loaf:{d:"M38 48H82C122 48 122 104 82 104H38C-2 104 -2 48 38 48Z",e:72,t:48,x:60,w:51}};
+const C={Tomato:"#ff5a36",Butter:"#ffc93c",Lime:"#b4e033",Cobalt:"#3f7bff",Lilac:"#b79cff",Bone:"#f1eee6"};
+const E=["Pill","Dot","Wide","Big","One"],A=["None","Headphones","Beanie","Antenna"];
+const S={idle:["Idle","มองตามเมาส์"],focus:["Focus","ตาปรือ นิ่งๆ"],think:["Thinking","เอียงตัว มองขึ้น"],work:["Working","ตากวาดไปมา"],ask:["Needs you","ยืดตัวเรียกคุณ"],done:["Done","กระโดดดีใจ"],error:["Oops","หลับตาปี๋ สั่น"],sleep:["Sleeping","ตัวแบน หลับ"]};
+const I={idle:["Ready","What are we doing today?","<span>Ask anything</span>"],focus:["18:42","Write report","<i></i>"],think:["Thinking","Reading your request",""],work:["Working","Sorting 24 files",""],ask:["Move 24 files?","Downloads to Archive",'<b class="y">Allow</b><b>Deny</b>'],done:["Done","24 files sorted",""],error:["That didn't work","Folder not found","<b>Try again</b>"],sleep:["Resting","Click to wake me up",""]};
+const P=[["Nib","Nub","Pill","Tomato","None"],["Moss","Pebble","Wide","Lime","None"],["Otto","Arch","Dot","Cobalt","Headphones"],["Fig","Fin","Pill","Lilac","None"],["Rex","Crown","One","Butter","None"],["Bun","Loaf","Dot","Bone","Beanie"]];
+let cur={b:"Nub",e:"Pill",c:"Tomato",a:"None",s:"idle"};const K="#121212";
+function mon(o){const b=B[o.b],s=o.s||"idle",Y=b.e,one=o.e=="One",xs=one?[b.x]:o.e=="Wide"?[b.x-22,b.x+22]:[b.x-11,b.x+11],r=one?11:6;
+const L=(d,w=4.4)=>`<path d="${d}" fill="none" stroke="${K}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;let ey;
+if(s=="done")ey=xs.map(x=>L(`M${x-r} ${Y+3}Q${x} ${Y-r-2} ${x+r} ${Y+3}`)).join("");
+else if(s=="sleep")ey=xs.map(x=>L(`M${x-r} ${Y+4}H${x+r}`)).join("");
+else if(s=="error")ey=one?L(`M${xs[0]-8} ${Y-8}L${xs[0]+8} ${Y+8}M${xs[0]+8} ${Y-8}L${xs[0]-8} ${Y+8}`):L(`M${xs[0]-5} ${Y-6}L${xs[0]+5} ${Y}L${xs[0]-5} ${Y+6}`)+L(`M${xs[1]+5} ${Y-6}L${xs[1]-5} ${Y}L${xs[1]+5} ${Y+6}`);
+else{const k=s=="ask"?1.2:1,h=s=="focus"?.42:1;ey=xs.map(x=>{
+if(one||o.e=="Big"){const R=(one?17:10.5)*k,p=(one?8.5:5.5)*k;return s=="focus"?`<path d="M${x-R} ${Y}H${x+R}A${R} ${R} 0 0 1 ${x-R} ${Y}Z" fill="#fff"/><path d="M${x-p} ${Y}H${x+p}A${p} ${p} 0 0 1 ${x-p} ${Y}Z" fill="${K}"/>`:`<circle cx="${x}" cy="${Y}" r="${R}" fill="#fff"/><circle class="pp" cx="${x}" cy="${Y}" r="${p}" fill="${K}"/>`}
+const w=(o.e=="Pill"?4.3:4.9)*k,H=(o.e=="Pill"?9.5:4.9)*k*h;return `<rect x="${x-w}" y="${Y-H}" width="${2*w}" height="${2*H}" rx="${Math.min(w,H)}" fill="${K}"/>`}).join("")}
+const lk=s=="think"?[7,-9]:s=="work"?[0,4]:[0,0],bl=["idle","think","ask","work"].includes(s);
+const dk="#565656",W=b.w,acc={None:"",Headphones:`<path d="M${b.x-W} ${Y}C${b.x-W} ${b.t-14} ${b.x+W} ${b.t-14} ${b.x+W} ${Y}" fill="none" stroke="${dk}" stroke-width="6"/><rect x="${b.x-W-8}" y="${Y-13}" width="15" height="27" rx="7.5" fill="${dk}"/><rect x="${b.x+W-7}" y="${Y-13}" width="15" height="27" rx="7.5" fill="${dk}"/>`,
+Beanie:`<g transform="translate(${b.x} ${b.t}) rotate(-7)"><path d="M-25 6C-25-26 25-26 25 6Z" fill="${dk}"/><rect x="-29" y="1" width="58" height="11" rx="5.5" fill="#777"/><circle cy="-21" r="6" fill="#777"/></g>`,
+Antenna:`<path d="M${b.x} ${b.t+3}V${b.t-13}" stroke="${C[o.c]}" stroke-width="5" stroke-linecap="round"/><circle cx="${b.x}" cy="${b.t-17}" r="6.5" fill="${C[o.c]}"/>`}[o.a];
+return `<svg class="s-${s}" viewBox="-6 -12 132 132" aria-hidden="true"><g class="bd">${o.a=="Antenna"?acc:""}<path d="${b.d}" fill="${C[o.c]}"/>${o.a!="Antenna"?acc:""}<g class="look" transform="translate(${lk})" style="transform:translate(${lk[0]}px,${lk[1]}px)"><g class="${bl?"ey":""}">${ey}</g></g></g></svg>`}
+const $=q=>document.querySelector(q),rows=[["Shape","b",Object.keys(B)],["Eyes","e",E],["Color","c",Object.keys(C)],["Extra","a",A]];
+function draw(){$("#big").innerHTML=mon(cur);const t=I[cur.s];$("#tt").textContent=t[0];$("#ss").textContent=t[1];$("#ex").innerHTML=t[2];$(".isl").style.setProperty("--c",C[cur.c]);
+document.querySelectorAll("[data-k]").forEach(x=>x.setAttribute("aria-pressed",cur[x.dataset.k]==x.dataset.v));
+document.querySelectorAll("[data-p]").forEach(x=>{const p=P[x.dataset.p];x.setAttribute("aria-pressed",p[1]==cur.b&&p[2]==cur.e&&p[3]==cur.c&&p[4]==cur.a)});
+document.querySelectorAll("#states [data-v]").forEach(x=>x.querySelector("i").innerHTML=mon({...cur,s:x.dataset.v}))}
+$("#maker").innerHTML=rows.map(([l,k,v])=>`<span>${l}</span><div class="opts">${v.map(x=>k=="c"?`<button class="sw" data-k="c" data-v="${x}" aria-label="${x}" title="${x}" style="background:${C[x]}"></button>`:`<button data-k="${k}" data-v="${x}">${x}</button>`).join("")}</div>`).join("")+'<span></span><div class="opts"><button id="rnd">Surprise me</button></div>';
+$("#presets").innerHTML=P.map((p,i)=>`<button class="cell" data-p="${i}">${mon({b:p[1],e:p[2],c:p[3],a:p[4]})}${p[0]}</button>`).join("");
+$("#states").innerHTML=Object.entries(S).map(([k,v])=>`<button class="cell" data-k="s" data-v="${k}"><i></i>${v[0]}<small>${v[1]}</small></button>`).join("");
+document.addEventListener("click",e=>{const x=e.target.closest("button");if(!x)return;const pick=a=>a[Math.random()*a.length|0];if(x.id=="rnd")rows.forEach(r=>cur[r[1]]=pick(r[2]));else if(x.dataset.p){const p=P[x.dataset.p];Object.assign(cur,{b:p[1],e:p[2],c:p[3],a:p[4]})}else cur[x.dataset.k]=x.dataset.v;draw()});
+document.addEventListener("pointermove",e=>{if(cur.s!="idle")return;const g=$("#big .look"),r=$("#big").getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,m=Math.hypot(dx,dy)||1,k=Math.min(1,m/160);g.style.transform=`translate(${dx/m*10*k}px,${dy/m*7*k}px)`});
+draw();
+</script></body></html>

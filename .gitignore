@@ -1,0 +1,9 @@
+.DS_Store
+.blood/
+.deepsec/
+.env*
+*.pem
+*.key
+*.p12
+*.app/
+/build/
