@@ -6,7 +6,7 @@ const MIN: u64 = 60_000
 fn minutes(xs: Vec<nib.Stretch>) -> Vec<(u64, u64)> { [((s.start - T0) / MIN, (s.end - T0) / MIN) for s in xs] }
 
 test "25 minutes of focus run into 5 of break, then stop" {
-    let m = nib.Model {}
+    let m = nib.Model { sounds: false }
     assert m.on(.Start(" Write report "), T0).contains(.Announce("Focus started: Write report"))
     assert nib.clock(m.timer.left(T0)) == "25:00"
     assert nib.clock(m.timer.left(T0 + 1)) == "25:00"
@@ -24,7 +24,7 @@ test "25 minutes of focus run into 5 of break, then stop" {
 }
 
 test "a pause stops the count and splits the stretch" {
-    let m = nib.Model {}
+    let m = nib.Model { sounds: false }
     let _ = m.on(.Start("a"), T0)
     let _ = m.on(.Pause, T0 + 10 * MIN)
     assert nib.clock(m.timer.left(T0 + 500 * MIN)) == "15:00"
@@ -36,7 +36,7 @@ test "a pause stops the count and splits the stretch" {
 }
 
 test "sleeping through the end stops at the end, not at waking" {
-    let m = nib.Model {}
+    let m = nib.Model { sounds: false }
     let _ = m.on(.Start("a"), T0)
     let _ = m.on(.Tick, T0 + 27 * MIN)
     assert nib.clock(m.timer.left(T0 + 27 * MIN)) == "3:00"
@@ -49,7 +49,7 @@ test "sleeping through the end stops at the end, not at waking" {
 }
 
 test "finishing early keeps the time that was spent" {
-    let m = nib.Model {}
+    let m = nib.Model { sounds: false }
     let _ = m.on(.Start(""), T0)
     let _ = m.on(.Finish, T0 + 7 * MIN)
     assert m.timer == .Off && m.mood(T0 + 7 * MIN) == .Done
@@ -58,7 +58,7 @@ test "finishing early keeps the time that was spent" {
 }
 
 test "a start is ignored during focus and ends a break" {
-    let m = nib.Model {}
+    let m = nib.Model { sounds: false }
     let _ = m.on(.Start("a"), T0)
     let _ = m.on(.Start("b"), T0 + MIN)
     assert m.task == "a"
@@ -70,7 +70,7 @@ test "a start is ignored during focus and ends a break" {
 test "setting the clock changes neither what is left nor what was done" {
     let hour: i64 = 3_600_000
     for by in [0 - hour, hour] {
-        let m = nib.Model {}
+        let m = nib.Model { sounds: false }
         let _ = m.on(.Start("a"), T0)
         let later = ((T0 + 10 * MIN).to_i64() + by).to_u64()
         assert m.on(.ClockMoved { by }, later) == [.SaveState]
@@ -81,7 +81,7 @@ test "setting the clock changes neither what is left nor what was done" {
 }
 
 test "an unnoticed clock change never traps" {
-    let m = nib.Model {}
+    let m = nib.Model { sounds: false }
     let _ = m.on(.Start("a"), T0)
     assert m.on(.Tick, T0 - 90 * MIN) == []
     let _ = m.on(.Pause, T0 - 90 * MIN)
@@ -102,7 +102,7 @@ test "today adds up each task and drops what came before midnight" {
 test "a long Thai task is cut between characters" {
     let long: str = ""
     for _i in 0..90u64 { long.push("ก") }
-    let m = nib.Model {}
+    let m = nib.Model { sounds: false }
     let _ = m.on(.Start(long), T0)
     assert m.task.len() == 198
 }

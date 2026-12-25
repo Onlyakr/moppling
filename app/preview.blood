@@ -1,4 +1,5 @@
 /// Renders the island in one named situation to a PNG: `preview OUT.png NAME`.
+/// `preview OUT sounds` writes each sound to a file instead.
 namespace nib.app.preview
 
 /// Thai with marks stacked above and below, and no spaces to break at.
@@ -44,6 +45,10 @@ pub fn main() -> u8 {
     provide { ui.WindowHost, nib.mac.Native, nib.mac.Live, std.sys.Host } {
         let args = std.os.args()
         if args.len() < 2 { return 1 }
+        if args[1] == "sounds" {
+            for i in 0..nib.CUES.len() { if !(try std.sys.Fs.write("${args[0]}-$i.wav", nib.CUES[i].wav())).is_ok() { return 2 } }
+            return 0
+        }
         let s = scene(args[1])
         if args[1] == "icon" { return if nib.app.render_png(args[0], 512.0, 512.0, s, draw_icon) { 0 } else { 2 } }
         let (w, h) = if s.model.open { (nib.app.WIDTH, s.open_height()) } else { s.closed_size() }

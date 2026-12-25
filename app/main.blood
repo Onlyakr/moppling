@@ -145,6 +145,7 @@ fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
         .StartRun(_) => {}
         .StopRun(how) => nib.Agent.stop(how)
         .Reply { id, allow } => nib.Agent.reply(id, allow)
+        .Play(cue) => nib.Mac.play(cue.wav())
         .SetLogin(on) => nib.Mac.set_login(on)
         .PickFolder => nib.Mac.pick_folder()
         .ShowIsland => nib.Mac.offer_keys()
