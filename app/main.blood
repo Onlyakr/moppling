@@ -4,6 +4,7 @@ namespace nib.app
 @derive(Copy, Eq) pub enum Win { Island }
 
 /// How often a run's output is read.
+const TALK_MAX_MS: u64 = 60_000
 const PUMP_MS: i64 = 40
 /// Clocks are corrected by less than this all the time.
 const CLOCK_SLACK_MS: i64 = 2000
@@ -39,12 +40,15 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
         .Core(m) => tell(mut s, move m, wall)
         .Tick => {
             sense(mut s)
+            // A key that never comes up must not leave the microphone open.
+            if s.held_ms is .Some(from) && nib.since(s.now_ms, from) > TALK_MAX_MS { talk(mut s, false) }
             tell(mut s, .Tick, wall)
             if s.unsaved_state { obey(mut s, .SaveState) }
             if s.unsaved_threads { obey(mut s, .SaveThreads) }
         }
         .Woken => {
             nib.Mac.drain()
+            hear_words(mut s)
             if nib.Mac.quitting() { cmds.quit() }
             sense(mut s)
             for _i in 0..nib.ATTACHED_MAX * 4 {
@@ -61,10 +65,13 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             tell(mut s, .Start(s.draft.value.clone()), wall)
             s.draft = ui.TextField {}
         }
-        .Request(c) => { let _ = s.request.apply_change(c) }
-        .Send => if !s.model.busy() && s.request.value.trim() != "" {
+        .Talk(down) => talk(mut s, down)
+        .TalkHint => nib.Mac.announce("Hold the button, or F5 in the text field, and speak")
+        .Request(c) => { s.before_words = .None; let _ = s.request.apply_change(c) }
+        .Send => if s.held_ms.is_none() && !s.model.busy() && s.request.value.trim() != "" {
             tell(mut s, .Ask(s.request.value.clone()), wall)
             s.request = ui.TextField {}
+            s.before_words = .None
             s.pane.up = 0.0
         }
         .Scroll(lines) => if s.model.ask.is_some() { s.ask_pane.scroll(lines) } else { s.pane.scroll(lines) }
@@ -75,6 +82,7 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             // Going back to another app puts the island away.
             let left = s.focused && !on
             s.focused = on
+            if !on { talk(mut s, false) }
             if left && s.model.open && !s.model.busy() && !s.model.choosing { tell(mut s, .Close, wall) }
         }
     }
@@ -95,6 +103,30 @@ fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, ni
             if nib.Agent.start(job) is .Some(why) { tell(mut s, .Gone { why: why.clone() }, wall) }
         } else { obey(mut s, o) }
     }
+}
+
+fn talk(mut s: State, down: bool) needs { nib.Mac } {
+    if down == s.held_ms.is_some() { return }
+    if down {
+        s.held_ms = .Some(s.now_ms)
+        s.before_words = .Some(s.request.value.clone())
+        nib.Mac.listen(s.model.language)
+    } else {
+        s.held_ms = .None
+        nib.Mac.stop_listening()
+    }
+    s.voice = nib.Mac.voice()
+}
+
+/// Puts the words heard so far after what was typed. They wait there to be edited: only Send sends them.
+fn hear_words(mut s: State) needs { nib.Mac } {
+    let was = s.voice
+    s.voice = nib.Mac.voice()
+    let trouble = s.voice.trouble(s.model.language)
+    if s.voice != was && trouble != "" { nib.Mac.announce(trouble) }
+    let words = nib.Mac.heard()
+    if words == "" { return }
+    if s.before_words is .Some(b) { s.request.set(if b == "" || b.ends_with(" ") { "$b$words" } else { "$b $words" }) }
 }
 
 fn chosen(path: str, home: str) -> nib.Msg needs { nib.Mac } {

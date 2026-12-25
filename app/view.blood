@@ -203,9 +203,12 @@ fn draw_chat(mut v: ui.View<Act>, s: State) {
             }
         }
         draw_pane(mut v, s.pane, if m.chat.len() == 0 { "Ask in any language." } else { "" })
+        if s.voice.trouble(m.language) != "" { note(mut v, "voice", s.voice.trouble(m.language)) }
         v.row("ask", ui.Box { gap: 6.0, align: .Center }) { mut v =>
             v.text_field("request", "Ask anything", s.request, field_spec(mut v, s.request)) { move c => .Request(c) }
             v.on_key(.Enter, ui.Mods {}, .Send)
+            v.on_input { move e => talk_key(e, .F { n: 5 }) }
+            draw_talk(mut v, s)
             if m.busy() { chip(mut v, "send", "Send", false, .Send); v.describe(ui.DISABLED, "") } else { primary(mut v, "send", "Send", .Send) }
         }
         if m.files.len() > 0 {
@@ -245,6 +248,28 @@ pub fn draw_pane(mut v: ui.View<Act>, p: Pane, empty: str) {
     } }
     v.key(.PageUp, ui.Mods {}, .Scroll(-(PANE_ROWS - 1).to_f32()))
     v.key(.PageDown, ui.Mods {}, .Scroll((PANE_ROWS - 1).to_f32()))
+}
+
+/// Turns the talk key or the pointer going down and up into `Talk`.
+fn talk_key(e: ui.InputEvent, key: ui.KeyIn) -> ui.Reply<Act> {
+    match e.kind {
+        .Key { key: k, repeat } => if k != key { .Pass } else if repeat { .Take } else { .Send(.Talk(true)) }
+        .KeyUp { key: k } => if k == key { .Send(.Talk(false)) } else { .Pass }
+        .Blur => .Send(.Talk(false))
+        _ => .Pass
+    }
+}
+
+/// Listens while it is held, with the pointer or with the space bar.
+fn draw_talk(mut v: ui.View<Act>, s: State) {
+    let on = s.held_ms.is_some()
+    if on { primary(mut v, "talk", if s.voice == .Listening { "Listening" } else { "Wait" }, .TalkHint) } else { chip(mut v, "talk", "Hold to talk", false, .TalkHint) }
+    v.on_input { move e => match e.kind {
+        .Down { .. } => .Send(.Talk(true))
+        .Up { .. } => .Send(.Talk(false))
+        .Cancel => .Send(.Talk(false))
+        _ => talk_key(e, .Space)
+    } }
 }
 
 /// One call and its two answers. Nothing here is a default: Enter does nothing until the owner moves to a button.
@@ -293,6 +318,10 @@ fn draw_settings(mut v: ui.View<Act>, s: State) {
         v.row("held", ui.Box { gap: 6.0 }) { mut v => for h in nib.HELD { named_chip(mut v, h.name(), h.words(), m.shortcut.held == h, .Core(.Bind(nib.Shortcut { held: h, key: m.shortcut.key }))) } }
         v.row("key", ui.Box { gap: 6.0 }) { mut v => for k in nib.KEYS { chip(mut v, k.name(), k.name(), m.shortcut.key == k, .Core(.Bind(nib.Shortcut { held: m.shortcut.held, key: k }))) } }
         if !m.shortcut_ok { note(mut v, "taken", "Another app uses this shortcut. Choose another.") }
+        v.row("language", ui.Box { h: .Fixed(28.0), gap: 6.0, align: .Center }) { mut v =>
+            v.text_box("name", "You speak", .Fixed(122.0), .Hug, v.style(type_style(14.0, ui.FACE_REGULAR, TEXT)))
+            for l in [nib.Language.Thai, nib.Language.English] { chip(mut v, l.name(), l.name(), m.language == l, .Core(.Speak(l))) }
+        }
         switch_row(mut v, "sounds", "Sounds", m.sounds, "") { Act.Core(.SetSounds(!m.sounds)) }
         switch_row(mut v, "login", "Open at login", m.login is .On | .Waiting, match m.login {
             .Waiting => "Allow it in System Settings, Login Items"

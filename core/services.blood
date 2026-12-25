@@ -12,6 +12,24 @@ namespace nib
 
 @derive(Copy, Eq, Show) pub enum Control { PlayPause, Next, Previous }
 
+@derive(Copy, Eq, Show) pub enum Voice { Quiet, Listening, NoBundle, Refused, NoModel, Failed }
+
+@derive(Copy, Eq, Show, std.Json) pub enum Language { Thai, English }
+
+pub fn Language.name(l: Language) -> str { match l { .Thai => "Thai", .English => "English" } }
+pub fn Language.code(l: Language) -> str { match l { .Thai => "th-TH", .English => "en-US" } }
+
+/// What to tell the owner about a voice that is not working.
+pub fn Voice.trouble(v: Voice, l: Language) -> str {
+    match v {
+        .Quiet | .Listening => ""
+        .NoBundle => "Voice works only in Nib.app."
+        .Refused => "Allow the microphone and speech recognition for Nib in System Settings, Privacy."
+        .NoModel => "This Mac cannot understand ${l.name()} by itself, and Nib sends no sound away."
+        .Failed => "Nib could not listen. Try again."
+    }
+}
+
 pub service Mac {
     /// Takes over the island window once it exists.
     fn adopt_island() -> bool
@@ -39,6 +57,12 @@ pub service Mac {
     /// Breaks `text` into lines no wider than `width` points, between words in any language.
     fn wrap(text: str, width: f32, size: f32, bold: bool) -> Vec<str> from {}
     fn login() -> Login
+    /// Listens until `stop_listening`, on this Mac only.
+    fn listen(l: Language)
+    fn stop_listening()
+    fn voice() -> Voice
+    /// The words of the last time Nib listened, so far.
+    fn heard() -> str from {}
     fn music() -> Music from {}
     fn control_music(c: Control)
     /// Plays a WAV file held in memory.

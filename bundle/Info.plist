@@ -13,6 +13,8 @@
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSAppleEventsUsageDescription</key><string>Nib plays, pauses and skips music in Spotify when you press its buttons.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Nib listens while you hold the talk key, to write down what you say.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>Nib turns your speech into text on this Mac. No sound leaves it.</string>
 	<key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

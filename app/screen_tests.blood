@@ -11,6 +11,10 @@ layer QuietMac: nib.Mac {
     fn wake_fd() -> i32 { -1 }
     fn follow_pointer(_on: bool) {}
     fn drain() {}
+    fn listen(_l: nib.Language) {}
+    fn stop_listening() {}
+    fn voice() -> nib.Voice { .Quiet }
+    fn heard() -> str { "" }
     fn music() -> nib.Music { nib.Music {} }
     fn control_music(_c: nib.Control) {}
     fn play(_wav: Vec<u8>) {}
@@ -55,5 +59,37 @@ test "opening puts the keyboard in the task field, and Enter starts the timer" {
         assert s.model.task == "เขียนรายงาน" && s.model.timer.kind() == .Some(.Focus)
         w.input_with(mut s, .Key { key: .Escape }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
         assert !s.model.open
+    }
+}
+
+test "Nib listens only while the button is held, and never longer than a minute" {
+    provide { QuietMac, NoAgent, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
+        std.sys.Fs.make_dir_all("/nib")?
+        let s = nib.app.State { notch: nib.Mac.notch() }
+        let _ = s.model.on(.Open, 0)
+        let _ = s.model.on(.Show(.Chat), 0)
+        s.settle(0, 0)
+        let w = ui.Scene.open<nib.app.Act>(2048, 470.0, 460.0)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+        w.input_with(mut s, .Tick { now_ns: 2_000_000_000 }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+        let talk = ui.key("root").child("island").child("page").child("chat").child("ask").child("talk")
+        let .Some(r) = w.rect_of(talk) else { assert false; return }
+        let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+        w.input_with(mut s, .Down { x, y }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        assert s.held_ms.is_some()
+        w.input_with(mut s, .Up { x, y }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        assert s.held_ms.is_none()
+        let c = ui.Cmds.new<nib.app.Act>()
+        nib.app.act(mut s, .Talk(true), mut c)
+        s.focused = true
+        nib.app.act(mut s, .Focused(false), mut c)
+        assert s.held_ms.is_none()
+        nib.app.act(mut s, .Talk(true), mut c)
+        std.sys.Clock.Test.advance(std.time.millis(61_000))
+        nib.app.act(mut s, .Tick, mut c)
+        nib.app.act(mut s, .Tick, mut c)
+        assert s.held_ms.is_none()
     }
 }
