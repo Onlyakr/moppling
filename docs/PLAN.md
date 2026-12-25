@@ -17,7 +17,9 @@ Decide anything these documents leave open, and note the choice under "Decisions
 Stop and report only when:
 
 - Milestone 0 shows that the window over the notch, or approvals, cannot work in Blood.
-- The next step would cost money, publish anything, weaken a rule in SECURITY.md, or change something outside this repository, `~/.blood`, `~/Library/Application Support/Nib` and temporary folders.
+- The next step would publish anything, weaken a rule in SECURITY.md, or change something outside this repository, `~/.blood`, `~/Library/Application Support/Nib` and temporary folders.
+
+Spend no money: no paid services, API keys or paid scans. Use free tools and the owner's existing Claude plan.
 
 If an extra cannot be done safely, leave it out, write down why, and continue.
 

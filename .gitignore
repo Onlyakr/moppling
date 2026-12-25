@@ -1,6 +1,5 @@
 .DS_Store
 .blood/
-.deepsec/
 .env*
 *.pem
 *.key
