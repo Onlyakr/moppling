@@ -1,0 +1,20 @@
+title = "Nib"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "home-path"
+description = "A home folder path names the owner"
+regex = '''/(?:Users|home)/([A-Za-z0-9._-]+)'''
+[[rules.allowlists]]
+regexTarget = "secret"
+regexes = ['''^(?:example|Shared)$''']
+
+[[rules]]
+id = "email-address"
+description = "An email address may be personal"
+regex = '''[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''(?i)@(?:example\.(?:com|org)|users\.noreply\.github\.com)$''', '''^noreply@anthropic\.com$''']
