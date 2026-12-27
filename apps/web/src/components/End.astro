@@ -9,7 +9,6 @@ const FRIENDS = [
   <div class="words">
     <h2>Close this tab. Do one thing.</h2>
     <nav aria-label="Footer"><a href="/download">Download</a><a href="/privacy">Privacy</a><a href="#main">Back to the notch</a></nav>
-    <p>Independent. Not made by Anthropic, OpenAI or Apple.</p>
   </div>
   <div class="crowd">
     {FRIENDS.map((f) => <Poke look={f.look} class={`friend ${f.at}`} />)}
@@ -25,7 +24,6 @@ const FRIENDS = [
   nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 26px; margin-top: 18px; font-size: 16px; }
   nav a { padding: 10px 0; text-decoration: none; }
   nav a:hover { text-decoration: underline; }
-  p { font-size: 13px; color: #8f8f8f; }
   /* Only the tops of their heads fit. The rest is below the page. */
   .crowd { --tall: min(76svh, 54vw); position: absolute; inset: auto 0 0; height: 0; }
   .crowd :global(.poke) { position: absolute; width: calc(var(--tall) * var(--size) * 1.111); left: calc(50% + var(--tall) * var(--x)); bottom: calc(var(--tall) * var(--size) * var(--down)); margin-left: calc(var(--tall) * var(--size) * -.5555); }

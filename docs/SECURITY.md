@@ -55,7 +55,7 @@ Nubbin lets a language model act on the owner's Mac, so treat the model's output
 
 ## Repository
 
-- The GitHub repository is private. Everything committed must still be safe to publish.
+- Everything committed must be safe to publish.
 - Never commit keys, tokens, credentials, `.env` files, real conversations, home folder paths, the owner's email address, or screenshots showing anything other than Nubbin. Test data is invented.
 - Commit with the GitHub noreply address already set in this repository.
 - The secret scan runs before every commit and push, on this Mac. The owner turned CI off on 2026-12-26, because its minutes ran out, and the workflow can still be started by hand. A hit blocks: remove the secret, and tell the owner if it was ever pushed.
