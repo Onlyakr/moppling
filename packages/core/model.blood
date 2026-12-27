@@ -81,6 +81,8 @@ pub struct Model {
     pub choosing: bool = false
     pub login: Login = .Off
     pub sounds: bool = true
+    /// The owner lets Claude Code use an API key, which is billed apart from a plan.
+    pub key: bool = false
     pub language: Language = .Thai
     pub shortcut: Shortcut = Shortcut {}
     /// The request the current run answers.
@@ -99,6 +101,8 @@ pub enum Msg {
     /// Any random number picks a look.
     Surprise(u64)
     SetSounds(bool)
+    /// Lets Claude Code use an API key, or no longer.
+    SetKey(bool)
     Speak(Language)
     /// Turns opening at login on or off.
     SetLogin(bool)
@@ -202,6 +206,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .Show(p) => m.page = p
         .Wear(k) => { m.look = k; out.push(.SaveState) }
         .Surprise(n) => { m.look = Look.pick(n); out.push(.SaveState) }
+        .SetKey(on) => { m.key = on; out.push(.SaveState) }
         .SetSounds(on) => { m.sounds = on; out.push(.SaveState); m.play(.Done, mut out) }
         .Speak(l) => { m.language = l; out.push(.SaveState) }
         .SetLogin(on) => out.push(.SetLogin(on))
@@ -321,7 +326,7 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     m.sad_until = 0
     m.happy_until = 0
     let _ = now
-    out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone(), engine: m.engine }))
+    out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone(), engine: m.engine, key: m.key }))
     m.asked_files = std.mem.take(mut m.files)
 }
 

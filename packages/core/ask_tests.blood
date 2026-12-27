@@ -74,3 +74,13 @@ test "hidden files and what Nubbin cannot show are for the owner alone, at every
     assert nib.Trust.Edits.covers(.Edit) && !nib.Trust.Edits.covers(.Command)
     assert nib.Trust.Auto.covers(.Edit) && nib.Trust.Auto.covers(.Command)
 }
+
+test "a file that sets up another program waits for the owner, whatever it is called" {
+    // git takes a folder with these three for a repository, and runs what its settings name.
+    for p in ["/w/sub/HEAD", "/w/sub/head", "/w/mise.toml", "/w/lefthook.yaml", "/w/a/Lefthook.YML", "/w/le\u{66}thoo\u{212a}.yml", "/w/mi\u{17f}e.toml"] {
+        assert ask(write(p), .Missing)?.reach == .Grave
+        let moved = nib.Call.Patch { changes: [nib.Change { path: "/w/x", kind: .Update, to: .Some(p.clone()), diff: "" }] }
+        assert nib.Ask.of(1, moved, "/w", .Missing, 0).reach == .Grave
+    }
+    for p in ["/w/HEADER", "/w/a/header.txt", "/w/remise.toml", "/w/mise.toml.md"] { assert ask(write(p), .Missing)?.reach == .Edit }
+}

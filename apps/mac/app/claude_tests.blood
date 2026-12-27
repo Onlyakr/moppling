@@ -18,7 +18,7 @@ fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
 fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
     for _i in 0..2000u64 {
         let nib.Pumped { lines, gone, .. } = nib.Agent.pump()
-        for l in lines { for h in nib.hear(l, m.run_folder) { send(mut m, .Hear(h.clone()), T0) } }
+        for l in lines { for h in nib.hear(l, m.run_folder, m.key) { send(mut m, .Hear(h.clone()), T0) } }
         if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
         if until(m) { return true }
         std.sys.Clock.sleep(std.time.millis(5))
@@ -141,10 +141,30 @@ test "a missing program is reported, not waited for" {
 test "commands may not write what another program runs later" {
     let s = nib.app.settings_for("/w", "/t")
     for p in [".git", ".envrc", ".vscode", ".github/workflows"] { assert s.contains("\"//w/$p\"") && s.contains("\"//w/**/$p\"") }
+    // What is built outside the folder can be moved in.
+    for p in [".git", "HEAD", ".envrc", "mise.toml"] { assert s.contains("\"//t/$p\"") && s.contains("\"//t/**/$p\"") }
+    assert s.contains("/private/tmp/claude-")
     assert s.contains("\"enabled\":true") && s.contains("\"allowUnsandboxedCommands\":false")
 }
 
 test "the second click of a double click chooses no level" {
     let s = nib.app.State { trusting: true, trusting_ms: 10_000 }
     assert !s.may_trust(10_200) && s.may_trust(10_700)
+}
+
+test "an API key reaches Claude Code only when the owner allows it" {
+    provide { std.sys.Host, nib.mac.Native, nib.mac.Live } {
+        for allowed in [false, true] {
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            let p = nib.app.Places { program: absolute(), helper: "", itself: "", run: "", home: "/x", leftover: "/tmp/nib-test-child", empty: "/tmp", env: ["PATH=/usr/bin:/bin"], key: "sk-test" }
+            provide { nib.app.Claude(slot, p) } {
+                let m = nib.Model {}
+                send(mut m, .SetKey(allowed), T0)
+                send(mut m, .Ask("env"), T0)
+                assert drive(mut m, { m => !m.busy() })
+                assert last(m).contains("ANTHROPIC_API_KEY") == allowed && m.mood(T0) == .Done
+            }
+            nib.app.Slot.end(slot.into_inner())
+        }
+    }
 }

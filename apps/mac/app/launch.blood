@@ -19,6 +19,8 @@ pub fn start_job(job: nib.Job, places: Places) -> Live needs { std.sys.Process, 
 
 /// The folder is where it was, and holds nothing that asks for permission.
 fn check_own_folder(f: str, places: Places) needs { nib.Mac } fails { NoRun } {
+    // macOS runs a downloaded app from a copy elsewhere until it is moved, so where Nubbin really lies cannot be told.
+    if places.itself.contains("/AppTranslocation/") { fail NoRun { why: "Move Nubbin to your Applications folder and open it again. Until then it can only talk." } }
     if check_folder(f, places.home)? != f { fail NoRun { why: "The folder has moved. Pick it again." } }
     // A command allowed in this folder could replace the very programs that ask for permission.
     for own in [places.program.clone(), places.codex.clone(), places.helper.clone(), places.itself.clone()] {
@@ -31,6 +33,7 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
     let cmd = std.sys.command(places.program)
     let env = places.env.clone()
     cmd.cwd = places.empty.clone()
+    if job.key && places.key != "" { env.push("ANTHROPIC_API_KEY=${places.key}") }
     let gate = Gate.new()
     errdefer gate.close()
     if job.folder is .Some(f) {
@@ -56,7 +59,7 @@ fn start_live(cmd: std.sys.Command, places: Places, first: str, move then: Optio
 
 fn start_process(cmd: std.sys.Command, places: Places, move gate: Gate, first: str, name: str, move then: Option<nib.Job>, move line: Option<Line>) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Net, nib.Mac } fails { NoRun } {
     let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())? } catch {
-        std.sys.IoError { .. } => { gate.close(); fail NoRun { why: "$name could not be started. Is it installed?" } }
+        std.sys.IoError { .. } => { gate.close(); fail NoRun { why: "$name could not be started. Install it, sign in to it once, and ask again. The steps are at ${if name == "Codex" { "developers.openai.com/codex" } else { "code.claude.com" }}." } }
     }
     let (pid, me) = (child.pid().to_u64(), std.sys.Process.pid().to_u64())
     // Only a crash reads this back. Without it a leftover run simply cannot be found.

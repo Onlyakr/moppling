@@ -1,0 +1,27 @@
+/// Files that set up another program, which would run them later, outside the sandbox.
+namespace nib
+
+/// No command may write one of these, at any depth, and Nubbin asks before the agent edits one, at every level of trust.
+/// All of `.git` is among them: a hook, a setting or a new `.git` anywhere can make the owner's next `git status` run a
+/// program. So can any folder that holds `HEAD`, `objects` and `refs`, because git takes it for a repository.
+pub const RUN_LATER: [str; 45] = [
+    ".git", "HEAD", ".husky", ".githooks", ".pre-commit-config.yaml"
+    "lefthook.yml", "lefthook.yaml", "lefthook.toml", "lefthook.json", "lefthook-local.yml", "lefthook-local.yaml", ".lefthook.yml", ".lefthook.yaml", ".lefthook"
+    ".github/workflows", ".github/actions", ".circleci", ".gitlab-ci.yml", ".buildkite"
+    ".vscode", ".idea", ".zed", ".cursor", ".devcontainer", ".exrc", ".nvim.lua", ".vimrc"
+    ".claude", ".codex", ".gemini", ".agents", ".mcp.json"
+    ".envrc", "mise.toml", ".mise.toml", "mise.local.toml", ".mise.local.toml", ".mise", ".config"
+    ".npmrc", ".yarnrc", ".yarnrc.yml", ".yarn", ".pnpmfile.cjs", ".cargo"
+]
+
+/// Whether a name on the way to `path` belongs to such a file. Every name that starts with a dot counts, listed or not.
+pub fn runs_later(path: str) -> bool {
+    for part in path.split("/") {
+        if part.starts_with(".") { return true }
+        for n in RUN_LATER { if same_file_name(part, n) { return true } }
+    }
+    false
+}
+
+/// Whether the disk takes both for one name. It ignores case, and two signs become plain letters: ſ is an s, and the Kelvin sign a k.
+fn same_file_name(a: str, b: str) -> bool { a.upper().lower() == b.upper().lower() }

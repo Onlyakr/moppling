@@ -1,5 +1,5 @@
 /// Renders the island in one named situation to a PNG: `preview OUT.png NAME [TABS]`.
-/// `preview OUT sounds` writes each sound to a file instead.
+/// `preview OUT sounds` writes each sound to a file instead, and `preview OUT walls FOLDER TMP CODEX` the rules of a run, for `walls.py`.
 namespace nib.app.preview
 
 /// Thai with marks stacked above and below, and no spaces to break at.
@@ -87,6 +87,13 @@ pub fn main() -> u8 {
         if args[1] == "sounds" {
             for i in 0..nib.CUES.len() { if !(try std.sys.Fs.write("${args[0]}-$i.wav", nib.CUES[i].wav())).is_ok() { return 2 } }
             return 0
+        }
+        if args[1] == "walls" {
+            if args.len() < 5 { return 1 }
+            let (folder, tmp, program) = (args[2].clone(), args[3].clone(), args[4].clone())
+            let job = nib.Job { prompt: "", folder: .Some(folder.clone()) }
+            let both = "{\"claude\":${nib.app.settings_for(folder, tmp)},\"codex\":${std.json.encode(nib.app.codex_arguments(job, folder, program, tmp))}}"
+            return if (try std.sys.Fs.write(args[0], std.bytes.of_str(both))).is_ok() { 0 } else { 2 }
         }
         let s = scene(args[1])
         if args[1] == "icon" { return if nib.app.render_png(args[0], 512.0, 512.0, s, 0, draw_icon) { 0 } else { 2 } }

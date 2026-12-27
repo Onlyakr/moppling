@@ -113,7 +113,7 @@ fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
 pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
     let lines: Vec<AskLine> = []
     let title: str = ""
-    let reach: Reach = if c is .Patch { changes } { patch_reach(changes) } else if c.path() is .Some(p) { if before is .Unreadable { .. } || hidden(p) { .Grave } else { .Edit } } else { .Command }
+    let reach: Reach = if c is .Patch { changes } { patch_reach(changes) } else if c.path() is .Some(p) { if before is .Unreadable { .. } || runs_later(p) { .Grave } else { .Edit } } else { .Command }
     match c {
         .Command { text, purpose, extra } => {
             title = "Run this command?"
@@ -154,8 +154,8 @@ pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
 fn patch_reach(changes: Vec<Change>) -> Reach {
     let most: Reach = .Edit
     for c in changes {
-        if hidden(c.path) { return .Grave }
-        if c.to is .Some(to) { if hidden(to) { return .Grave }; most = .Command }
+        if runs_later(c.path) { return .Grave }
+        if c.to is .Some(to) { if runs_later(to) { return .Grave }; most = .Command }
         if c.kind == .Delete { most = .Command }
     }
     most
@@ -173,13 +173,6 @@ fn push_change(mut out: Vec<AskLine>, c: Change) {
         else if l.starts_with(" ") { out.push(AskLine { mark: .Plain, text: visible(l[1..l.len()]) }) }
         else { out.push(AskLine { mark: .Note, text: visible(l) }) }
     }
-}
-
-/// Whether a name on the way starts with a dot, the folder's own path included. Such files set up other programs: a git hook or an editor's
-/// task runs later, outside the sandbox.
-fn hidden(path: str) -> bool {
-    for part in path.split("/") { if part.starts_with(".") { return true } }
-    false
 }
 
 /// The path from the folder down, shortened from the left to fit a title. The full path is always in the lines.

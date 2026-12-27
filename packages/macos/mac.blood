@@ -19,6 +19,7 @@ pub extern service Native {
     fn end_leftover(pid: u64, started: u64) = "nib_end_leftover"
     fn started(pid: u64) -> u64 = "nib_started"
     fn end_strays(nib: u64, started: u64) = "nib_end_strays"
+    fn end_commands(run: u64, helper: [u8]) = "nib_end_commands"
     fn follow_pointer(on: i32) = "nib_follow_pointer"
     fn announce(text: [u8]) = "nib_announce"
     fn play(wav: [u8]) = "nib_play"
@@ -112,6 +113,7 @@ pub layer Live: nib.Mac needs { Native } {
     fn end_leftover(pid: u64, started: u64) { Native.end_leftover(pid, started) }
     fn started(pid: u64) -> u64 { Native.started(pid) }
     fn end_strays(nib: u64, started: u64) { Native.end_strays(nib, started) }
+    fn end_commands(run: u64, helper: str) { Native.end_commands(run, std.bytes.of_str(helper)) }
     fn follow_pointer(on: bool) { Native.follow_pointer(if on { 1 } else { 0 }) }
     fn wrap(text: str, width: f32, size: f32) -> Vec<str> {
         let out: Vec<str> = []
