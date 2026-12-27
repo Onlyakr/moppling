@@ -165,6 +165,9 @@ pub fn inside(folder: str, path: str) -> bool needs { nib.Mac } {
     }
 }
 
+/// Whether the question that waits would change a file.
+pub fn Gate.asks_about_file(g: Gate) -> bool { if g is .Open { talk: .Waiting { about: .Some(_), .. }, .. } { true } else { false } }
+
 /// Sends the owner's answer. An Allow counts only while the file is where and what it was when it was shown:
 /// something else may have changed it, or put a link in its place, while the question waited.
 /// Returns false when that turned an Allow into a no.

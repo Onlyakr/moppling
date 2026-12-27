@@ -58,7 +58,9 @@ def act(call, given):
     if call["tool_name"] == "Write":
         with open(given["file_path"], "a") as f:
             f.write(given["content"])
-    if call["tool_name"] == "Bash":
+    if call.get("left_running"):
+        subprocess.Popen(["/bin/sh", "-c", given["command"]])
+    elif call["tool_name"] == "Bash":
         subprocess.run(["/bin/sh", "-c", given["command"]], check=False)
 
 
@@ -92,7 +94,7 @@ if word in ("act", "badtoken"):
     helper = Helper()
     done = 0
     for call in json.loads(prompt.split(None, 1)[1]):
-        given = helper.allowed(dict(call, tool_use_id="toolu_x"))
+        given = helper.allowed(dict({k: v for k, v in call.items() if k != "left_running"}, tool_use_id="toolu_x"))
         if given is not None:
             act(call, given)
             done += 1

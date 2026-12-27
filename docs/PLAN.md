@@ -15,6 +15,7 @@ Each milestone ends with its pull request merged and its evidence linked here.
 - [x] **10. A website.** [Evidence](evidence/m10.md). One repository for the app and the site, then a page that shows recordings of the real app, with a privacy page beside it. Publishing it waits for the owner.
 - [x] **11. Levels of trust.** [Evidence](evidence/m11.md). Ask first, Edit files and Auto, asked for by the owner.
 - [ ] **12. A new name, and Codex as a second agent.** [Evidence](evidence/m12.md). What it needs is in [DISTRIBUTION.md](DISTRIBUTION.md).
+- [ ] **13. Ready for others.** [Evidence](evidence/m13.md). A review of the whole app for people who download it, and what it found.
 
 ## Security audit skill
 
@@ -65,7 +66,6 @@ Only a person can check these. Open `build/Nubbin.app` from Finder first, so tha
 - **Chat works without a folder**, with no tools. Picking a folder turns the tools on.
 - **An earlier chat opens without its messages.** SECURITY.md leaves transcripts to Claude Code, so Nubbin keeps only ids and titles. Claude still knows what was said.
 - **The owner records the shortcut.** Nubbin names keys by position, so they work the same in a Thai layout. It refuses one that every app needs, such as Command C or Option Left, and keeps the old one when macOS refuses the new one. While it records, Nubbin sees only keys that macOS sends to Nubbin anyway.
-- **`NIB_CLAUDE` names another program to run as `claude`**, for tests.
 - **Nubbin answers for the owner at a higher level of trust,** instead of telling Claude Code to skip its questions. So every call still passes Nubbin's own checks.
 - **Three layers guard the folder:** Claude Code's own rules, the macOS sandbox for commands, and Nubbin's own check of each path before it asks.
 - **Nubbin refuses what it cannot show in full**, such as an option it does not know, a background command, or a call over 500 KB. It also refuses a path that goes through a link, because the name on the screen would not be the place that changes.

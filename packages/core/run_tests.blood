@@ -55,6 +55,10 @@ test "setup reports are checked in full" {
         assert good.contains(from)
         assert nib.hear(good.replace(from, to), .Some("/w"))[0] is .Trouble { .. }
     }
+    // A key is fine once the owner allows it, and nothing else with it.
+    let keyed = good.replace("\"none\"", "\"ANTHROPIC_API_KEY\"")
+    assert nib.hear(keyed, .Some("/w"), true) == [nib.Heard.Began { session: "s" }]
+    assert nib.hear(keyed.replace("connected", "failed"), .Some("/w"), true)[0] is .Trouble { .. }
     // A run without a folder must have no tools.
     assert nib.hear(good, .None)[0] is .Trouble { .. }
 }

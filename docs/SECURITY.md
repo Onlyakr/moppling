@@ -5,7 +5,7 @@ Nubbin lets a language model act on the owner's Mac, so treat the model's output
 ## Agent runs
 
 - Start the official, unmodified `claude` or `codex` binary directly, with an argument array and no shell. Send the request through stdin, because arguments are visible to other processes.
-- Nubbin never reads, stores or forwards credentials, offers a Claude login, or imitates Claude Code's requests. Remove `ANTHROPIC_API_KEY` from the child's environment so a run cannot be billed to an API key by accident.
+- Nubbin never reads, stores or forwards credentials, offers a Claude login, or imitates Claude Code's requests. A run that uses an API key is stopped, because a key is billed apart from a plan. The owner can allow one in Settings, and only then does `ANTHROPIC_API_KEY` reach Claude Code.
 - Runs start only from an owner action, one at a time.
 - Do not use `--bare`: it ignores the owner's Claude login. Without it, `-p` loads the hooks and MCP servers of whatever folder it runs in, so switch off settings sources, hooks, plugins and MCP servers explicitly. Read `system/init` in the stream and stop the run if anything unexpected loaded.
 - Never pass a bypass permission mode.
@@ -27,7 +27,7 @@ Nubbin lets a language model act on the owner's Mac, so treat the model's output
 
 - The working directory is the resolved real path of the folder the owner picked. Refuse `/`, the home folder itself, `~/Library`, and hidden folders in home such as `~/.ssh`.
 - Turn on `permissions.blockReadsOutsideWorkingDirectories` and `permissions.blockWritesOutsideWorkingDirectories`.
-- Turn on the Bash sandbox, make it fail when unavailable, and disallow the unsandboxed retry. By default that sandbox still lets commands read most files, so secret locations need explicit deny rules. Files that another program runs later are closed to commands at any depth in the folder: all of `.git`, and the settings of editors, hooks, CI and package managers that `settings.blood` lists. A script such as a Makefile is an ordinary file and stays open.
+- Turn on the Bash sandbox, make it fail when unavailable, and disallow the unsandboxed retry. By default that sandbox still lets commands read most files, so secret locations need explicit deny rules. Files that another program runs later are closed to commands at any depth, in the folder and in every temporary folder a command can write to, because what is built there can be moved in: all of `.git`, any file named `HEAD`, which turns a folder into a repository, and the settings of editors, hooks, CI and package managers. The names are in `closed.blood`, and the same list decides which edits wait for the owner. `apps/mac/scripts/walls.py` tries to get past it. A script such as a Makefile is an ordinary file and stays open.
 
 ## Approvals
 
@@ -42,6 +42,8 @@ Nubbin lets a language model act on the owner's Mac, so treat the model's output
   | Auto | Edits and commands | What is below |
 
   The level is never saved. It goes back to Ask first with another folder and when Nubbin starts. At every level the sandbox stays on and each path is checked. When Claude Code edits a file itself, Nubbin still asks about hidden files and about replacing a file it cannot show. A command in Auto is not looked at: it can read and change anything else in the folder, files with keys included, and what it reads goes to Anthropic as part of the chat. Nubbin gives these answers itself, and Claude Code's own bypass stays off.
+- Before a file is written, Nubbin ends what earlier commands left running. One of them could put a link in the file's place between the check and the write.
+- A downloaded Nubbin that was never moved runs from a copy macOS made elsewhere, and works in no folder until it is moved.
 - Closed app, lost socket, bad message or 5 minutes without an answer all mean Deny.
 - Enter must not trigger Allow by default.
 

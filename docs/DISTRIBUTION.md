@@ -8,7 +8,7 @@ Research from 2026-12-26. Nothing here is built. The owner decided the same day 
 
 | What | Why | State |
 |---|---|---|
-| Let people use an API key with Claude Code | Anthropic says a product that runs Claude Code may not remove, disable or restrict any way of signing in. Nubbin removes `ANTHROPIC_API_KEY` and stops a run that uses a key. That protects the owner from a bill, so it should become a setting that is off until someone turns it on | To do, and SECURITY.md must change with it |
+| Let people use an API key with Claude Code | Anthropic says a product that runs Claude Code may not remove, disable or restrict any way of signing in. A key can cost money, so Nubbin stops a run that uses one until someone allows it in Settings | Done |
 | Accept Anthropic's Commercial Terms | They are required to run Claude Code in a product | Owner |
 | Explain how to open it | Signing for other Macs needs the paid Apple Developer Program, so Nubbin stays signed ad hoc. macOS blocks the first opening of a download, and people must find **Open Anyway** in System Settings, or build Nubbin themselves | On the site |
 | Say it is independent | "Runs Claude Code" in plain text is fine. The name or logo may not be part of Nubbin's, or suggest a partnership | The names stand only where people need them: what to install, and where requests go |

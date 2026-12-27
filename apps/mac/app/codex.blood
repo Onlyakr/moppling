@@ -14,18 +14,25 @@ const CODEX_OFF: [str; 15] = [
     "image_generation", "browser_use", "in_app_browser", "computer_use", "shell_snapshot", "sleep_tool"
 ]
 
+/// Every folder at the top but `.git`. Codex cannot close a name below and keep it readable, and git reads `.git/HEAD`.
+const BESIDE_GIT: [str; 5] = ["[!.]*", ".[!g]*", ".g[!i]*", ".gi[!t]*", ".git?*"]
+
 /// What Codex and its commands may touch. A closed place also keeps Codex from leaving the sandbox when it asks to.
 fn codex_walls(job: nib.Job, folder: str, program: str, tmp: str) -> str {
-    let out = "{\":minimal\"=\"read\",\"/private/tmp\"=\"deny\",\"/private/var/tmp\"=\"deny\",${std.json.encode(tmp)}=\"write\",${std.json.encode(program)}=\"read\",\":workspace_roots\"={\".\"=\"${if job.folder.is_some() { "write" } else { "read" }}\""
-    // A name at the top can stay readable. Further down Codex can only close it altogether.
-    for p in RUN_LATER {
+    let (shut, trap) = ("", "")
+    for p in nib.RUN_LATER {
+        // What a command builds in the temporary folder it can move into the folder.
+        trap.push(",\"$p\"=\"deny\",\"**/$p\"=\"deny\"")
         // Closed below for what it may hold. A name that came twice would spoil the whole list.
         let twice = for s in SECRET_FILES { if s == p { break true } } else { false }
-        if !twice { out.push(",\"$p\"=\"read\",\"*/**/$p\"=\"deny\"") }
+        // A name at the top can stay readable. Further down Codex can only close it altogether.
+        if twice { continue }
+        shut.push(",\"$p\"=\"read\"")
+        if p == "HEAD" { for d in BESIDE_GIT { shut.push(",\"$d/**/$p\"=\"deny\"") } } else { shut.push(",\"*/**/$p\"=\"deny\"") }
     }
-    for p in SECRET_FILES { out.push(",\"$p\"=\"deny\",\"**/$p\"=\"deny\"") }
-    out.push("}}")
-    out
+    for p in SECRET_FILES { shut.push(",\"$p\"=\"deny\",\"**/$p\"=\"deny\"") }
+    let work = if job.folder.is_some() { "write" } else { "read" }
+    "{\":minimal\"=\"read\",\"/private/tmp\"=\"deny\",\"/private/var/tmp\"=\"deny\",${std.json.encode(tmp)}={\".\"=\"write\"$trap},${std.json.encode(program)}=\"read\",\":workspace_roots\"={\".\"=\"$work\"$shut}}"
 }
 
 pub fn codex_arguments(job: nib.Job, folder: str, program: str, tmp: str) -> Vec<str> {
@@ -47,8 +54,7 @@ pub fn codex_arguments(job: nib.Job, folder: str, program: str, tmp: str) -> Vec
 }
 
 /// Where Homebrew, npm and the installer put `codex`.
-pub fn find_codex(home: str) -> str needs { std.sys.Env, std.sys.Fs } {
-    if std.sys.Env.var("NIB_CODEX") is .Some(p) { return p.clone() }
+pub fn find_codex(home: str) -> str needs { std.sys.Fs } {
     for p in ["/opt/homebrew/bin/codex", "/usr/local/bin/codex", "$home/.local/bin/codex"] { if std.sys.Fs.exists(p) ?? false { return p.clone() } }
     "/opt/homebrew/bin/codex"
 }
@@ -146,6 +152,9 @@ fn Line.judge(mut l: Line, raw: str, call: nib.Call) -> bool needs { std.sys.Fs,
     l.next += 1
     true
 }
+
+/// Whether the question on show would change a file.
+fn Line.asks_about_file(l: Line) -> bool { l.shown && l.waiting.len() > 0 && l.waiting[0].about.len() > 0 }
 
 /// Answers the question on show. False when an Allow came too late, because a file is not what it was.
 fn Line.answer(mut l: Line, id: u64, allow: bool, mut unsent: std.bytes.Bytes) -> bool needs { std.sys.Fs, nib.Mac } {

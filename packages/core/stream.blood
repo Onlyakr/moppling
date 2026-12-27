@@ -10,6 +10,8 @@ pub struct Job {
     pub resume: Option<str> = .None
     pub folder: Option<str> = .None
     pub engine: Engine = .Claude
+    /// Whether Claude Code may use an API key, which is billed apart from a plan.
+    pub key: bool = false
 }
 
 @derive(Eq, Show)
@@ -34,17 +36,17 @@ pub fn is_folder_tool(name: str) -> bool { for t in FOLDER_TOOLS { if t == name 
 
 /// What one line means. A line of an unknown kind means nothing, and so does one that is not JSON:
 /// neither can start a run, because a run counts as set up only after `Began`.
-/// `folder` is the real path the run was started in, or `None` for a run without tools.
-pub fn hear(line: str, folder: Option<str>) -> Vec<Heard> {
-    try { hear_line(std.json.Cursor.new(std.bytes.of_str(line).view_of()), folder)? } catch { std.json.Bad { .. } => [] }
+/// `folder` is the real path the run was started in, or `None` for a run without tools. `key` says that the owner allows an API key.
+pub fn hear(line: str, folder: Option<str>, key: bool = false) -> Vec<Heard> {
+    try { hear_line(std.json.Cursor.new(std.bytes.of_str(line).view_of()), folder, key)? } catch { std.json.Bad { .. } => [] }
 }
 
-fn hear_line(c: std.json.Cursor, folder: Option<str>) -> Vec<Heard> fails { std.json.Bad } {
+fn hear_line(c: std.json.Cursor, folder: Option<str>, key: bool) -> Vec<Heard> fails { std.json.Bad } {
     let kind = c.str_or("type", "")?
     let sub = c.str_or("subtype", "")?
     if kind == "system" && sub == "init" {
         // An init Nubbin cannot read is one it cannot vouch for.
-        let why = try { trouble(c, folder)? } catch { std.json.Bad { .. } => "its setup report could not be read" }
+        let why = try { trouble(c, folder, key)? } catch { std.json.Bad { .. } => "its setup report could not be read" }
         if why != "" { return [.Trouble { why }] }
         return [.Began { session: c.field("session_id")?.as_str()? }]
     }
@@ -92,7 +94,7 @@ fn hear_tools(content: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
 }
 
 /// Why this setup is not the one Nubbin asked for, or an empty string.
-fn trouble(c: std.json.Cursor, folder: Option<str>) -> str fails { std.json.Bad } {
+fn trouble(c: std.json.Cursor, folder: Option<str>, key: bool) -> str fails { std.json.Bad } {
     let with_folder = folder.is_some()
     if folder is .Some(f) && c.field("cwd")?.as_str()? != f { return "another folder" }
     let tools = c.field("tools")?
@@ -125,7 +127,7 @@ fn trouble(c: std.json.Cursor, folder: Option<str>) -> str fails { std.json.Bad 
         continue()
     }
     if c.field("permissionMode")?.as_str()? != "default" { return "another permission mode" }
-    if c.field("apiKeySource")?.as_str()? != "none" { return "an API key, which could cost money" }
+    if c.field("apiKeySource")?.as_str()? != "none" && !key { return "an API key, which is billed apart from a plan. Settings can allow it" }
     if with_folder && !c.bool_or("sandbox_enabled", false)? { return "no sandbox for commands" }
     ""
 }

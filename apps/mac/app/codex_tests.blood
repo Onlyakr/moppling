@@ -179,14 +179,18 @@ test "Codex gets its own home, no key, no network and no PDF, and a failure says
 test "no place is named twice in the walls, because Codex would then take none of them" {
     let a = nib.app.codex_arguments(nib.Job { prompt: "", folder: .Some("/w"), engine: .Codex }, "/w", "/c", "/t")
     let walls = for x in a { if x.contains(".filesystem=") { break x.clone() } } else { "" }
-    let names: Vec<str> = []
-    for part in walls.split("\"=") {
-        let from = part.rfind("\"") ?? 0
-        let name = part[from..part.len()].clone()
-        assert !names.contains(name) || name == "\"deny\"}}"
-        names.push(name)
+    // The folder and the temporary folder each have a list of their own.
+    for list in walls.split("={") {
+        let names: Vec<str> = []
+        for part in list.split("\"=") {
+            let from = part.rfind("\"") ?? 0
+            let name = part[from..part.len()].clone()
+            assert !names.contains(name) || name == "\"deny\"}}"
+            names.push(name)
+        }
     }
-    assert names.len() > 60
+    for p in ["HEAD", ".git", ".envrc"] { assert walls.contains("\"/t\"={") && walls.contains("\"**/$p\"=\"deny\"") }
+    assert walls.len() > 3000
 }
 
 test "stopping a sign-in sends nothing afterwards" {

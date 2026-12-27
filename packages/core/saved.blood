@@ -18,13 +18,14 @@ pub struct SavedState {
     sounds: bool = true
     language: Language = .Thai
     engine: Engine = .Claude
+    key: bool = false
 }
 
 @derive(std.Json)
 pub struct SavedThreads { version: u64, chats: Vec<Thread> }
 
 pub fn Model.state_text(m: Model) -> str {
-    std.json.encode(SavedState { version: VERSION, look: m.look, task: m.task.clone(), timer: m.timer, sessions: m.stretches.clone(), shortcut: m.shortcut, folder: m.folder.clone(), sounds: m.sounds, language: m.language, engine: m.engine })
+    std.json.encode(SavedState { version: VERSION, look: m.look, task: m.task.clone(), timer: m.timer, sessions: m.stretches.clone(), shortcut: m.shortcut, folder: m.folder.clone(), sounds: m.sounds, language: m.language, engine: m.engine, key: m.key })
 }
 
 pub fn Model.threads_text(m: Model) -> str { std.json.encode(SavedThreads { version: VERSION, chats: m.threads.clone() }) }
@@ -43,7 +44,7 @@ pub fn Model.load_state(mut m: Model, text: str) -> bool {
     let saved = try { std.json.decode<SavedState>(text)? } catch { std.json.Bad { .. } => return false }
     if saved.version != VERSION || !saved.timer.sound() { return false }
     for s in saved.sessions { if s.end < s.start || s.end - s.start > FOCUS_MS { return false } }
-    let SavedState { look, task, timer, sessions, shortcut, folder, sounds, language, engine, .. } = move saved
+    let SavedState { look, task, timer, sessions, shortcut, folder, sounds, language, engine, key, .. } = move saved
     m.look = look
     m.task = move task
     m.timer = timer
@@ -54,6 +55,7 @@ pub fn Model.load_state(mut m: Model, text: str) -> bool {
     m.sounds = sounds
     m.language = language
     m.engine = engine
+    m.key = key
     true
 }
 

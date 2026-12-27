@@ -168,7 +168,7 @@ fn State.page_height(s: State) -> f32 {
         .Chat => s.composer_top() + 12.0 + (if m.files.len() > 0 { 34.0 } else { 0.0 }) + field_height(s) + 40.0 + foot
         .Chats => head + 32.0 + gap + 4.0 + 44.0 * std.num.clamp(m.threads.len(), 2, 6).to_f32() + foot
         .Look => head + 32.0 + 2.0 * gap + 2.0 * PICK_H + 8.0 + 32.0 + foot
-        .Settings => head + 20.0 + SETTING + 20.0 + gap + 20.0 + 4.0 * SETTING + (if m.login is .Waiting | .Unavailable { 20.0 } else { 0.0 }) + gap + 28.0 + foot
+        .Settings => head + 20.0 + SETTING + 20.0 + gap + 20.0 + 5.0 * SETTING + (if m.login is .Waiting | .Unavailable { 20.0 } else { 0.0 }) + gap + 28.0 + foot
     }
 }
 

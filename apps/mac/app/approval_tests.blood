@@ -34,7 +34,7 @@ fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
 fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
     for _i in 0..1000u64 {
         let nib.Pumped { lines, gone, ask, withdrawn } = nib.Agent.pump()
-        for l in lines { for h in nib.hear(l, m.run_folder) { send(mut m, .Hear(h.clone()), T0) } }
+        for l in lines { for h in nib.hear(l, m.run_folder, m.key) { send(mut m, .Hear(h.clone()), T0) } }
         if withdrawn { send(mut m, .Withdrawn, T0) }
         if move ask is .Some(a) { send(mut m, .Asked(move a), T0) }
         if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
@@ -318,5 +318,40 @@ test "with full trust, calls in the folder go through and the rest of Nubbin's r
         }
         nib.app.Slot.end(slot.into_inner())
         assert text_at("${r.base}/outside/c") == "(none)" && text_at("${r.folder}/.envrc") == "(none)"
+    }
+}
+
+test "a command that still runs is ended before a file is written, so it cannot swap the file for a link" {
+    provide { Real } {
+        let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            let m = nib.Model { folder: .Some(r.folder.clone()) }
+            send(mut m, .Trust(.Auto), T0)
+            let going = "{\"tool_name\":\"Bash\",\"left_running\":true,\"input\":{\"command\":\"while :; do echo x >> beat; sleep 0.01; done\"}}"
+            let still = bash("sleep 0.2; cp beat one; sleep 0.2; cmp -s beat one && echo yes > quiet")
+            send(mut m, .Ask("act [$going,$still,${write("${r.folder}/a", "1")},${still.replace("quiet", "after")}]"), T0)
+            assert drive(mut m, { m => !m.busy() })
+            assert last(m).ends_with("done=4")
+        }
+        nib.app.Slot.end(slot.into_inner())
+        // It ran until the write, and not after.
+        assert text_at("${r.folder}/quiet") == "(none)" && text_at("${r.folder}/a") == "1" && text_at("${r.folder}/after") == "yes\n"
+    }
+}
+
+test "a downloaded Nubbin that was never moved works in no folder" {
+    provide { Real } {
+        let r = rig()?
+        let base = r.base.clone()
+        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+        r.places.itself = "/private/var/folders/zz/T/AppTranslocation/0000/d/Nubbin.app/Contents/MacOS/nib"
+        let slot = std.sync.Mutex.new(nib.app.Slot.new())
+        provide { nib.app.Claude(slot, r.places) } {
+            assert (nib.Agent.start(nib.Job { prompt: "args", folder: .Some(r.folder.clone()) }) ?? "").contains("Applications")
+        }
+        nib.app.Slot.end(slot.into_inner())
     }
 }

@@ -110,6 +110,8 @@ pub service Mac {
     /// Ends every process that macOS holds the Nubbin with this number and start responsible for, wherever it went. Works for
     /// a Nubbin opened as an app. One started from a terminal answers to the terminal.
     fn end_strays(nib: u64, started: u64)
+    /// Ends what the commands of process `run` left running, and spares the run and its `helper`.
+    fn end_commands(run: u64, helper: str)
     /// When process `pid` started, or 0.
     fn started(pid: u64) -> u64
     /// Whether pointer movement is worth waking for.

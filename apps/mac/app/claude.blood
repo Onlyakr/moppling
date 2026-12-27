@@ -18,8 +18,10 @@ pub struct Places {
     pub leftover: str
     /// The working directory of a run without a folder: private and empty.
     pub empty: str
-    /// The child's whole environment. Nothing else reaches it, so no API key can.
+    /// The child's whole environment. Nothing else reaches it.
     pub env: Vec<str>
+    /// An API key from Nubbin's own environment. It reaches Claude Code only when the owner allows it.
+    pub key: str = ""
 }
 
 const LINE_MAX: u64 = 16_777_216
@@ -84,6 +86,8 @@ pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agen
                 .Empty => true
                 .Busy { live } => {
                     let line = std.mem.replace(mut live.line, .None)
+                    // A command that still runs could put a link in the file's place between the check and the write.
+                    if allow && (live.gate.asks_about_file() || (if line is .Some(l) { l.asks_about_file() } else { false })) { nib.Mac.end_commands(live.child.pid().to_u64(), places.helper) }
                     let kept = if move line is .Some(l) {
                         let kept = l.answer(id, allow, mut live.unsent)
                         live.line = .Some(move l)
@@ -197,8 +201,7 @@ fn last_line(s: str) -> str {
 }
 
 /// Where the installer, Homebrew and npm put `claude`. An app opened from Finder has no useful `PATH`.
-pub fn find_claude(home: str) -> str needs { std.sys.Env, std.sys.Fs } {
-    if std.sys.Env.var("NIB_CLAUDE") is .Some(p) { return p.clone() }
+pub fn find_claude(home: str) -> str needs { std.sys.Fs } {
     for p in ["$home/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "$home/.claude/local/claude"] {
         if std.sys.Fs.exists(p) ?? false { return p.clone() }
     }
