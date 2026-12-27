@@ -193,6 +193,13 @@ test "no place is named twice in the walls, because Codex would then take none o
     assert walls.len() > 3000
 }
 
+test "Codex takes an API key only when the owner allows it" {
+    for key in [false, true] {
+        let a = nib.app.codex_arguments(nib.Job { prompt: "", engine: .Codex, key }, "/w", "/c", "/t")
+        assert a[0] == "app-server" && a.contains("--forced-login-method") != key && a.contains("chatgpt") != key
+    }
+}
+
 test "stopping a sign-in sends nothing afterwards" {
     provide { Real } {
         let r = rig(false)?

@@ -36,8 +36,9 @@ fn codex_walls(job: nib.Job, folder: str, program: str, tmp: str) -> str {
 }
 
 pub fn codex_arguments(job: nib.Job, folder: str, program: str, tmp: str) -> Vec<str> {
-    // A key would be billed apart from the owner's plan.
-    let a: Vec<str> = ["app-server", "--forced-login-method", "chatgpt"]
+    let a: Vec<str> = ["app-server"]
+    // Codex then takes no key, which would be billed apart from the owner's plan.
+    if !job.key { a.push("--forced-login-method"); a.push("chatgpt") }
     for f in CODEX_OFF { a.push("--disable"); a.push(f.clone()) }
     if job.folder.is_none() { for f in ["shell_tool", "unified_exec"] { a.push("--disable"); a.push(f.clone()) } }
     let p = nib.CODEX_PROFILE
