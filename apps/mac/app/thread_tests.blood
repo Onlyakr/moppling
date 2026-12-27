@@ -81,7 +81,7 @@ test "only a finished turn can be copied, and only the last one tried again" {
         let m = talk(2)
         assert tools(m) == [nib.app.RowKind.Tools(.Copy), .Tools(.Both)]
         // A note that comes later belongs to no run, and leaves the reply's buttons alone.
-        m.chat.push(nib.Entry { who: .Note, text: "Nubbin cannot read that picture." })
+        m.chat.push(nib.Entry { who: .Note, text: "Moppling cannot read that picture." })
         assert tools(m) == [nib.app.RowKind.Tools(.Copy), .Tools(.Both)]
         m.run = .Replying
         assert tools(m) == [nib.app.RowKind.Tools(.Copy)]
@@ -99,7 +99,7 @@ test "each message says once who speaks" {
         m.next = .Some(nib.Waiting { text: "later\nand more", files: [nib.Attached { name: "f", path: "/f" }] })
         let t = nib.app.Thread {}
         t.show(m)
-        assert [r.says.clone() for r in t.rows if r.says != ""] == ["You", "Nubbin", "Nubbin", "Waiting"]
+        assert [r.says.clone() for r in t.rows if r.says != ""] == ["You", "Moppling", "Moppling", "Waiting"]
     }
 }
 

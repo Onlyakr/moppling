@@ -1,4 +1,4 @@
-/// Talks to `codex app-server`: what Nubbin sends, and what each line it prints means. No system calls here.
+/// Talks to `codex app-server`: what Moppling sends, and what each line it prints means. No system calls here.
 /// Codex asks about every command, because its approval policy is `untrusted`, and about every patch.
 namespace nib
 
@@ -10,7 +10,7 @@ pub const ENGINES: [Engine; 2] = [.Claude, .Codex]
 pub fn Engine.name(e: Engine) -> str { match e { .Claude => "Claude", .Codex => "Codex" } }
 
 /// The name of the profile that `nib.app` defines on the command line.
-pub const CODEX_PROFILE: str = "nubbin"
+pub const CODEX_PROFILE: str = "moppling"
 
 @derive(Copy, Eq, Show) enum Stage { Greeting, Reading, Opening, Checking, Working, Over }
 
@@ -33,10 +33,10 @@ pub fn Wire.lapsed(w: Wire) -> bool { w.lapsed }
 
 pub fn Wire.over(w: Wire) -> bool { w.stage == .Over }
 
-/// The first lines. The account decides which model there is, so Nubbin asks instead of choosing one.
+/// The first lines. The account decides which model there is, so Moppling asks instead of choosing one.
 pub fn Wire.hello(_w: Wire) -> Vec<str> {
     [
-        "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"nubbin\",\"title\":\"Nubbin\",\"version\":\"1.0\"},\"capabilities\":{\"experimentalApi\":true}}}"
+        "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"moppling\",\"title\":\"Moppling\",\"version\":\"1.0\"},\"capabilities\":{\"experimentalApi\":true}}}"
         "{\"method\":\"initialized\"}"
         "{\"id\":2,\"method\":\"model/list\",\"params\":{}}"
     ]
@@ -48,7 +48,7 @@ pub fn codex_answer(raw: str, allow: bool) -> str { "{\"id\":$raw,\"result\":{\"
 pub fn Wire.take(mut w: Wire, line: str) -> Step {
     let out = Step {}
     let ok = try { w.read(std.json.Cursor.new(std.bytes.of_str(line).view_of()), mut out)?; true } catch { std.json.Bad { .. } => false }
-    // While it is being set up, a line Nubbin cannot read may be the one that says something is wrong.
+    // While it is being set up, a line Moppling cannot read may be the one that says something is wrong.
     if !ok && w.stage != .Working && w.stage != .Over { out.heard.push(.Trouble { why: "its setup report could not be read" }) }
     out
 }
@@ -62,7 +62,7 @@ fn Wire.read(mut w: Wire, c: std.json.Cursor, mut out: Step) fails { std.json.Ba
     }
     let p = c.field("params")?
     if method == "item/started" { w.began(p.field("item")?, mut out)?; return }
-    // The question that follows would be about something else than what Nubbin holds.
+    // The question that follows would be about something else than what Moppling holds.
     if method == "item/fileChange/patchUpdated" { let item = p.field("itemId")?.as_str()?; w.plans = [x.clone() for x in w.plans if x.item != item]; return }
     if method == "item/agentMessage/delta" { out.heard.push(.Said { text: p.field("delta")?.as_str()? }); return }
     if method == "serverRequest/resolved" { out.settled.push(std.text.from_utf8_slice(p.field("requestId")?.raw()?) ?? ""); return }
@@ -80,7 +80,7 @@ fn Wire.read(mut w: Wire, c: std.json.Cursor, mut out: Step) fails { std.json.Ba
     }
 }
 
-/// Codex answers Nubbin's own requests in the order they were sent.
+/// Codex answers Moppling's own requests in the order they were sent.
 fn Wire.answered(mut w: Wire, raw: str, c: std.json.Cursor, mut out: Step) fails { std.json.Bad } {
     if c.opt_field("error")? is .Some(e) {
         w.stage = .Over
@@ -155,7 +155,7 @@ fn Wire.turn(w: Wire) -> str {
     out
 }
 
-/// Why this setup is not the one Nubbin asked for, or an empty string.
+/// Why this setup is not the one Moppling asked for, or an empty string.
 fn Wire.odd(w: Wire, r: std.json.Cursor) -> str fails { std.json.Bad } {
     if r.field("cwd")?.as_str()? != w.cwd { return "another folder" }
     if r.field("approvalPolicy")?.as_str()? != "untrusted" || r.field("approvalsReviewer")?.as_str()? != "user" { return "another permission mode" }
@@ -198,11 +198,11 @@ fn read_changes(list: std.json.Cursor) -> Vec<Change> fails { std.json.Bad } {
     }
 }
 
-/// A question, or anything else that waits for Nubbin. What it cannot show in full it does not allow.
+/// A question, or anything else that waits for Moppling. What it cannot show in full it does not allow.
 fn Wire.asked(w: Wire, raw: str, method: str, c: std.json.Cursor, mut out: Step) {
     let call: Option<Call> = try { w.understand(method, c.field("params")?)? } catch { std.json.Bad { .. } => Option.None }
     if method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval" { out.calls.push(CodexCall { raw: raw.clone(), call: move call }) }
-    else { out.send.push("{\"id\":$raw,\"error\":{\"code\":-32601,\"message\":\"Nubbin does not support this.\"}}") }
+    else { out.send.push("{\"id\":$raw,\"error\":{\"code\":-32601,\"message\":\"Moppling does not support this.\"}}") }
 }
 
 fn Wire.understand(w: Wire, method: str, p: std.json.Cursor) -> Option<Call> fails { std.json.Bad } {

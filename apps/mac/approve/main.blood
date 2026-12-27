@@ -6,7 +6,7 @@ const LINE_MAX: u64 = 16_777_216
 
 @derive(Copy, Eq) enum Answer { Allow, Deny, Refused }
 
-/// Asks Nubbin about one call. Every failure is a no.
+/// Asks Moppling about one call. Every failure is a no.
 fn ask(socket: str, token: str, call: str) -> Answer needs { std.sys.Unix, std.sys.Net } {
     try {
         let fd = std.sys.Unix.connect(socket)?
@@ -23,7 +23,7 @@ fn verdict(a: Answer, input: str) -> str {
     match a {
         .Allow => "{\"behavior\":\"allow\",\"updatedInput\":$input}"
         .Deny => "{\"behavior\":\"deny\",\"message\":\"The owner said no.\"}"
-        .Refused => "{\"behavior\":\"deny\",\"message\":\"Nubbin refused this without asking. It takes commands, edits and new files of at most 500 KB, inside the folder, by their real path and not through a link, with no unusual options, and only while the file is what the owner saw.\"}"
+        .Refused => "{\"behavior\":\"deny\",\"message\":\"Moppling refused this without asking. It takes commands, edits and new files of at most 500 KB, inside the folder, by their real path and not through a link, with no unusual options, and only while the file is what the owner saw.\"}"
     }
 }
 

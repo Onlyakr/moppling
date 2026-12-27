@@ -1,4 +1,4 @@
-/// Which folders Nubbin may let Claude Code work in.
+/// Which folders Moppling may let Claude Code work in.
 namespace nib
 
 /// Why the folder at the real path `path` is refused, or `None`. macOS ignores case in names, so this does too.
@@ -10,8 +10,8 @@ pub fn refuse_folder(path: str, home: str) -> Option<str> {
         let rest = p[h.len() + 1..p.len()].clone()
         let parts = rest.split("/")
         let first = parts[0].clone()
-        if first == "library" { return .Some("Library holds your apps' private data, so Nubbin stays out of it.") }
-        if first.starts_with(".") { return .Some("Hidden folders in your home folder can hold keys, so Nubbin stays out of them.") }
+        if first == "library" { return .Some("Library holds your apps' private data, so Moppling stays out of it.") }
+        if first.starts_with(".") { return .Some("Hidden folders in your home folder can hold keys, so Moppling stays out of them.") }
         return .None
     }
     // Outside home, only another disk or a temporary folder is anyone's to work in.

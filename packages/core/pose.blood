@@ -70,7 +70,7 @@ fn swing(ms: u64, period: u64) -> f32 { track([Key { at: 0.0, v: 0.0 }, Key { at
 pub const BLINK_EVERY_MS: u64 = 5000
 pub const BLINK_MS: u64 = 250
 
-/// A blink opens each five seconds, so a caller that restarts the clock decides when Nubbin blinks.
+/// A blink opens each five seconds, so a caller that restarts the clock decides when Moppling blinks.
 pub fn blink_at(ms: u64) -> f32 {
     let into = ms % BLINK_EVERY_MS
     if into >= BLINK_MS { return 1.0 }

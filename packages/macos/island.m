@@ -6,7 +6,7 @@
 
 static NSWindow *g_island;
 
-// Global monitors do not see the pointer over Nubbin's own window, and Blood keeps those events to itself.
+// Global monitors do not see the pointer over Moppling's own window, and Blood keeps those events to itself.
 @interface NibPointer : NSObject
 @end
 @implementation NibPointer
@@ -26,11 +26,11 @@ static void place(void) {
     if (!NSEqualPoints(at, g_island.frame.origin)) [g_island setFrameOrigin:at];
 }
 
-// Adopts the window titled `Nubbin` and keeps it at the top centre. Returns 1 once it has it.
+// Adopts the window titled `Moppling` and keeps it at the top centre. Returns 1 once it has it.
 int32_t nib_island_adopt(void) {
     if (g_island) return 1;
     for (NSWindow *w in NSApp.windows) {
-        if ([w.title isEqualToString:@"Nubbin"] && [w respondsToSelector:NSSelectorFromString(@"setAllowsKey:")]) g_island = w;
+        if ([w.title isEqualToString:@"Moppling"] && [w respondsToSelector:NSSelectorFromString(@"setAllowsKey:")]) g_island = w;
     }
     if (!g_island) return 0;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -64,7 +64,7 @@ void nib_island_type_in_blood(void) {
 // Lets a click on the island take the keyboard, and takes nothing now.
 void nib_island_offer_keys(void) { [g_island setValue:@YES forKey:@"allowsKey"]; }
 
-// Lets the island take the keyboard without activating Nubbin, or gives the keyboard back.
+// Lets the island take the keyboard without activating Moppling, or gives the keyboard back.
 void nib_island_keys(int32_t on) {
     if (!g_island) return;
     [g_island setValue:@(on != 0) forKey:@"allowsKey"];

@@ -34,7 +34,7 @@ test "a write over a file says so and shows what is lost" {
     assert words(ask(json, .Unreadable { stamp: "" })?)[1].contains("cannot show")
 }
 
-test "what Nubbin does not understand it refuses" {
+test "what Moppling does not understand it refuses" {
     for json in [
         "", "{}", "[]", "{\"tool_name\":\"Bash\"}", "{\"tool_name\":\"Bash\",\"input\":{}}"
         "{\"tool_name\":\"Bash\",\"input\":{\"command\":7}}"
@@ -62,7 +62,7 @@ test "folders that hold more than a project are refused" {
 
 fn write(path: str) -> str { "{\"tool_name\":\"Write\",\"input\":{\"file_path\":\"$path\",\"content\":\"x\"}}" }
 
-test "hidden files and what Nubbin cannot show are for the owner alone, at every level of trust" {
+test "hidden files and what Moppling cannot show are for the owner alone, at every level of trust" {
     assert ask(write("/w/a/b.txt"), .Missing)?.reach == .Edit
     for p in ["/w/.git/hooks/pre-commit", "/w/.envrc", "/w/a/.vscode/tasks.json"] { assert ask(write(p), .Missing)?.reach == .Grave }
     // The owner may have picked a folder that is hidden itself.

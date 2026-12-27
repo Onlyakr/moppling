@@ -1,7 +1,7 @@
 /// What Claude Code asks to do, and how the owner sees it. Everything here is untrusted text.
 namespace nib
 
-/// How a line of an approval reads: plain, removed, added, or Nubbin's own words.
+/// How a line of an approval reads: plain, removed, added, or Moppling's own words.
 @derive(Copy, Eq, Show) pub enum Mark { Plain, Out, In, Note }
 
 @derive(Eq, Show) pub struct AskLine { pub mark: Mark, pub text: str }
@@ -9,7 +9,7 @@ namespace nib
 /// What an answer would let happen. `Grave` is what the owner answers in person, whatever they allowed before.
 @derive(Copy, Eq, Show) pub enum Reach { Edit, Command, Grave }
 
-/// What Nubbin lets Claude Code do in the folder without asking.
+/// What Moppling lets Claude Code do in the folder without asking.
 @derive(Copy, Eq, Show) pub enum Trust { Ask, Edits, Auto }
 
 pub const TRUSTS: [Trust; 3] = [.Ask, .Edits, .Auto]
@@ -19,9 +19,9 @@ pub fn Trust.name(t: Trust) -> str { match t { .Ask => "Ask first", .Edits => "E
 /// What the choice means, in words for a screen reader and a hint.
 pub fn Trust.means(t: Trust) -> str {
     match t {
-        .Ask => "Nubbin asks before every edit and every command"
-        .Edits => "Nubbin edits files in the folder, and asks before commands"
-        .Auto => "Nubbin edits files and runs commands in the folder without asking"
+        .Ask => "Moppling asks before every edit and every command"
+        .Edits => "Moppling edits files in the folder, and asks before commands"
+        .Auto => "Moppling edits files and runs commands in the folder without asking"
     }
 }
 
@@ -39,7 +39,7 @@ pub struct Ask {
     pub since: u64 = 0
 }
 
-/// A call Nubbin understands. Any other is refused.
+/// A call Moppling understands. Any other is refused.
 @derive(Eq, Show)
 pub enum Call {
     Command { text: str, purpose: str, extra: Vec<str> }
@@ -61,13 +61,13 @@ pub fn Call.path(c: Call) -> Option<str> {
 @derive(Eq, Show) pub struct Refused { pub why: str }
 
 /// Reads the arguments Claude Code gives a permission tool. Fails on anything unusual, because what
-/// Nubbin cannot show in full it must not allow.
+/// Moppling cannot show in full it must not allow.
 pub fn read_call(json: str) -> Call fails { Refused } {
     let call = try { read_call_json(std.json.Cursor.new(std.bytes.of_str(json).view_of()))? } catch {
-        std.json.Bad { .. } => fail Refused { why: "Nubbin could not read this request." }
+        std.json.Bad { .. } => fail Refused { why: "Moppling could not read this request." }
         Refused { why } => fail Refused { why }
     }
-    // The system would cut a path at a zero byte, so what it opens would not be what Nubbin shows.
+    // The system would cut a path at a zero byte, so what it opens would not be what Moppling shows.
     if call.path() is .Some(p) { for c in p.chars() { if c < 0x20 || c == 0x7f { fail Refused { why: "This path holds a control character." } } } }
     call
 }
@@ -79,7 +79,7 @@ fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
         "Bash" => ["command", "description", "timeout", "", "", ""]
         "Edit" => ["file_path", "old_string", "new_string", "replace_all", "", ""]
         "Write" => ["file_path", "content", "", "", "", ""]
-        _ => fail Refused { why: "Nubbin allows only commands, edits and new files." }
+        _ => fail Refused { why: "Moppling allows only commands, edits and new files." }
     }
     let seen: Vec<str> = []
     let walk = input
@@ -88,10 +88,10 @@ fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
         let key = f.key_str()?
         if seen.contains(key) { fail Refused { why: "This request names $key twice." } }
         let expected = for k in known { if k == key { break true } } else { false }
-        // A switch that is off changes nothing. One that is on is something Nubbin does not offer.
+        // A switch that is off changes nothing. One that is on is something Moppling does not offer.
         if !expected {
             let raw = std.text.from_utf8_slice(f.value.raw()?) ?? "?"
-            if raw != "false" && raw != "null" { fail Refused { why: "Nubbin does not support the option ${clip(key, 60)}." } }
+            if raw != "false" && raw != "null" { fail Refused { why: "Moppling does not support the option ${clip(key, 60)}." } }
         }
         seen.push(key)
         continue()
@@ -107,7 +107,7 @@ fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
     }
 }
 
-/// The file a `Write` would replace. `stamp` changes whenever a file Nubbin cannot show does.
+/// The file a `Write` would replace. `stamp` changes whenever a file Moppling cannot show does.
 @derive(Eq, Show) pub enum Before { Missing, Text { text: str }, Unreadable { stamp: str } }
 
 pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
@@ -141,7 +141,7 @@ pub fn Ask.of(id: u64, c: Call, folder: str, before: Before, now: u64) -> Ask {
                 .Text { text } => { title = "Replace ${name_in(path, folder)}?"; push_diff(mut lines, text, content) }
                 .Unreadable { .. } => {
                     title = "Replace ${name_in(path, folder)}?"
-                    lines.push(AskLine { mark: .Note, text: "The file there now is too large or is not text, so Nubbin cannot show what is lost." })
+                    lines.push(AskLine { mark: .Note, text: "The file there now is too large or is not text, so Moppling cannot show what is lost." })
                     push_lines(mut lines, .In, content)
                 }
             }

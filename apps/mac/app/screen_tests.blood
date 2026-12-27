@@ -13,7 +13,7 @@ layer QuietMac: nib.Mac {
     fn drain() {}
     fn worked_ns() -> u64 { 0 }
     fn end_strays(_nib: u64, _started: u64) {}
-    fn end_commands(_run: u64, _helper: str) {}
+    fn end_commands(_run: u64, _helper: str, _folder: str) -> bool { true }
     fn listen(_l: nib.Language) {}
     fn stop_listening() {}
     fn voice() -> nib.Voice { .Quiet }
@@ -81,7 +81,7 @@ test "opening puts the keyboard in the task field, and Enter starts the timer" {
     }
 }
 
-test "Nubbin listens only while the button is held, and never longer than a minute" {
+test "Moppling listens only while the button is held, and never longer than a minute" {
     provide { QuietMac, NoAgent, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
         std.sys.Fs.make_dir_all("/nib")?
         let s = nib.app.State { notch: nib.Mac.notch() }

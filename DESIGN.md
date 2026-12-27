@@ -1,4 +1,4 @@
-# Nubbin: Design
+# Moppling: Design
 
 ## Mood
 
@@ -32,14 +32,14 @@ With Reduce Motion on, each state must still be readable from its still pose.
 ## Layout
 
 - **Icons for actions, words for meaning.** An action everyone knows is an SF Symbol. Its name appears when the pointer rests on it, and a screen reader always has it. Allow and Deny stay words, because a mistaken icon would cost something there. So do the levels of trust, and any level but the first is marked while it lasts.
-- **One thing leads on each page:** the time, the reply, the question, or Nubbin in the maker. It is the largest or the whitest. Everything around it is quieter.
+- **One thing leads on each page:** the time, the reply, the question, or Moppling in the maker. It is the largest or the whitest. Everything around it is quieter.
 - **Groups are cards** of `#161616` with 16 point corners. The next request is one card: its words, files, folder, voice and send button.
 - **Space comes in steps of four.** Pages have 20 points at the sides and 12 between groups. Things in a group sit 4 to 8 apart.
 - **One question at a time.** The maker asks who, then shape, eyes, colour and extra. The tabs jump between parts, and the white button leads on from the same place each time.
-- **Place says who speaks.** The owner's words are a bubble on the right, at most three quarters wide. Nubbin's reply is plain text on the left, across the page. What Nubbin did on the way is one quiet line with an icon.
+- **Place says who speaks.** The owner's words are a bubble on the right, at most three quarters wide. Moppling's reply is plain text on the left, across the page. What Moppling did on the way is one quiet line with an icon.
 - **What can be done with a reply stands under it**, and only once the turn is over: copy, and try again for the newest.
 - **The field grows with its words** to five rows, then scrolls. Return sends, and Shift Return starts a line.
-- **Send and Stop share a place.** It is Stop while Nubbin works and the field is empty, and Send once there are words.
+- **Send and Stop share a place.** It is Stop while Moppling works and the field is empty, and Send once there are words.
 
 ## Website
 

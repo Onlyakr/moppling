@@ -27,7 +27,7 @@ test "a running timer, the look and the sessions survive a restart" {
     }
 }
 
-test "a file Nubbin cannot read is set aside and not overwritten" {
+test "a file Moppling cannot read is set aside and not overwritten" {
     let damaged: Vec<str> = [
         "{\"version\":1,\"sess", "{}", "{\"version\":99}", ""
         "{\"version\":1,\"look\":{},\"task\":\"a\",\"sessions\":[],\"timer\":{\"Paused\":{\"kind\":\"Focus\",\"left\":18446744073709551615}}}"

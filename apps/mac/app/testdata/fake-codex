@@ -43,7 +43,7 @@ while prompt is None:
         assert p["approvalPolicy"] == "untrusted" and p["model"] == "fake"
         say(id=m["id"], result=dict(
             thread=dict(id=p.get("threadId", "codex-thread")), cwd=cwd, instructionSources=[], approvalPolicy="untrusted", approvalsReviewer="user",
-            sandbox=dict(type="workspaceWrite", networkAccess=False), activePermissionProfile=dict(id="nubbin"),
+            sandbox=dict(type="workspaceWrite", networkAccess=False), activePermissionProfile=dict(id="moppling"),
         ))
     elif m["method"] == "config/read":
         # Like the real one: a folder it was not told about in just this form looks harmless, and is trusted later.

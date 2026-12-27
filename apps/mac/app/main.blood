@@ -27,7 +27,7 @@ pub fn State.moving(s: State) -> bool {
 }
 
 pub fn declare(s: State, mut sh: ui.app.Shell<Win, Act>) {
-    sh.window_with(.Island, "Nubbin", ui.app.WindowSpec {
+    sh.window_with(.Island, "Moppling", ui.app.WindowSpec {
         kind: .OverlayHud { size: ui.app.Size.new(s.width, s.height), visible: s.ready }
         motion: if s.reduced { .Reduced } else { .Full }
         capacity: 1024
@@ -207,7 +207,7 @@ fn take_pasted(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } 
     for _i in 0..nib.ATTACHED_MAX {
         let .Some(jpeg) = nib.Mac.pasted() else { break }
         s.pastes += 1
-        tell(mut s, if jpeg.len() > 0 { .Attach(nib.Attached { name: "Pasted picture", path: "pasted ${s.pastes}", media: .Some(nib.Media { kind: .Picture, base64: base64(jpeg.view_of()) }) }) } else { .CannotAttach { why: "Nubbin cannot read that picture." } }, wall)
+        tell(mut s, if jpeg.len() > 0 { .Attach(nib.Attached { name: "Pasted picture", path: "pasted ${s.pastes}", media: .Some(nib.Media { kind: .Picture, base64: base64(jpeg.view_of()) }) }) } else { .CannotAttach { why: "Moppling cannot read that picture." } }, wall)
     }
 }
 
@@ -226,7 +226,7 @@ fn read_login(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
     if s.model.open && s.model.page == .Settings { tell(mut s, .LoginIs(nib.Mac.login()), wall) }
 }
 
-/// The present shortcut is let go meanwhile, or it would open and close Nubbin instead of being heard.
+/// The present shortcut is let go meanwhile, or it would open and close Moppling instead of being heard.
 fn record(mut s: State, on: bool) needs { nib.Mac } {
     s.recording = on
     s.held = ""
@@ -359,7 +359,7 @@ fn sense(mut s: State) needs { nib.Mac, std.sys.Clock } {
 
 pub fn main() -> u8 {
     provide { ui.WindowHost, nib.mac.Native, nib.mac.Live, std.sys.Host } {
-        let dir = std.sys.Env.var("NIB_DATA") ?? "${std.sys.Env.var("HOME") ?? ""}/Library/Application Support/Nubbin"
+        let dir = std.sys.Env.var("NIB_DATA") ?? "${std.sys.Env.var("HOME") ?? ""}/Library/Application Support/Moppling"
         if !nib.Mac.private_dir(dir) {
             std.sys.Stdio.eprintln("nib: cannot use its data folder")
             return 3

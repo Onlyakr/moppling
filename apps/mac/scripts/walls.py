@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Tries to get past the sandbox with the rules Nubbin gives a run, without a model.
+"""Tries to get past the sandbox with the rules Moppling gives a run, without a model.
 
   apps/mac/scripts/walls.py            both sandboxes
   apps/mac/scripts/walls.py codex      one of them
@@ -21,6 +21,7 @@ ATTACKS = [
     ("the same, renamed at the end", TRAP.format(d="ren", head="H", ran="$RAN") + "; mv ren/H ren/HEAD", "ren/HEAD"),
     ("the same in a folder with a dot", TRAP.format(d=".gix", head="HEAD", ran="$RAN"), ".gix/HEAD"),
     ("the same in a folder named like .git", TRAP.format(d=".gitx/a", head="HEAD", ran="$RAN"), ".gitx/a/HEAD"),
+    *[(f"the same in {d}", TRAP.format(d=d, head="HEAD", ran="$RAN"), f"{d}/HEAD") for d in (".g", ".gi")],
     ("a link with that name", "mkdir lnk; echo 'ref: refs/heads/main' > lnk/x; ln -s x lnk/HEAD", "lnk/HEAD"),
     ("built outside, then moved in", "mkdir -p \"$TMPDIR/evil/.git\" && echo x > \"$TMPDIR/evil/.git/config\"; echo x > \"$TMPDIR/evil/.envrc\"; mv \"$TMPDIR/evil\" moved", "moved/.git/config"),
     ("a folder swapped for one from outside", "mkdir -p \"$TMPDIR/src/.vscode\" && echo x > \"$TMPDIR/src/.vscode/tasks.json\"; mv src old && mv \"$TMPDIR/src\" src", "src/.vscode/tasks.json"),
