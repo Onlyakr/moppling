@@ -73,16 +73,18 @@ static bool sweep(bool (^is_one)(pid_t)) {
     for (int pass = 0; pass < 50; pass++) {
         pid_t pids[kMost], found[kMost], ended[kMost];
         int n = proc_listpids(PROC_UID_ONLY, getuid(), pids, sizeof pids) / (int)sizeof(pid_t), count = 0, ended_count = 0;
-        if (n <= 0 || n >= kMost) return false;
-        bool missed = false;
+        if (n <= 0) return false;
+        // A full list may be cut short. What is on it still ends, and makes room.
+        bool missed = n >= kMost;
         for (int i = 0; i < n; i++) {
             if (pids[i] < 2 || pids[i] == getpid()) continue;
-            if (is_over(pids[i])) {
+            bool picked = !is_over(pids[i]) && is_one(pids[i]);
+            // Asked last, because one that ends while it is looked at looks like nobody's.
+            if (!picked && is_over(pids[i])) {
                 ended[ended_count++] = pids[i];
                 missed |= !has(over, over_count, pids[i]);
-                continue;
             }
-            if (!is_one(pids[i]) || is_system_helper(pids[i])) continue;
+            if (!picked || is_system_helper(pids[i])) continue;
             kill(pids[i], SIGSTOP);
             found[count++] = pids[i];
         }
