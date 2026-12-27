@@ -10,7 +10,7 @@ test "the island takes the keyboard only while it is open" {
     assert !m.open
 }
 
-test "Nubbin falls asleep after five quiet minutes and wakes when touched" {
+test "Moppling falls asleep after five quiet minutes and wakes when touched" {
     let m = nib.Model {}
     let _ = m.on(.Toggle, 1_000)
     assert m.mood(900_000) == .Idle

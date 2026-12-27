@@ -79,7 +79,7 @@ fn draw_page(mut v: ui.View<Act>, s: State, short: f32) {
 
 fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
     v.stack("closed", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
-        v.button_box("open", "Open Nubbin. ${status(s)}", .Fill, .Fill, v.style(ui.Style { focus_for: v.scope_id().child("open"), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(v.scope_id().child("open"), .Plain, 12.0) }), .Core(.Open))
+        v.button_box("open", "Open Moppling. ${status(s)}", .Fill, .Fill, v.style(ui.Style { focus_for: v.scope_id().child("open"), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(v.scope_id().child("open"), .Plain, 12.0) }), .Core(.Open))
         v.row("ears", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
             character(mut v, "nib", s, h - 6.0)
             draw_ear(mut v, s)
@@ -106,7 +106,7 @@ fn draw_tabs(mut v: ui.View<Act>, s: State) {
         icon_button(mut v, s.hint, "chat", if p is .Chat | .Chats { "bubble.left.fill" } else { "bubble.left" }, "Chat", if p is .Chat | .Chats { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Chat)))
         // The dark row under the notch closes the island, as Escape does.
         let close = v.scope_id().child("close")
-        v.button_box("close", "Close Nubbin", .Fill, .Fixed(28.0), v.style(ui.Style { hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(close, .Plain, 14.0) }), .Core(.Close))
+        v.button_box("close", "Close Moppling", .Fill, .Fixed(28.0), v.style(ui.Style { hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(close, .Plain, 14.0) }), .Core(.Close))
         icon_button(mut v, s.hint, "look", if p == .Look { "paintpalette.fill" } else { "paintpalette" }, "Look", if p == .Look { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Look)))
         icon_button(mut v, s.hint, "settings", if p == .Settings { "gearshape.fill" } else { "gearshape" }, "Settings", if p == .Settings { .Chosen } else { .Plain }, 28.0, .Core(.Show(.Settings)))
     }
@@ -163,7 +163,7 @@ fn draw_running(mut v: ui.View<Act>, s: State, kind: nib.Kind) {
 }
 
 fn draw_music(mut v: ui.View<Act>, m: nib.Music, hint: u64) {
-    let (what, who): (str, str) = if m.refused { ("Allow Nubbin in System Settings, Automation", "") } else if m.track == "" { ("Spotify", "") } else { (m.track.clone(), m.artist.clone()) }
+    let (what, who): (str, str) = if m.refused { ("Allow Moppling in System Settings, Automation", "") } else if m.track == "" { ("Spotify", "") } else { (m.track.clone(), m.artist.clone()) }
     v.row("music", ui.Box { h: .Fixed(48.0), gap: 4.0, align: .Center, style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle }), pad: ui.Insets { left: 8.0, right: 8.0 } }) { mut v =>
         icon(mut v, "note", "music.note", 28.0, 14.0, MUTED)
         v.col("playing", ui.Box { justify: .Center }) { mut v =>
@@ -199,7 +199,7 @@ fn draw_today(mut v: ui.View<Act>, s: State) {
     }
 }
 
-/// Nubbin as it is on the left, and one question at a time on the right: who, then what each part looks like.
+/// Moppling as it is on the left, and one question at a time on the right: who, then what each part looks like.
 fn draw_look(mut v: ui.View<Act>, s: State) {
     let k = s.model.look
     v.row("maker", ui.Box { gap: 16.0 }) { mut v =>
@@ -363,7 +363,7 @@ fn draw_row(mut v: ui.View<Act>, s: State, r: Row) {
             if t is .Again | .Both { icon_button(mut v, s.hint, "again", "arrow.clockwise", "Try again", .Plain, 26.0, .Core(.Again)) }
         }
         .TakeBack => v.row("waits", ui.Box { justify: .End, gap: 2.0, ..whole }) { mut v =>
-            v.text("when", "Sends when Nubbin is done", v.style(type_style(12.0, ui.FACE_REGULAR, MUTED)))
+            v.text("when", "Sends when Moppling is done", v.style(type_style(12.0, ui.FACE_REGULAR, MUTED)))
             icon_button(mut v, s.hint, "back", "arrow.uturn.backward", "Take back", .Plain, 24.0, .TakeBack)
         }
     }
@@ -410,7 +410,7 @@ fn draw_composer(mut v: ui.View<Act>, s: State) {
         // macOS shows its own field here, over this place. Pictures of the app get the words drawn.
         v.stack("request", ui.Box { h: .Fixed(field_height(s)) }) { mut v =>
             let hit = v.scope_id().child("hit")
-            v.button_box("hit", "Write to Nubbin", .Fill, .Fill, v.style(ui.Style { hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(hit, .Plain, 14.0) }), .Type)
+            v.button_box("hit", "Write to Moppling", .Fill, .Fill, v.style(ui.Style { hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(hit, .Plain, 14.0) }), .Type)
             v.on_input { move e => match e.kind { .Focus => .Send(.Type), _ => .Pass } }
             if !s.native { v.col("words", ui.Box { pad: ui.Insets { left: 12.0, top: 7.0 } }) { mut v =>
                 let lines = (if s.request == "" { "Ask anything" } else { s.request.clone() }).split("\n")
@@ -554,7 +554,7 @@ fn draw_chats(mut v: ui.View<Act>, s: State) {
 fn draw_settings(mut v: ui.View<Act>, s: State) {
     let m = s.model
     card(mut v, "shortcut") { mut v =>
-        setting(mut v, "open", "keyboard", "Open Nubbin from any app") { mut v =>
+        setting(mut v, "open", "keyboard", "Open Moppling from any app") { mut v =>
             chip(mut v, "record", if !s.recording { m.shortcut.name() } else if s.held == "" { "Press keys" } else { s.held.clone() }, s.recording, .Record)
             v.describe(0u8, if s.recording { "Recording. Press the new shortcut, or Escape" } else { "Shortcut ${m.shortcut.words()}. Press to record another" })
         }
@@ -568,9 +568,9 @@ fn draw_settings(mut v: ui.View<Act>, s: State) {
         setting(mut v, "login", "power", "Open at login") { mut v => toggle(mut v, "Open at login", m.login is .On | .Waiting, .Core(.SetLogin(m.login == .Off))) }
         match m.login {
             .Waiting => note(mut v, "login note", "Allow it in System Settings, Login Items")
-            .Unavailable => note(mut v, "login note", "Only for Nubbin.app")
+            .Unavailable => note(mut v, "login note", "Only for Moppling.app")
             _ => {}
         }
     }
-    v.row("end", ui.Box { justify: .End }) { mut v => chip(mut v, "quit", "Quit Nubbin", false, .Quit) }
+    v.row("end", ui.Box { justify: .End }) { mut v => chip(mut v, "quit", "Quit Moppling", false, .Quit) }
 }

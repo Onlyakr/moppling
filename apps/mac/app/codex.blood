@@ -5,7 +5,7 @@ namespace nib.app
 /// A question that waits, and the files it is about as they were.
 struct Pending { id: u64, raw: str, about: Vec<About>, ask: nib.Ask }
 
-/// The end of a run of Codex that Nubbin holds.
+/// The end of a run of Codex that Moppling holds.
 pub struct Line { wire: nib.Wire, folder: str, waiting: Vec<Pending>, shown: bool, next: u64 }
 
 /// Parts of Codex that could load something, reach out or act beyond the folder.
@@ -77,13 +77,13 @@ pub fn launch_codex(job: nib.Job, places: Places) -> Live needs { std.sys.Proces
     try {
         if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
         for d in [places.run.clone(), tmp.clone(), places.codex_home.clone()] { if !nib.Mac.private_dir(d) { fail std.sys.io(std.sys.IoKind.Denied, "") } }
-        // Nubbin writes no settings here. What is there Codex wrote itself, such as folders it came to trust.
+        // Moppling writes no settings here. What is there Codex wrote itself, such as folders it came to trust.
         if std.sys.Fs.exists("${places.codex_home}/config.toml")? { std.sys.Fs.remove("${places.codex_home}/config.toml")? }
-    } catch { std.sys.IoError { .. } => fail NoRun { why: "Nubbin could not prepare a folder for Codex, so it did not start." } }
+    } catch { std.sys.IoError { .. } => fail NoRun { why: "Moppling could not prepare a folder for Codex, so it did not start." } }
     tmp = nib.Mac.real_path(tmp) ?? tmp
     let cmd = std.sys.command(program)
     cmd.cwd = folder.clone()
-    // Codex signs in by itself, in the owner's browser. Nubbin only looks whether that has been done.
+    // Codex signs in by itself, in the owner's browser. Moppling only looks whether that has been done.
     if !signed_in(places) {
         cmd.args = ["login"]
         cmd.cwd = places.empty.clone()

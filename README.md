@@ -1,16 +1,16 @@
-# Nubbin
+# Moppling
 
-[![Nubbin drops out of the notch, times a task, asks before it saves a file, skips a song, and shows its six characters](docs/media/nubbin.webp)](docs/media/nubbin.mp4)
+[![Moppling drops out of the notch, times a task, asks before it saves a file, skips a song, and shows its six characters](docs/media/moppling.webp)](docs/media/moppling.mp4)
 
 A small monster that lives in your Mac's notch. It times your focus, hands work to an AI agent, and asks before it changes anything.
 
-**[Watch the film](docs/media/nubbin.mp4)** (52 seconds, with sound)
+**[Watch the film](docs/media/moppling.mp4)** (52 seconds, with sound)
 
 ## Why
 
 The notch takes the best spot on the screen and does nothing with it. Meanwhile, a focus timer hides in a tab, and a small job for an AI agent means opening a terminal and watching it.
 
-Nubbin puts both in the notch, one click or one shortcut away, and gets out of the way when it is done.
+Moppling puts both in the notch, one click or one shortcut away, and gets out of the way when it is done.
 
 ## What it does
 
@@ -25,7 +25,7 @@ Nubbin puts both in the notch, one click or one shortcut away, and gets out of t
 | Part | Choice | Why |
 |---|---|---|
 | App | [Blood](https://github.com/anomalyco/blood), a young language | To find out if it can carry a real Mac app. Where it could not, a small Objective-C shim fills in |
-| Agents | The official `claude` and `codex` programs, unchanged | Nubbin never sees a password or a key |
+| Agents | The official `claude` and `codex` programs, unchanged | Moppling never sees a password or a key |
 | Safety | A sandbox, one folder, and a question before each edit and command, unless you choose otherwise | What a model writes is treated as untrusted. [The rules](docs/SECURITY.md) |
 | Website | [Astro](apps/web/README.md) | Films and pictures of the real app |
 
@@ -38,29 +38,32 @@ Measured on an Apple M4. The evidence for each milestone is in [the plan](docs/P
 | Processor while idle | under 1% | [0.55 to 0.60%](docs/evidence/m6.md) |
 | Memory | under 150 MB | [80 MB](docs/evidence/m6.md) |
 | Work per frame while it opens | under 16.7 ms | [1.6 ms, though 2 to 3% of frames came late](docs/evidence/m6.md) |
-| Critical or high findings in the last full security audit | 0 | [0](docs/evidence/m6.md), before Auto and Codex were added. Each of those had [its](docs/evidence/m11.md) [own](docs/evidence/m12.md) review, and what it found is fixed |
+| Critical or high security findings left open | 0 | [0](docs/evidence/m13.md). The last review found two, and both are fixed |
 
 What was hard, and what it taught:
 
-- **An allowed step can still go wrong.** Codex wrote an approved patch outside the folder, so Nubbin checks each path itself.
+- **An allowed step can still go wrong.** Codex wrote an approved patch outside the folder, so Moppling checks each path itself.
 - **Reviews by an agent that did not write the code paid off.** One found that a wrapped line looked the same as a new command in a question. Lines are numbered now.
 - **A new language costs time in unexpected places.** Text input, focus and the notch row all needed native code.
 
 ## Install
 
-There is no download. Build it on a Mac with Apple silicon and macOS 15 or newer. It has only been run on macOS 27.
+There is no download yet, so build it once. You need a Mac with Apple silicon and macOS 15 or newer, though it has only been run on macOS 27. You also need Xcode's command line tools, [uv](https://docs.astral.sh/uv/) and Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`.
 
-You need Xcode's command line tools and Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`.
+1. Run `apps/mac/scripts/dmg.sh`. It makes `build/Moppling.dmg`.
+2. Open the DMG and drag Moppling into Applications.
+3. Open it. On another Mac, macOS blocks it the first time, because it is not in Apple's paid program. Go to **System Settings > Privacy & Security** and click **Open Anyway**.
 
-```sh
-apps/mac/scripts/bundle.sh
-cp -R build/Nubbin.app /Applications/
-open /Applications/Nubbin.app
-```
+### Connect an agent
 
-For the agent, install [Claude Code](https://code.claude.com/docs/en/setup) and sign in to it, or install [Codex](https://developers.openai.com/codex/cli). Nubbin uses your own Claude or ChatGPT plan and refuses API keys, so nothing is billed by surprise. Codex asks you to sign in once more, because Nubbin keeps it apart from your own setup. The timer works without either.
+The timer works right away. To hand over work, set up one of these first:
 
-To remove it, quit Nubbin, then delete the app and `~/Library/Application Support/Nubbin`.
+- **Claude.** Install [Claude Code](https://code.claude.com/docs/en/setup), run `claude` once in Terminal and sign in. Moppling uses that sign-in.
+- **Codex.** Install [Codex](https://developers.openai.com/codex/cli). At your first request, a page opens in your browser to sign in with ChatGPT. Moppling keeps this sign-in apart from your own Codex.
+
+Moppling finds them where their installers, Homebrew and npm usually put them. API keys are off, because they are billed apart from a plan. You can allow a Claude key in Settings.
+
+To remove Moppling, quit it, then delete the app and `~/Library/Application Support/Moppling`.
 
 ## Use
 

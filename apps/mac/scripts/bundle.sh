@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/Nubbin.app, signed ad hoc for this Mac.
+# Builds build/Moppling.app, signed ad hoc for this Mac.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 PATH="$HOME/.blood/bin:$PATH"
@@ -8,13 +8,13 @@ blood build nib.app.main -o build/nib
 blood build nib.approve.main -o build/nib-approve
 blood build nib.app.preview.main -o build/preview
 
-app=build/Nubbin.app
-new=$(mktemp -d build/bundle.XXXXXX)/Nubbin.app
+app=build/Moppling.app
+new=$(mktemp -d build/bundle.XXXXXX)/Moppling.app
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 cp apps/mac/bundle/Info.plist "$new/Contents/Info.plist"
 cp build/nib build/nib-approve "$new/Contents/MacOS/"
 
-icons="$(dirname "$new")/Nubbin.iconset"
+icons="$(dirname "$new")/Moppling.iconset"
 mkdir "$icons"
 build/preview "$icons/full.png" icon
 for size in 16 32 128 256 512; do
@@ -22,9 +22,9 @@ for size in 16 32 128 256 512; do
 	sips -z $((size * 2)) $((size * 2)) "$icons/full.png" --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
 done
 rm "$icons/full.png"
-iconutil -c icns "$icons" -o "$new/Contents/Resources/Nubbin.icns"
+iconutil -c icns "$icons" -o "$new/Contents/Resources/Moppling.icns"
 
-# The hardened runtime keeps other programs from loading code into Nubbin.
+# The hardened runtime keeps other programs from loading code into Moppling.
 codesign --force --sign - --options runtime "$new/Contents/MacOS/nib-approve"
 codesign --force --sign - --options runtime --entitlements apps/mac/bundle/entitlements.plist "$new"
 codesign --verify --strict --deep "$new"

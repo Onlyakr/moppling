@@ -1,4 +1,4 @@
-/// The one state machine. What the island shows, how Nubbin looks and what is announced all follow from `Model`.
+/// The one state machine. What the island shows, how Moppling looks and what is announced all follow from `Model`.
 namespace nib
 
 @derive(Copy, Eq, Show) pub enum Page { Focus, Chat, Chats, Look, Settings }
@@ -6,7 +6,7 @@ namespace nib
 /// A request that waits for the run before it, with its files.
 @derive(Eq, Show) pub struct Waiting { pub text: str, pub files: Vec<Attached> = [] }
 
-/// `Did` is something Nubbin did on the way to its reply.
+/// `Did` is something Moppling did on the way to its reply.
 @derive(Copy, Eq, Show) pub enum Who { Owner, Nib, Note, Did(Deed) }
 
 @derive(Copy, Eq, Show) pub enum Deed { Read, Find, Run, Write }
@@ -53,9 +53,9 @@ pub struct Model {
     pub stretches: Vec<Stretch> = []
     /// When the last thing the owner did happened.
     pub touched_ms: u64 = 0
-    /// Nubbin celebrates until then.
+    /// Moppling celebrates until then.
     pub happy_until: u64 = 0
-    /// Nubbin shows that something failed until then.
+    /// Moppling shows that something failed until then.
     pub sad_until: u64 = 0
     pub run: Run = .None
     pub chat: Vec<Entry> = []
@@ -83,7 +83,7 @@ pub struct Model {
     pub sounds: bool = true
     /// The owner lets Claude Code use an API key, which is billed apart from a plan.
     pub key: bool = false
-    pub language: Language = .Thai
+    pub language: Language = .English
     pub shortcut: Shortcut = Shortcut {}
     /// The request the current run answers.
     pub asked: str = ""
@@ -108,7 +108,7 @@ pub enum Msg {
     SetLogin(bool)
     /// What macOS says about it now.
     LoginIs(Login)
-    /// macOS took this shortcut for Nubbin.
+    /// macOS took this shortcut for Moppling.
     Bind(Shortcut)
     /// Someone set the Mac's clock, by this many milliseconds.
     ClockMoved { by: i64 }
@@ -164,7 +164,7 @@ pub enum Order { TakeKeys, GiveKeys, SaveState, SaveThreads, Announce(str), Star
 const SLEEP_AFTER_MS: u64 = 300_000
 const HAPPY_MS: u64 = 4_500
 const SAD_MS: u64 = 6_000
-/// How long a run may take to obey before Nubbin gets firmer.
+/// How long a run may take to obey before Moppling gets firmer.
 const CLOSE_MS: u64 = 10_000
 const STOP_STEP_MS: u64 = 3_000
 /// An unanswered call is denied after this long.
@@ -240,7 +240,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             if kind == .Focus { m.happy_until = now + HAPPY_MS; out.push(.Announce("Focus finished")) }
             else { out.push(.Announce("Break finished")) }
         }
-        .Ask(text) => if m.run is .None { m.ask(text.trim(), now, mut out) } else if text.trim() != "" { m.wait(text.trim()); out.push(.Announce("Nubbin gets to this next")) }
+        .Ask(text) => if m.run is .None { m.ask(text.trim(), now, mut out) } else if text.trim() != "" { m.wait(text.trim()); out.push(.Announce("Moppling gets to this next")) }
         .Again => if m.run is .None && m.asked != "" { m.ask_with(m.asked.clone(), m.asked_files.clone(), now, mut out) }
         .TakeBack => m.write_back(mut out)
         .Stop => m.stop(now, mut out)
@@ -273,7 +273,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         }
         .LeaveFolder => if m.settled() { m.work_in(.None, mut out) }
         .Asked(a) => if !(m.run is .Thinking | .Replying | .Working { .. }) || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else if m.trust.covers(a.reach) { out.push(.Reply { id: a.id, allow: true }) } else {
-            out.push(.Announce("Nubbin needs you. ${a.title}"))
+            out.push(.Announce("Moppling needs you. ${a.title}"))
             m.play(.NeedsYou, mut out)
             m.ask = .Some(Ask { since: now, ..a })
             if !m.open { m.open = true; out.push(.ShowIsland) }
@@ -291,7 +291,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             out.push(.SaveState)
         }
         .Trust(t) => if m.folder.is_some() { m.trust(t, mut out) }
-        .Changed => { let why = "The file changed while you read, so Nubbin said no."; m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
+        .Changed => { let why = "The file changed while you read, so Moppling said no."; m.chat.push(Entry { who: .Note, text: why.clone() }); out.push(.Announce(why)) }
         .Withdrawn => m.ask = .None
         .Gone { why } => if !(m.run is .None) {
             m.ask = .None
@@ -303,7 +303,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)); m.go_on(now, mut out) }
             if m.ask is .Some(a) && since(now, a.since) >= ASK_MS {
                 m.deny(mut out)
-                m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Nubbin said no." })
+                m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Moppling said no." })
             }
             if m.run is .Stopping { asked, step } && since(now, asked) >= STOP_STEP_MS {
             let next: Stop = if step == .Interrupt { .Terminate } else { .Kill }
@@ -455,11 +455,11 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
         return
     }
     match move h {
-        .SignIn => { let _ = m.note_once("Sign in to Codex in your browser. Nubbin goes on after that.") }
+        .SignIn => { let _ = m.note_once("Sign in to Codex in your browser. Moppling goes on after that.") }
         .Began { session } => { m.run = .Thinking; m.remember(move session, now); out.push(.SaveThreads) }
         .Trouble { why } => {
             m.deny(mut out)
-            m.fail("Nubbin stopped this run. It loaded something unexpected: $why.", now, mut out)
+            m.fail("Moppling stopped this run. It loaded something unexpected: $why.", now, mut out)
             m.run = .Stopping { asked: now, step: .Kill }
             out.push(.StopRun(.Kill))
         }
@@ -478,7 +478,7 @@ fn Model.hear(mut m: Model, move h: Heard, now: u64, mut out: Vec<Order>) {
             m.run = .Closing { asked: now }
             m.happy_until = now + HAPPY_MS
             let said = if m.chat.len() > 0 { clip(m.chat[m.chat.len() - 1].text, 300) } else { "" }
-            out.push(.Announce("Nubbin replied. $said"))
+            out.push(.Announce("Moppling replied. $said"))
             m.play(.Done, mut out)
         } else {
             m.fail(if note == "" { "Something went wrong." } else { note }, now, mut out)

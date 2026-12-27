@@ -35,7 +35,7 @@ test "a shrink that was overtaken does nothing" {
     assert s.width == 470.0
 }
 
-test "nothing moves while Nubbin focuses, sleeps or Reduce Motion is on" {
+test "nothing moves while Moppling focuses, sleeps or Reduce Motion is on" {
     let s = closed()
     let _ = s.model.on(.Start("a"), 1000)
     s.settle(1100, 1100)

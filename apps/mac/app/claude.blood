@@ -1,26 +1,26 @@
 /// `nib.Agent`: the official `claude` or `codex` program, started directly, with its request on stdin.
 namespace nib.app
 
-/// Where a run finds things. All of it is Nubbin's own, except `program`.
+/// Where a run finds things. All of it is Moppling's own, except `program`.
 pub struct Places {
     pub program: str
     /// The `codex` program, and the folder where it keeps its sign-in and its conversations.
     pub codex: str = ""
     pub codex_home: str = ""
-    /// The approval helper, which ships beside Nubbin.
+    /// The approval helper, which ships beside Moppling.
     pub helper: str
-    /// Nubbin's own program.
+    /// Moppling's own program.
     pub itself: str
     /// A private folder that each run with a folder makes anew.
     pub run: str
     pub home: str
-    /// Names the current run's process, for a Nubbin that starts after a crash.
+    /// Names the current run's process, for a Moppling that starts after a crash.
     pub leftover: str
     /// The working directory of a run without a folder: private and empty.
     pub empty: str
     /// The child's whole environment. Nothing else reaches it.
     pub env: Vec<str>
-    /// An API key from Nubbin's own environment. It reaches Claude Code only when the owner allows it.
+    /// An API key from Moppling's own environment. It reaches Claude Code only when the owner allows it.
     pub key: str = ""
 }
 
@@ -130,7 +130,7 @@ fn pump_slot(mut s: Slot, places: Places) -> nib.Pumped needs { std.sys.Process,
             } else if ended {
                 let why = last_line(live.errors.to_str() ?? "")
                 Slot.end(.Busy { live: move live })
-                // Nothing is left behind, so a later Nubbin has nothing to end.
+                // Nothing is left behind, so a later Moppling has nothing to end.
                 let _ = (try std.sys.Fs.remove(places.leftover)).is_ok()
                 out.gone = .Some(why)
             } else {

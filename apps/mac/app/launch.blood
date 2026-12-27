@@ -19,13 +19,13 @@ pub fn start_job(job: nib.Job, places: Places) -> Live needs { std.sys.Process, 
 
 /// The folder is where it was, and holds nothing that asks for permission.
 fn check_own_folder(f: str, places: Places) needs { nib.Mac } fails { NoRun } {
-    // macOS runs a downloaded app from a copy elsewhere until it is moved, so where Nubbin really lies cannot be told.
-    if places.itself.contains("/AppTranslocation/") { fail NoRun { why: "Move Nubbin to your Applications folder and open it again. Until then it can only talk." } }
+    // macOS runs a downloaded app from a copy elsewhere until it is moved, so where Moppling really lies cannot be told.
+    if places.itself.contains("/AppTranslocation/") { fail NoRun { why: "Move Moppling to your Applications folder and open it again. Until then it can only talk." } }
     if check_folder(f, places.home)? != f { fail NoRun { why: "The folder has moved. Pick it again." } }
     // A command allowed in this folder could replace the very programs that ask for permission.
     for own in [places.program.clone(), places.codex.clone(), places.helper.clone(), places.itself.clone()] {
         let real = nib.Mac.real_path(own) ?? own
-        if real.starts_with("$f/") { fail NoRun { why: "This folder holds Nubbin, Claude Code or Codex itself, so nobody may change it from here. Move Nubbin.app elsewhere, such as Applications." } }
+        if real.starts_with("$f/") { fail NoRun { why: "This folder holds Moppling, Claude Code or Codex itself, so nobody may change it from here. Move Moppling.app elsewhere, such as Applications." } }
     }
 }
 
@@ -69,7 +69,7 @@ fn start_process(cmd: std.sys.Command, places: Places, move gate: Gate, first: s
     live
 }
 
-/// Ends the run of a Nubbin that crashed.
+/// Ends the run of a Moppling that crashed.
 pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
     let text = std.sys.Fs.read_text(file) ?? ""
     let parts = text.split(" ")
@@ -83,7 +83,7 @@ pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
 /// Makes the run's private folder anew, with a new token, and opens the gate.
 fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Random, nib.Mac } fails { NoRun } {
     let socket = "${places.run}/s"
-    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Nubbin's data folder is too long for macOS." } }
+    if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Moppling's data folder is too long for macOS." } }
     try {
         if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
         let tmp = "${places.run}/tmp"
@@ -95,7 +95,7 @@ fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix
         std.sys.write_text("${places.run}/servers.json", servers_for(places.helper, socket, secret))?
         Gate.open(socket, secret, folder)?
     } catch {
-        std.sys.IoError { .. } => fail NoRun { why: "Nubbin could not prepare approvals, so it did not start." }
-        std.os.Errno { .. } => fail NoRun { why: "Nubbin could not prepare approvals, so it did not start." }
+        std.sys.IoError { .. } => fail NoRun { why: "Moppling could not prepare approvals, so it did not start." }
+        std.os.Errno { .. } => fail NoRun { why: "Moppling could not prepare approvals, so it did not start." }
     }
 }

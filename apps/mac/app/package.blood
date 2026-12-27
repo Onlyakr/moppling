@@ -1,4 +1,4 @@
-/// `nib.app`: the island, and every system call Nubbin makes.
+/// `nib.app`: the island, and every system call Moppling makes.
 Package {
     name: "nib.app"
     entry: "nib.app.main"

@@ -1,7 +1,7 @@
 /// Times frames for `apps/mac/scripts/measure.sh`. Off unless `NIB_FRAMES` is set.
 namespace nib.app
 
-/// A longer gap means Nubbin was resting, not that a frame was late.
+/// A longer gap means Moppling was resting, not that a frame was late.
 const RESTING_NS: u64 = 100_000_000
 /// One and a half refreshes of a 60 Hz display: a frame this late missed its turn.
 const LATE_NS: u64 = 25_000_000

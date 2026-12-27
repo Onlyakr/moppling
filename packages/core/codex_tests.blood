@@ -1,7 +1,7 @@
-/// The lines are what Codex 0.180.0 printed, shortened to the fields Nubbin reads.
+/// The lines are what Codex 0.180.0 printed, shortened to the fields Moppling reads.
 namespace nib.codex_tests
 
-const READY: str = "{\"id\":4,\"result\":{\"thread\":{\"id\":\"t-1\"},\"cwd\":\"/w\",\"instructionSources\":[],\"approvalPolicy\":\"untrusted\",\"approvalsReviewer\":\"user\",\"sandbox\":{\"type\":\"workspaceWrite\",\"writableRoots\":[],\"networkAccess\":false},\"activePermissionProfile\":{\"id\":\"nubbin\",\"extends\":null}}}"
+const READY: str = "{\"id\":4,\"result\":{\"thread\":{\"id\":\"t-1\"},\"cwd\":\"/w\",\"instructionSources\":[],\"approvalPolicy\":\"untrusted\",\"approvalsReviewer\":\"user\",\"sandbox\":{\"type\":\"workspaceWrite\",\"writableRoots\":[],\"networkAccess\":false},\"activePermissionProfile\":{\"id\":\"moppling\",\"extends\":null}}}"
 
 const PLAIN: str = "{\"id\":3,\"result\":{\"config\":{\"projects\":{\"/w\":{\"trust_level\":\"untrusted\"}}},\"layers\":[{\"name\":{\"type\":\"user\"},\"disabledReason\":null},{\"name\":{\"type\":\"project\"},\"disabledReason\":\"untrusted\"}]}}"
 
@@ -38,7 +38,7 @@ test "it takes the account's own model, checks the setup and only then sends the
 
 test "any other setup is trouble, and the request stays here" {
     for x in [
-        ("\"cwd\":\"/w\"", "\"cwd\":\"/v\""), ("\"untrusted\"", "\"never\""), ("\"user\"", "\"auto_review\""), ("\"id\":\"nubbin\"", "\"id\":\":workspace\"")
+        ("\"cwd\":\"/w\"", "\"cwd\":\"/v\""), ("\"untrusted\"", "\"never\""), ("\"user\"", "\"auto_review\""), ("\"id\":\"moppling\"", "\"id\":\":workspace\"")
         ("workspaceWrite", "dangerFullAccess"), ("\"networkAccess\":false", "\"networkAccess\":true"), ("\"instructionSources\":[]", "\"instructionSources\":[\"/w/AGENTS.md\"]"), ("\"cwd\"", "\"where\"")
     ] {
         let w = wire(.None)

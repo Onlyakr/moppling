@@ -51,7 +51,7 @@ test "a Thai reply arrives whole, and the conversation is remembered" {
     }
 }
 
-test "the child sees only the environment Nubbin gives it, and no request in its arguments" {
+test "the child sees only the environment Moppling gives it, and no request in its arguments" {
     provide { std.sys.Host, nib.mac.Native, nib.mac.Live } {
         // `/usr/bin/python3` adds a few of its own, so look for what this process has and the child must not.
         assert std.sys.Env.var("PWD").is_some()

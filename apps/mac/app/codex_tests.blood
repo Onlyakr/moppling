@@ -1,5 +1,5 @@
 /// A whole run of Codex: a real `testdata/fake-codex`, real pipes and real files.
-/// The fake does whatever it is allowed to do, so what stays undone here is undone because of Nubbin.
+/// The fake does whatever it is allowed to do, so what stays undone here is undone because of Moppling.
 namespace nib.app.codex_tests
 
 const T0: u64 = 1_700_000_000_000
@@ -131,7 +131,7 @@ test "an Allow counts only while the file is what it was" {
             assert (try std.sys.write_text("${r.folder}/a", "changed")).is_ok()
             answer(mut m, true)
             assert drive(mut m, { m => !m.busy() })
-            assert text_at("${r.folder}/a") == "changed" && [e.text.clone() for e in m.chat].contains("The file changed while you read, so Nubbin said no.")
+            assert text_at("${r.folder}/a") == "changed" && [e.text.clone() for e in m.chat].contains("The file changed while you read, so Moppling said no.")
         }
         nib.app.Slot.end(slot.into_inner())
     }

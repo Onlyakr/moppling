@@ -1,4 +1,4 @@
-/// Files the owner drops on Nubbin, or picks, to go with a request.
+/// Files the owner drops on Moppling, or picks, to go with a request.
 namespace nib
 
 @derive(Copy, Eq, Show) pub enum MediaKind { Picture, Pdf }
@@ -13,10 +13,10 @@ namespace nib
 pub fn Attached.whole(a: Attached) -> bool { a.text.is_some() || a.media.is_some() }
 
 pub const ATTACHED_MAX: u64 = 8
-pub const TOO_MANY: str = "Nubbin takes 8 files at a time."
+pub const TOO_MANY: str = "Moppling takes 8 files at a time."
 /// The largest text file that goes into a request.
 pub const ATTACHED_BYTES: u64 = 200_000
-/// The largest PDF, and the largest picture before Nubbin makes it smaller.
+/// The largest PDF, and the largest picture before Moppling makes it smaller.
 pub const PDF_BYTES: u64 = 10_000_000
 pub const PICTURE_BYTES: u64 = 50_000_000
 /// The most base64 in one request. Claude takes 32 MB with everything around it.

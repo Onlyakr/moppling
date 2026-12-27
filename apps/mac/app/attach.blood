@@ -6,7 +6,7 @@ namespace nib.app
 pub fn attach(path: str, folder: Option<str>) -> nib.Msg needs { std.sys.Fs, nib.Mac } {
     let .Some(real) = nib.Mac.real_path(path) else { return .CannotAttach { why: "The file is gone." } }
     let folder_itself = try { std.sys.Fs.stat(real)?.kind == .Dir } catch { std.sys.IoError { .. } => false }
-    if folder_itself { return .CannotAttach { why: "Nubbin cannot send folders, apps or packages. The plus button picks the one folder Claude works in." } }
+    if folder_itself { return .CannotAttach { why: "Moppling cannot send folders, apps or packages. The plus button picks the one folder Claude works in." } }
     let name = nib.base_name(real)
     let all = read(real, nib.PICTURE_BYTES)
     if all is .Some(bytes) {
@@ -23,7 +23,7 @@ pub fn attach(path: str, folder: Option<str>) -> nib.Msg needs { std.sys.Fs, nib
         }
     }
     if folder is .Some(f) && real.starts_with("$f/") { return .Attach(nib.Attached { name, path: real }) }
-    .CannotAttach { why: "${nib.visible(name)} cannot go along. Nubbin takes text up to 200 KB, pictures, and PDFs up to 10 MB. For anything else, choose the folder it is in." }
+    .CannotAttach { why: "${nib.visible(name)} cannot go along. Moppling takes text up to 200 KB, pictures, and PDFs up to 10 MB. For anything else, choose the folder it is in." }
 }
 
 fn read(path: str, max: u64) -> Option<std.bytes.Bytes> needs { std.sys.Fs } {

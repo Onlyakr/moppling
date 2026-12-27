@@ -20,7 +20,7 @@ pub enum Heard {
     Began { session: str }
     /// Codex waits for the owner to sign in with their browser.
     SignIn
-    /// The run loaded something Nubbin did not ask for. It must be stopped.
+    /// The run loaded something Moppling did not ask for. It must be stopped.
     Trouble { why: str }
     Thinking
     /// A new passage of the reply starts.
@@ -45,7 +45,7 @@ fn hear_line(c: std.json.Cursor, folder: Option<str>, key: bool) -> Vec<Heard> f
     let kind = c.str_or("type", "")?
     let sub = c.str_or("subtype", "")?
     if kind == "system" && sub == "init" {
-        // An init Nubbin cannot read is one it cannot vouch for.
+        // An init Moppling cannot read is one it cannot vouch for.
         let why = try { trouble(c, folder, key)? } catch { std.json.Bad { .. } => "its setup report could not be read" }
         if why != "" { return [.Trouble { why }] }
         return [.Began { session: c.field("session_id")?.as_str()? }]
@@ -93,7 +93,7 @@ fn hear_tools(content: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
     }
 }
 
-/// Why this setup is not the one Nubbin asked for, or an empty string.
+/// Why this setup is not the one Moppling asked for, or an empty string.
 fn trouble(c: std.json.Cursor, folder: Option<str>, key: bool) -> str fails { std.json.Bad } {
     let with_folder = folder.is_some()
     if folder is .Some(f) && c.field("cwd")?.as_str()? != f { return "another folder" }
@@ -115,8 +115,8 @@ fn trouble(c: std.json.Cursor, folder: Option<str>, key: bool) -> str fails { st
         continue()
     }
     if with_folder && !helper { return "no approval helper" }
-    for key in ["slash_commands", "skills"] {
-        let list = c.field(key)?
+    for part in ["slash_commands", "skills"] {
+        let list = c.field(part)?
         if list.next_elem()? is .Some(_) { return "a skill or command" }
     }
     let plugins = c.field("plugins")?

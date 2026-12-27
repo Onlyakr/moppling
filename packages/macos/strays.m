@@ -11,7 +11,7 @@
 
 uint64_t nib_started(uint64_t pid);
 
-// macOS's own helpers for Nubbin's windows and panels answer to Nubbin too. Nobody can write under /System.
+// macOS's own helpers for Moppling's windows and panels answer to Moppling too. Nobody can write under /System.
 static bool is_system_helper(pid_t pid) {
     char path[PROC_PIDPATHINFO_MAXSIZE];
     return proc_pidpath(pid, path, sizeof path) > 0 && strncmp(path, "/System/", 8) == 0 && (strstr(path, ".xpc/") || strstr(path, ".appex/"));
@@ -62,7 +62,7 @@ void nib_end_strays(uint64_t nib, uint64_t started) {
     sweep(^bool(pid_t p) { return p != (pid_t)nib && came_from(p) == (pid_t)nib && nib_started((uint64_t)p) >= started; });
 }
 
-// Ends what the commands of run `run` left running: all that came from Nubbin or from the run, apart from the run itself
+// Ends what the commands of run `run` left running: all that came from Moppling or from the run, apart from the run itself
 // and the program at `helper` that it started.
 void nib_end_commands(uint64_t run, const uint8_t *helper, uint64_t len) {
     char kept[PROC_PIDPATHINFO_MAXSIZE] = { 0 }, real[PATH_MAX] = { 0 };

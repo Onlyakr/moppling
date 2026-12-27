@@ -21,7 +21,7 @@ pub const ASK_ROOM: f32 = 402.0
 pub const ASK_WIDTH: f32 = 264.0
 
 /// Shows a question from its first line. Every line is there, however long: what does not fit is counted.
-/// Each real line starts with a mark only Nubbin can put there, and each continued one with an arrow, so
+/// Each real line starts with a mark only Moppling can put there, and each continued one with an arrow, so
 /// text that happens to wrap can never pass for a new line, or a new line for wrapped text.
 pub fn Pane.of_ask(a: nib.Ask) -> Pane needs { nib.Mac } {
     let p = Pane {}

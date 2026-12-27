@@ -31,7 +31,7 @@ if word == "crash":
 
 
 class Helper:
-    """Asks Nubbin through its helper, the way Claude Code does."""
+    """Asks Moppling through its helper, the way Claude Code does."""
 
     def __init__(self):
         spec = json.load(open(option("--mcp-config")))["mcpServers"]["nib"]
@@ -54,7 +54,7 @@ class Helper:
 
 
 def act(call, given):
-    """Does what was allowed, with no checks of its own, so that a test sees what Nubbin alone prevents."""
+    """Does what was allowed, with no checks of its own, so that a test sees what Moppling alone prevents."""
     if call["tool_name"] == "Write":
         with open(given["file_path"], "a") as f:
             f.write(given["content"])

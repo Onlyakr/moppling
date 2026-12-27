@@ -1,4 +1,4 @@
-# Nubbin
+# Moppling
 
 A personal macOS app in Blood: a monster in the notch that runs a focus timer and hands work to an agent.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Tries to get past the sandbox with the rules Nubbin gives a run, without a model.
+"""Tries to get past the sandbox with the rules Moppling gives a run, without a model.
 
   apps/mac/scripts/walls.py            both sandboxes
   apps/mac/scripts/walls.py codex      one of them

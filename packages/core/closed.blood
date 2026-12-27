@@ -1,7 +1,7 @@
 /// Files that set up another program, which would run them later, outside the sandbox.
 namespace nib
 
-/// No command may write one of these, at any depth, and Nubbin asks before the agent edits one, at every level of trust.
+/// No command may write one of these, at any depth, and Moppling asks before the agent edits one, at every level of trust.
 /// All of `.git` is among them: a hook, a setting or a new `.git` anywhere can make the owner's next `git status` run a
 /// program. So can any folder that holds `HEAD`, `objects` and `refs`, because git takes it for a repository.
 pub const RUN_LATER: [str; 45] = [

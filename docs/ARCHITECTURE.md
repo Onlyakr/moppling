@@ -1,10 +1,10 @@
-# Nubbin: Architecture
+# Moppling: Architecture
 
 Decisions that are expensive to reverse. File layout inside a module is the builder's choice.
 
 ## Shape
 
-- **One state machine** decides what Nubbin is doing. The character's state, the island's content and the announcements are all derived from it.
+- **One state machine** decides what Moppling is doing. The character's state, the island's content and the announcements are all derived from it.
 - **Four services behind Blood `needs`**, so tests replace them: `Agent`, `Clock`, `Store`, `Mac` (hotkey, login item, sounds, speech, Spotify, file drop). Logic that decides things stays free of system calls.
 - **Agent** runs the `claude` CLI, or `codex app-server`. Claude Code gets one request and prints one answer, and asks through a helper. Codex talks back and forth on one pipe: `packages/core/codex.blood` knows its language and touches nothing. Each has a fake program for tests.
 - **Time** is stored as start and end instants. The countdown is calculated, so sleep and restarts cannot drift it.
