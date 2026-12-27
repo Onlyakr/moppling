@@ -51,28 +51,47 @@ static int is_walled_in(pid_t pid, const char *folder) {
     return dirname_r(folder, beside) && check(pid, "file-write-data", kPath | kQuiet, beside) == 1;
 }
 
-// Ended already, and listed until its parent looks.
+// macOS tells nothing about one that ended, though it stays listed until its parent looks.
 static bool is_over(pid_t pid) {
     struct proc_bsdinfo info;
     return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof info) != sizeof info || info.pbi_status == SZOMB;
 }
 
-// Ends every process of this user that `is_one` picks. False when some were left after the last pass.
+static bool has(const pid_t *list, int count, pid_t pid) {
+    for (int i = 0; i < count; i++) if (list[i] == pid) return true;
+    return false;
+}
+
+// Ends every process of this user that `is_one` picks. True only after two looks in a row that found none and missed none:
+// one that ended since the list was made may have started another that is not on it.
 static bool sweep(bool (^is_one)(pid_t)) {
+    enum { kMost = 8192 };
+    pid_t over[kMost];
+    int over_count = 0, clean = 0;
     // First stop them all, so that none can start another, then end them. The bound only guards against
     // a program that starts others faster than they can be listed.
     for (int pass = 0; pass < 50; pass++) {
-        pid_t pids[8192], found[8192];
-        int n = proc_listpids(PROC_UID_ONLY, getuid(), pids, sizeof pids) / (int)sizeof(pid_t), count = 0;
-        if (n <= 0) return false;
+        pid_t pids[kMost], found[kMost], ended[kMost];
+        int n = proc_listpids(PROC_UID_ONLY, getuid(), pids, sizeof pids) / (int)sizeof(pid_t), count = 0, ended_count = 0;
+        if (n <= 0 || n >= kMost) return false;
+        bool missed = false;
         for (int i = 0; i < n; i++) {
-            if (pids[i] < 2 || pids[i] == getpid() || is_over(pids[i]) || !is_one(pids[i]) || is_system_helper(pids[i])) continue;
+            if (pids[i] < 2 || pids[i] == getpid()) continue;
+            if (is_over(pids[i])) {
+                ended[ended_count++] = pids[i];
+                missed |= !has(over, over_count, pids[i]);
+                continue;
+            }
+            if (!is_one(pids[i]) || is_system_helper(pids[i])) continue;
             kill(pids[i], SIGSTOP);
             found[count++] = pids[i];
         }
-        if (count == 0) return true;
         for (int i = 0; i < count; i++) kill(found[i], SIGKILL);
-        usleep(1000);
+        memcpy(over, ended, sizeof ended);
+        over_count = ended_count;
+        clean = count == 0 && !missed ? clean + 1 : 0;
+        if (clean == 2) return true;
+        if (clean == 0) usleep(1000);
     }
     return false;
 }
