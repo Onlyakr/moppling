@@ -1,6 +1,6 @@
 # Giving Moppling to others, and working with other agents
 
-Codex was added on 2026-12-26, for the owner's own use. Before Moppling is given to others, ask OpenAI whether a person may use their own ChatGPT sign-in with it, because its terms do not say.
+Codex was added on 2026-12-26. OpenAI's [page on app-server](https://developers.openai.com/codex/app-server), read on 2026-12-28, lets local and open source apps go on using its sign-in, and forbids it for commercial and hosted ones. Moppling is local, open and free. It must not be sold or hosted with this sign-in.
 
 Research from 2026-12-26. Nothing here is built. The owner decided the same day not to pay for the Apple Developer Program, and to support other agents only where their terms allow it. This is a reading of public documents, not legal advice.
 

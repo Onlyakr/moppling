@@ -562,7 +562,7 @@ fn draw_settings(mut v: ui.View<Act>, s: State) {
     }
     card(mut v, "general") { mut v =>
         setting(mut v, "engine", "sparkles", "Requests go to") { mut v => for e in nib.ENGINES { chip(mut v, e.name(), e.name(), m.engine == e, .Core(.Use(e))) } }
-        setting(mut v, "key", "key.fill", "Allow a Claude API key") { mut v => toggle(mut v, "Allow a Claude API key, billed apart from a plan", m.key, .Core(.SetKey(!m.key))) }
+        setting(mut v, "key", "key.fill", "Allow API keys") { mut v => toggle(mut v, "Allow API keys, billed apart from a plan", m.key, .Core(.SetKey(!m.key))) }
         setting(mut v, "language", "mic.fill", "You speak") { mut v => for l in [nib.Language.Thai, nib.Language.English] { chip(mut v, l.name(), l.name(), m.language == l, .Core(.Speak(l))) } }
         setting(mut v, "sounds", if m.sounds { "speaker.wave.2.fill" } else { "speaker.slash.fill" }, "Sounds") { mut v => toggle(mut v, "Sounds", m.sounds, .Core(.SetSounds(!m.sounds))) }
         setting(mut v, "login", "power", "Open at login") { mut v => toggle(mut v, "Open at login", m.login is .On | .Waiting, .Core(.SetLogin(m.login == .Off))) }

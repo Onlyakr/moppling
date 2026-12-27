@@ -13,6 +13,12 @@ new=$(mktemp -d build/bundle.XXXXXX)/Moppling.app
 mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources"
 cp apps/mac/bundle/Info.plist "$new/Contents/Info.plist"
 cp build/nib build/nib-approve "$new/Contents/MacOS/"
+# The compiler puts its own library into the app, and the licenses of that ask to go along.
+blood_home=$(dirname "$(readlink -f "$(command -v blood)")")
+mkdir "$new/Contents/Resources/Licenses"
+cp LICENSE "$new/Contents/Resources/Licenses/Moppling.txt"
+cp "$blood_home/LICENSE" "$new/Contents/Resources/Licenses/Blood.txt"
+cp "$blood_home/THIRD-PARTY-NOTICES.md" "$blood_home/UNICODE-LICENSE.txt" "$new/Contents/Resources/Licenses/"
 
 icons="$(dirname "$new")/Moppling.iconset"
 mkdir "$icons"

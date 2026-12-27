@@ -10,7 +10,7 @@ pub struct Job {
     pub resume: Option<str> = .None
     pub folder: Option<str> = .None
     pub engine: Engine = .Claude
-    /// Whether Claude Code may use an API key, which is billed apart from a plan.
+    /// Whether the agent may use an API key, which is billed apart from a plan.
     pub key: bool = false
 }
 

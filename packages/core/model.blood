@@ -81,7 +81,7 @@ pub struct Model {
     pub choosing: bool = false
     pub login: Login = .Off
     pub sounds: bool = true
-    /// The owner lets Claude Code use an API key, which is billed apart from a plan.
+    /// The owner lets the agents use an API key, which is billed apart from a plan.
     pub key: bool = false
     pub language: Language = .English
     pub shortcut: Shortcut = Shortcut {}
@@ -101,7 +101,7 @@ pub enum Msg {
     /// Any random number picks a look.
     Surprise(u64)
     SetSounds(bool)
-    /// Lets Claude Code use an API key, or no longer.
+    /// Lets the agents use an API key, or no longer.
     SetKey(bool)
     Speak(Language)
     /// Turns opening at login on or off.

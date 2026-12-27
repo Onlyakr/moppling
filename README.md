@@ -61,7 +61,16 @@ The timer works right away. To hand over work, set up one of these first:
 - **Claude.** Install [Claude Code](https://code.claude.com/docs/en/setup), run `claude` once in Terminal and sign in. Moppling uses that sign-in.
 - **Codex.** Install [Codex](https://developers.openai.com/codex/cli). At your first request, a page opens in your browser to sign in with ChatGPT. Moppling keeps this sign-in apart from your own Codex.
 
-Moppling finds them where their installers, Homebrew and npm usually put them. API keys are off, because they are billed apart from a plan. You can allow a Claude key in Settings.
+Moppling finds them where their installers, Homebrew and npm usually put them.
+
+API keys are off, because they are billed apart from a plan. To use one, turn on **Allow API keys** in Settings, then give the key to the agent itself. Moppling never asks for it:
+
+- **Claude.** Sign in to Claude Code with a Claude Console account.
+- **Codex.** Run this in Terminal, paste the key, and press Return and Control D:
+
+  ```sh
+  CODEX_HOME="$HOME/Library/Application Support/Moppling/codex" codex login --with-api-key
+  ```
 
 To remove Moppling, quit it, then delete the app and `~/Library/Application Support/Moppling`.
 
@@ -80,6 +89,7 @@ To work on it, start with [docs/GUIDE.md](docs/GUIDE.md#work-on-it).
 [MIT](LICENSE) for the code and the characters. Not covered:
 
 - The music in the film is "Kidding Around" by Ahjay Stelino, under the [Mixkit license](https://mixkit.co/license/).
+- The app contains parts of [Blood](https://github.com/anomalyco/blood) and of the works it builds on. Their licenses are inside it, in `Contents/Resources/Licenses`.
 - The font is Hanken Grotesk, under the [Open Font License](apps/web/src/assets/OFL-hanken-grotesk.txt).
 
 The songs and covers in the film are invented, and the app itself shows a note where the film shows a cover.
