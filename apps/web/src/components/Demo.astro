@@ -14,7 +14,7 @@ import lookFirst from "../assets/look-first.png";
 const poster = async (src: ImageMetadata) => (await getImage({ src, format: "webp" })).src;
 const SCENES = [
   { id: "focus", name: "Keep time", Icon: Timer, still: focus, first: await poster(focusFirst), text: "The timer. A task is typed, 25 minutes start, and the notch closes with the time beside it." },
-  { id: "chat", name: "Run errands", Icon: Chat, still: chat, first: await poster(chatFirst), text: "Claude Code is asked to add up March. It asks before it runs a command and before it saves summary.md, then says the total." },
+  { id: "chat", name: "Run errands", Icon: Chat, still: chat, first: await poster(chatFirst), text: "It is asked to add up March. It asks before it runs a command and before it saves summary.md, then says the total." },
   { id: "look", name: "Look good", Icon: Palette, still: look, first: await poster(lookFirst), text: "The six characters are tried on, then a shape, eyes, a color and an antenna are picked." },
 ];
 ---
