@@ -110,8 +110,9 @@ pub service Mac {
     /// Ends every process that macOS holds the Moppling with this number and start responsible for, wherever it went. Works for
     /// a Moppling opened as an app. One started from a terminal answers to the terminal.
     fn end_strays(nib: u64, started: u64)
-    /// Ends what the commands of process `run` left running, and spares the run and its `helper`.
-    fn end_commands(run: u64, helper: str)
+    /// Ends what the commands of process `run` left running, and spares the run and its `helper`. `folder` is a private one
+    /// that only their sandbox may write in. False when something may be left.
+    fn end_commands(run: u64, helper: str, folder: str) -> bool
     /// When process `pid` started, or 0.
     fn started(pid: u64) -> u64
     /// Whether pointer movement is worth waking for.

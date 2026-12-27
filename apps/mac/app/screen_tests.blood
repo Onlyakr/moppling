@@ -13,7 +13,7 @@ layer QuietMac: nib.Mac {
     fn drain() {}
     fn worked_ns() -> u64 { 0 }
     fn end_strays(_nib: u64, _started: u64) {}
-    fn end_commands(_run: u64, _helper: str) {}
+    fn end_commands(_run: u64, _helper: str, _folder: str) -> bool { true }
     fn listen(_l: nib.Language) {}
     fn stop_listening() {}
     fn voice() -> nib.Voice { .Quiet }

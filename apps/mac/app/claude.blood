@@ -86,15 +86,16 @@ pub layer Claude(slot: view std.sync.Mutex<Slot>, places: view Places): nib.Agen
                 .Empty => true
                 .Busy { live } => {
                     let line = std.mem.replace(mut live.line, .None)
-                    // A command that still runs could put a link in the file's place between the check and the write.
-                    if allow && (live.gate.asks_about_file() || (if line is .Some(l) { l.asks_about_file() } else { false })) { nib.Mac.end_commands(live.child.pid().to_u64(), places.helper) }
+                    // A command that still runs could put a link in the file's place between the check and the write. When one may
+                    // be left, an Allow becomes a no.
+                    let alone = !(allow && (live.gate.asks_about_file() || (if line is .Some(l) { l.asks_about_file() } else { false }))) || nib.Mac.end_commands(live.child.pid().to_u64(), places.helper, "${places.run}/tmp")
                     let kept = if move line is .Some(l) {
-                        let kept = l.answer(id, allow, mut live.unsent)
+                        let kept = l.answer(id, allow && alone, mut live.unsent)
                         live.line = .Some(move l)
                         kept
-                    } else { live.gate.answer(id, allow) }
+                    } else { live.gate.answer(id, allow && alone) }
                     Slot.end(std.mem.replace(mut s, .Busy { live: move live }))
-                    kept
+                    kept && alone
                 }
             }
         }

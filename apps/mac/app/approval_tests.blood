@@ -323,22 +323,25 @@ test "with full trust, calls in the folder go through and the rest of Moppling's
 
 test "a command that still runs is ended before a file is written, so it cannot swap the file for a link" {
     provide { Real } {
-        let r = rig()?
-        let base = r.base.clone()
-        defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
-        let slot = std.sync.Mutex.new(nib.app.Slot.new())
-        provide { nib.app.Claude(slot, r.places) } {
-            let m = nib.Model { folder: .Some(r.folder.clone()) }
-            send(mut m, .Trust(.Auto), T0)
-            let going = "{\"tool_name\":\"Bash\",\"left_running\":true,\"input\":{\"command\":\"while :; do echo x >> beat; sleep 0.01; done\"}}"
-            let still = bash("sleep 0.2; cp beat one; sleep 0.2; cmp -s beat one && echo yes > quiet")
-            send(mut m, .Ask("act [$going,$still,${write("${r.folder}/a", "1")},${still.replace("quiet", "after")}]"), T0)
-            assert drive(mut m, { m => !m.busy() })
-            assert last(m).ends_with("done=4")
+        // The second one leaves its group, its session and its parent. Only its sandbox gives it away.
+        for loose in [false, true] {
+            let r = rig()?
+            let base = r.base.clone()
+            defer { let _ = (try std.sys.Fs.remove_tree(base)).is_ok() }
+            let slot = std.sync.Mutex.new(nib.app.Slot.new())
+            provide { nib.app.Claude(slot, r.places) } {
+                let m = nib.Model { folder: .Some(r.folder.clone()) }
+                send(mut m, .Trust(.Auto), T0)
+                let going = bash(if loose { "loose" } else { "while :; do echo x >> beat; sleep 0.01; done" }).replace("\"Bash\"", "\"Bash\",\"left_running\":true")
+                let still = bash("sleep 0.4; cp beat one; sleep 0.2; cmp -s beat one && echo yes > quiet")
+                send(mut m, .Ask("act [$going,$still,${write("${r.folder}/a", "1")},${still.replace("quiet", "after")}]"), T0)
+                assert drive(mut m, { m => !m.busy() })
+                assert last(m).ends_with("done=4")
+            }
+            nib.app.Slot.end(slot.into_inner())
+            // It ran until the write, and not after.
+            assert text_at("${r.folder}/quiet") == "(none)" && text_at("${r.folder}/a") == "1" && text_at("${r.folder}/after") == "yes\n"
         }
-        nib.app.Slot.end(slot.into_inner())
-        // It ran until the write, and not after.
-        assert text_at("${r.folder}/quiet") == "(none)" && text_at("${r.folder}/a") == "1" && text_at("${r.folder}/after") == "yes\n"
     }
 }
 

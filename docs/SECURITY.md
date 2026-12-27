@@ -42,7 +42,7 @@ Moppling lets a language model act on the owner's Mac, so treat the model's outp
   | Auto | Edits and commands | What is below |
 
   The level is never saved. It goes back to Ask first with another folder and when Moppling starts. At every level the sandbox stays on and each path is checked. When Claude Code edits a file itself, Moppling still asks about hidden files and about replacing a file it cannot show. A command in Auto is not looked at: it can read and change anything else in the folder, files with keys included, and what it reads goes to Anthropic as part of the chat. Moppling gives these answers itself, and Claude Code's own bypass stays off.
-- Before a file is written, Moppling ends what earlier commands left running. One of them could put a link in the file's place between the check and the write.
+- Before a file is written, Moppling ends what earlier commands left running. One of them could put a link in the file's place between the check and the write. A command can hide whose child it is, but not its sandbox, so Moppling looks for that too. When it cannot be sure that nothing is left, an Allow becomes a no.
 - A downloaded Moppling that was never moved runs from a copy macOS made elsewhere, and works in no folder until it is moved.
 - Closed app, lost socket, bad message or 5 minutes without an answer all mean Deny.
 - Enter must not trigger Allow by default.

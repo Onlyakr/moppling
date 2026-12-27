@@ -15,7 +15,7 @@ const CODEX_OFF: [str; 15] = [
 ]
 
 /// Every folder at the top but `.git`. Codex cannot close a name below and keep it readable, and git reads `.git/HEAD`.
-const BESIDE_GIT: [str; 5] = ["[!.]*", ".[!g]*", ".g[!i]*", ".gi[!t]*", ".git?*"]
+const BESIDE_GIT: [str; 7] = [".g", ".gi", "[!.]*", ".[!g]*", ".g[!i]*", ".gi[!t]*", ".git?*"]
 
 /// What Codex and its commands may touch. A closed place also keeps Codex from leaving the sandbox when it asks to.
 fn codex_walls(job: nib.Job, folder: str, program: str, tmp: str) -> str {
