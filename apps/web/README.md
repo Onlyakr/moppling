@@ -21,7 +21,7 @@ It is at [moppling.akrawin.com](https://moppling.akrawin.com), on Vercel. `pnpm 
 3. Film it: `build/record PID 900 580 out.mov`, and interrupt it to finish. It sees Moppling's window only, and is clear around it. 
 4. Put it on its ground with `ffmpeg`: the wallpaper for the MacBook, which is made of the characters' shapes. Convert in RGB, or the colors shift. Cut out only waiting, and say on the page that it was cut.
 
-Still pictures are `screencapture -o -l WINDOW_ID` of the same app. The one with music comes from `build/preview OUT.png music`, with an invented song, because Spotify would show a real one.
+Still pictures are `screencapture -o -l WINDOW_ID` of the same app. The one with music comes from `build/preview`, changed for the picture, with a real song whose album is under a Creative Commons license.
 
 ## Libraries
 

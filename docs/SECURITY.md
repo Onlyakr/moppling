@@ -49,7 +49,7 @@ Moppling lets a language model act on the owner's Mac, so treat the model's outp
 
 ## Data and permissions
 
-- Moppling itself makes no network requests.
+- Moppling itself makes one kind of network request: for the cover of the song in Spotify, while the island is open and macOS lets Moppling control Spotify. The local Spotify app gives the address. Only `https://i.scdn.co` is let through, without redirects, cookies or a cache. The answer must be a JPEG of limited size, and is never written to disk.
 - Data lives in `~/Library/Application Support/Moppling`, readable by the owner only. Store conversation ids and titles, and leave transcripts to Claude Code. Logs hold no request text, replies or file contents.
 - Voice uses on-device recognition only, and listens only while the key is held. If a language has no on-device model, say so instead of sending audio away.
 - Spotify is controlled through the local app, so it needs no account key.

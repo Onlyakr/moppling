@@ -10,6 +10,9 @@ namespace nib
 /// What Spotify plays. `here` means it is open.
 @derive(Eq, Show) pub struct Music { pub here: bool = false, pub playing: bool = false, pub refused: bool = false, pub track: str = "", pub artist: str = "" }
 
+/// Pixels on a side of a cover. `wake.h` has the same number.
+pub const COVER_SIDE: u64 = 72
+
 @derive(Copy, Eq, Show) pub enum Control { PlayPause, Next, Previous }
 
 @derive(Copy, Eq, Show) pub enum Voice { Quiet, Listening, NoBundle, Refused, NoModel, Failed }
@@ -96,6 +99,12 @@ pub service Mac {
     fn heard() -> str from {}
     fn music() -> Music from {}
     fn control_music(c: Control)
+    /// Looks for the cover of the song, unless it did.
+    fn look_for_cover()
+    /// Which song has its cover here, counted from 1, or 0.
+    fn covered() -> u32
+    /// The cover, `COVER_SIDE` squared in RGBA.
+    fn cover() -> Vec<u8>
     /// Plays a WAV file held in memory.
     fn play(wav: Vec<u8>)
     fn set_login(on: bool)
