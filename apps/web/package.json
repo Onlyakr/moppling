@@ -6,7 +6,8 @@
     "dev": "astro dev",
     "build": "astro check && astro build",
     "preview": "astro preview",
-    "test": "node test/page.mjs"
+    "test": "node test/page.mjs",
+    "release": "cp ../../build/Moppling.dmg public/ && pnpm dlx vercel@69.12.0 deploy --prod --project moppling --yes"
   },
   "dependencies": {
     "@phosphor-icons/core": "2.1.1",

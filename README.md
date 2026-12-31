@@ -25,7 +25,7 @@ Moppling puts both in the notch, one click or one shortcut away, and gets out of
 | Part | Choice | Why |
 |---|---|---|
 | App | [Blood](https://github.com/anomalyco/blood), a young language | To find out if it can carry a real Mac app. Where it could not, a small Objective-C shim fills in |
-| Agents | The official `claude` and `codex` programs, unchanged | Moppling never sees a password or a key |
+| Agents | The official `claude` and `codex` programs, unchanged | Moppling never asks for a password or a key, and stores neither |
 | Safety | A sandbox, one folder, and a question before each edit and command, unless you choose otherwise | What a model writes is treated as untrusted. [The rules](docs/SECURITY.md) |
 | Website | [Astro](apps/web/README.md) | Films and pictures of the real app |
 
@@ -50,10 +50,10 @@ What was hard, and what it taught:
 
 You need a Mac with Apple silicon and macOS 15 or newer. So far it has only been run on macOS 27. A notch is not required.
 
-There is no download yet, so [build it from source](#build-from-source). Then:
+Get `Moppling.dmg` from [moppling.akrawin.com](https://moppling.akrawin.com/download), or [build it from source](#build-from-source). Then:
 
 1. Open `Moppling.dmg` and drag Moppling into Applications.
-2. Open it. On a Mac that did not build it, macOS blocks it the first time, because the app is not signed through Apple's paid program. Go to **System Settings > Privacy & Security** and click **Open Anyway**.
+2. Open it. If you downloaded it, macOS blocks it the first time, because the app is not signed through Apple's paid program. Go to **System Settings > Privacy & Security** and click **Open Anyway**.
 3. Click the notch, or press Control Option N. Escape closes it.
 
 To quit, open **Settings** and press **Quit Moppling**. To remove it, delete the app and `~/Library/Application Support/Moppling`.

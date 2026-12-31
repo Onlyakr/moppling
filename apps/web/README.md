@@ -10,7 +10,7 @@ pnpm test      # opens dist/ in Chrome: accessibility, speed, sizes, keyboard, f
 pnpm audit     # known faults in packages
 ```
 
-It is at [moppling.akrawin.com](https://moppling.akrawin.com), on Vercel. To publish a change, run `pnpm dlx vercel@69.12.0 deploy --prod --project moppling` here. The download is named in `src/lib/release.ts`.
+It is at [moppling.akrawin.com](https://moppling.akrawin.com), on Vercel. `pnpm run release` publishes it together with `build/Moppling.dmg`, which `apps/mac/scripts/dmg.sh` makes.
 
 ## Films
 

@@ -1,33 +1,41 @@
 ---
 import Page from "../layouts/Page.astro";
 import Monster from "../components/Monster.astro";
-import { RELEASE } from "../lib/release";
 import { CAST } from "../lib/monster";
 ---
-<Page look={CAST.BUN} title="Download Moppling" description="Get Moppling for Macs with Apple silicon and macOS 15 or newer.">
+<Page look={CAST.BUN} title="Download Moppling" description="Get Moppling for Macs with Apple silicon.">
   <section>
     <div class="bun"><Monster look={CAST.BUN} /></div>
-    <h1>{RELEASE ? "Take one home." : "Not out yet."}</h1>
-    {RELEASE
-      ? <a class="get" href={RELEASE.url}>Download Moppling {RELEASE.version}</a>
-      : <p class="soon">Bun is still packing. The download will be here.</p>}
+    <h1>Take one home.</h1>
+    <a class="get" href="/Moppling.dmg" download>Download for Mac</a>
+    <p class="small">Version 1.0. Free.</p>
+    <ol>
+      <li><b>Drag it in.</b> Open the file and drag Moppling into Applications.</li>
+      <li><b>Let it in.</b> Open Moppling. macOS stops it the first time, because it is not in Apple's paid program. Go to System Settings, then Privacy &amp; Security, and press <b>Open Anyway</b>.</li>
+      <li><b>Say hello.</b> Click the notch, or press Control Option N.</li>
+    </ol>
     <dl>
-      <div><dt>Mac</dt><dd>Apple silicon, macOS 15 or newer. No notch needed.</dd></div>
-      <div><dt>Errands</dt><dd><a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a>, with your own account. The timer works without it.</dd></div>
-      <div><dt>First time</dt><dd>macOS will stop it once, because Moppling is not in Apple's paid program. Open System Settings, then Privacy &amp; Security, and press <b>Open Anyway</b>.</dd></div>
+      <div><dt>Mac</dt><dd>Apple silicon with macOS 15 or newer. Tested on macOS 27 only. No notch needed.</dd></div>
+      <div><dt>AI</dt><dd><a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a>, with your own account. The timer works without either.</dd></div>
     </dl>
   </section>
 </Page>
 
 <style>
   section { min-height: 100svh; padding: 110px 20px 90px; display: grid; justify-items: center; align-content: center; text-align: center; background: #ff5a36; color: #0a0a0a; }
-  .bun { width: min(260px, 52vw); }
+  .bun { width: min(220px, 46vw); }
   h1 { font-size: clamp(50px, 9vw, 128px); margin-top: 20px; }
-  .soon { margin-top: 18px; font-size: 20px; font-weight: 550; }
-  .get { margin-top: 26px; background: #0a0a0a; color: #fff; font-weight: 550; text-decoration: none; padding: 13px 26px; border-radius: 26px; }
-  dl { margin-top: 52px; display: grid; gap: 14px; max-width: 36em; text-align: left; font-size: 17px; }
-  dl div { display: grid; grid-template-columns: 6.5em 1fr; }
+  .get { margin-top: 28px; background: #0a0a0a; color: #fff; font-size: 20px; font-weight: 550; text-decoration: none; padding: 15px 32px; border-radius: 32px; transition: scale .14s var(--out), background .14s; }
+  .get:hover { background: #2a2a2a; }
+  .get:active { scale: .97; }
+  .small { margin-top: 12px; font-size: 16px; }
+  ol { list-style: none; counter-reset: step; padding: 0; margin-top: 64px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; max-width: 60em; text-align: left; font-size: 17px; }
+  li { counter-increment: step; text-wrap: pretty; }
+  li::before { content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 12px; border-radius: 50%; background: #0a0a0a; color: #fff; font-weight: 600; }
+  li > b:first-child { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em; }
+  dl { width: 100%; max-width: 60em; margin-top: 44px; padding-top: 28px; border-top: 2px solid #0a0a0a; display: grid; gap: 10px; text-align: left; font-size: 17px; }
+  dl div { display: grid; grid-template-columns: 4em 1fr; }
   dt { font-weight: 650; }
   dd { margin: 0; }
-  @media (max-width: 500px) { dl div { grid-template-columns: 1fr; } }
+  @media (max-width: 759px) { ol { grid-template-columns: 1fr; gap: 24px; max-width: 30em; } dl { max-width: 30em; } }
 </style>
