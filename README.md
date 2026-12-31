@@ -1,69 +1,46 @@
 # Moppling
 
-[![Moppling drops out of the notch, times a task, asks before it saves a file, skips a song, and shows its six characters](docs/media/moppling.webp)](docs/media/moppling.mp4)
+A small monster that lives in your Mac's notch. It times your focus, hands small jobs to Claude Code or Codex, and by default asks before it changes anything.
 
-A small monster that lives in your Mac's notch. It times your focus, hands work to an AI agent, and asks before it changes anything.
+[![Moppling drops out of the notch, times a task, asks before it saves a file, skips a song, and shows its six characters](docs/media/moppling.webp)](docs/media/moppling.mp4)
 
 **[Watch the film](docs/media/moppling.mp4)** (52 seconds, with sound)
 
-## Why
-
-The notch takes the best spot on the screen and does nothing with it. Meanwhile, a focus timer hides in a tab, and a small job for an AI agent means opening a terminal and watching it.
-
-Moppling puts both in the notch, one click or one shortcut away, and gets out of the way when it is done.
-
 ## What it does
 
-- **Keeps time.** Name a task, get 25 minutes of focus and 5 of break. The notch shows what is left, and the day adds up.
-- **Gets things done.** Ask in any language. It works in the one folder you pick, through Claude Code or Codex with your own account.
-- **Asks first.** It shows the exact command or the exact lines before anything changes. No answer means no. You can let it edit files, or do both, for that folder.
-- **Skips the bad song.** It shows what Spotify plays, with previous, pause and next.
-- **Looks how you like.** Six characters, or your own mix of shape, eyes, color and extra. Their faces say what is going on.
-
-## How it is built
-
-| Part | Choice | Why |
-|---|---|---|
-| App | [Blood](https://github.com/anomalyco/blood), a young language | To find out if it can carry a real Mac app. Where it could not, a small Objective-C shim fills in |
-| Agents | The official `claude` and `codex` programs, unchanged | Moppling never sees a password or a key |
-| Safety | A sandbox, one folder, and a question before each edit and command, unless you choose otherwise | What a model writes is treated as untrusted. [The rules](docs/SECURITY.md) |
-| Website | [Astro](apps/web/README.md) | Films and pictures of the real app |
-
-## How it turned out
-
-Measured on an Apple M4. The evidence for each milestone is in [the plan](docs/PLAN.md).
-
-| | Target | Result |
-|---|---|---|
-| Processor while idle | under 1% | [0.55 to 0.60%](docs/evidence/m6.md) |
-| Memory | under 150 MB | [80 MB](docs/evidence/m6.md) |
-| Work per frame while it opens | under 16.7 ms | [1.6 ms, though 2 to 3% of frames came late](docs/evidence/m6.md) |
-| Critical or high security findings left open | 0 | [0](docs/evidence/m13.md). The last review found two, and both are fixed |
-
-What was hard, and what it taught:
-
-- **An allowed step can still go wrong.** Codex wrote an approved patch outside the folder, so Moppling checks each path itself.
-- **Reviews by an agent that did not write the code paid off.** One found that a wrapped line looked the same as a new command in a question. Lines are numbered now.
-- **A new language costs time in unexpected places.** Text input, focus and the notch row all needed native code.
+- **Focus timer.** 25 minutes of focus, 5 of break. The notch shows the time left, and the day adds up.
+- **An AI agent in the notch.** Type a request in any language, or speak it in one your Mac understands offline. Add files, or pick one folder for it to work in.
+- **You decide.** You see the exact command or the exact lines, then press Allow or Deny. No answer means no.
+- **Spotify.** See the song, pause it or skip it.
+- **Six characters.** Pick one, or mix your own.
 
 ## Install
 
-There is no download yet, so build it once. You need a Mac with Apple silicon and macOS 15 or newer, though it has only been run on macOS 27. You also need Xcode's command line tools, [uv](https://docs.astral.sh/uv/) and Blood 0.0.23: read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`.
+You need a Mac with Apple silicon and macOS 15 or newer. So far it has only been run on macOS 27. A notch is not required.
 
-1. Run `apps/mac/scripts/dmg.sh`. It makes `build/Moppling.dmg`.
-2. Open the DMG and drag Moppling into Applications.
-3. Open it. On another Mac, macOS blocks it the first time, because it is not in Apple's paid program. Go to **System Settings > Privacy & Security** and click **Open Anyway**.
+There is no download yet, so [build it from source](#build-from-source). Then:
 
-### Connect an agent
+1. Open `Moppling.dmg` and drag Moppling into Applications.
+2. Open it. On a Mac that did not build it, macOS blocks it the first time, because the app is not signed through Apple's paid program. Go to **System Settings > Privacy & Security** and click **Open Anyway**.
+3. Click the notch, or press Control Option N. Escape closes it.
 
-The timer works right away. To hand over work, set up one of these first:
+To quit, open **Settings** and press **Quit Moppling**. To remove it, delete the app and `~/Library/Application Support/Moppling`.
 
-- **Claude.** Install [Claude Code](https://code.claude.com/docs/en/setup), run `claude` once in Terminal and sign in. Moppling uses that sign-in.
-- **Codex.** Install [Codex](https://developers.openai.com/codex/cli). At your first request, a page opens in your browser to sign in with ChatGPT. Moppling keeps this sign-in apart from your own Codex.
+## Connect an agent
 
-Moppling finds them where their installers, Homebrew and npm usually put them.
+The timer works without one. For requests, set up either of these:
 
-API keys are off, because they are billed apart from a plan. To use one, turn on **Allow API keys** in Settings, then give the key to the agent itself. Moppling never asks for it:
+| Agent | Set up |
+|---|---|
+| Claude | Install [Claude Code](https://code.claude.com/docs/en/setup), run `claude` once in Terminal and sign in |
+| Codex | Install [Codex](https://developers.openai.com/codex/cli), then choose it in Moppling's **Settings**. Your first request opens the ChatGPT sign-in |
+
+You use your own account, and your plan's limits apply.
+
+<details>
+<summary>Use an API key instead</summary>
+
+Keys are off, because they are billed apart from a plan. Turn on **Allow API keys** in Settings, then give the key to the agent itself. Moppling never asks for it.
 
 - **Claude.** Sign in to Claude Code with a Claude Console account.
 - **Codex.** Run this in Terminal, paste the key, and press Return and Control D:
@@ -72,17 +49,38 @@ API keys are off, because they are billed apart from a plan. To use one, turn on
   CODEX_HOME="$HOME/Library/Application Support/Moppling/codex" codex login --with-api-key
   ```
 
-To remove Moppling, quit it, then delete the app and `~/Library/Application Support/Moppling`.
+</details>
 
-## Use
+## Privacy and safety
 
-Click the notch, or press Control Option N. Escape closes it. [The guide](docs/GUIDE.md) has the rest.
+- Moppling has no account, server or tracking, and makes no network requests itself. Your agent does, when you send a request.
+- Commands run in a sandbox. They have no network, and can change only the folder you picked and temporary files.
+- By default, every edit and command waits for you, except commands from Codex that only read. **Edit files** and **Auto** ask less often. They reset when you change the folder or restart.
+- In **Auto**, the agent can change or delete anything ordinary in that folder without asking. Keep a backup or use git.
+- With Claude, a command you allow can read files in that folder that hold keys, and what it reads can go to Anthropic.
+
+[SECURITY.md](SECURITY.md) says how to report a problem. [The security rules](docs/SECURITY.md) have the details.
+
+## Build from source
+
+You need Xcode's command line tools, [uv](https://docs.astral.sh/uv/) and [Blood](https://github.com/anomalyco/blood) 0.0.23. For Blood, read [its installer](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh), then run `sh install.sh --version 0.0.23`.
+
+```sh
+apps/mac/scripts/dmg.sh   # makes build/Moppling.dmg
+```
+
+| Folder | Holds |
+|---|---|
+| `apps/mac` | The app |
+| `apps/web` | The website |
+| `packages/core` | The logic, with no system calls |
+| `packages/macos` | The Objective-C that Blood needs help with |
+
+[CONTRIBUTING.md](CONTRIBUTING.md) explains the setup and the checks.
 
 ## Status
 
 It does what I need, and it is not maintained. I built it for myself and to learn, and I may fix what I run into. Issues and pull requests will probably go unanswered, so fork it and make it yours.
-
-To work on it, start with [docs/GUIDE.md](docs/GUIDE.md#work-on-it).
 
 ## License
 
