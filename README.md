@@ -6,6 +6,12 @@ A small monster that lives in your Mac's notch. It times your focus, hands small
 
 **[Watch the film](docs/media/moppling.mp4)** (52 seconds, with sound)
 
+## Why
+
+The notch takes the best spot on the screen and does nothing with it. Meanwhile, a focus timer hides in a tab, and a small job for an AI agent means opening a terminal and watching it.
+
+Moppling puts both in the notch, one click or one shortcut away, and gets out of the way when it is done.
+
 ## What it does
 
 - **Focus timer.** 25 minutes of focus, 5 of break. The notch shows the time left, and the day adds up.
@@ -13,6 +19,32 @@ A small monster that lives in your Mac's notch. It times your focus, hands small
 - **You decide.** You see the exact command or the exact lines, then press Allow or Deny. No answer means no.
 - **Spotify.** See the song, pause it or skip it.
 - **Six characters.** Pick one, or mix your own.
+
+## How it is built
+
+| Part | Choice | Why |
+|---|---|---|
+| App | [Blood](https://github.com/anomalyco/blood), a young language | To find out if it can carry a real Mac app. Where it could not, a small Objective-C shim fills in |
+| Agents | The official `claude` and `codex` programs, unchanged | Moppling never sees a password or a key |
+| Safety | A sandbox, one folder, and a question before each edit and command, unless you choose otherwise | What a model writes is treated as untrusted. [The rules](docs/SECURITY.md) |
+| Website | [Astro](apps/web/README.md) | Films and pictures of the real app |
+
+## How it turned out
+
+Measured on an Apple M4 with a 60 Hz display.
+
+| | Target | Result |
+|---|---|---|
+| Processor while idle | under 1% | 0.6 to 0.8% |
+| Memory | under 150 MB | 80 to 87 MB |
+| Work per frame while it opens | under 16.7 ms | 1.6 ms, though 2 to 3% of frames came late |
+| Critical or high security findings left open | 0 | 0 known. The last review found two, and both are fixed |
+
+What was hard, and what it taught:
+
+- **An allowed step can still go wrong.** Codex wrote an approved patch outside the folder, so Moppling checks each path itself.
+- **Reviews by an agent that did not write the code paid off.** One found that a wrapped line looked the same as a new command in a question. Lines are numbered now.
+- **A new language costs time in unexpected places.** Text input, focus and the notch row all needed native code.
 
 ## Install
 
@@ -59,7 +91,7 @@ Keys are off, because they are billed apart from a plan. Turn on **Allow API key
 - In **Auto**, the agent can change or delete anything ordinary in that folder without asking. Keep a backup or use git.
 - With Claude, a command you allow can read files in that folder that hold keys, and what it reads can go to Anthropic.
 
-[SECURITY.md](SECURITY.md) says how to report a problem. [The security rules](docs/SECURITY.md) have the details.
+[The security rules](docs/SECURITY.md) have the details.
 
 ## Build from source
 
@@ -76,11 +108,11 @@ apps/mac/scripts/dmg.sh   # makes build/Moppling.dmg
 | `packages/core` | The logic, with no system calls |
 | `packages/macos` | The Objective-C that Blood needs help with |
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains the setup and the checks.
+[The guide](docs/GUIDE.md) has the rest: every control, and the checks.
 
 ## Status
 
-It does what I need, and it is not maintained. I built it for myself and to learn, and I may fix what I run into. Issues and pull requests will probably go unanswered, so fork it and make it yours.
+It is a personal project, and it is finished. I built it for myself and to learn, and I do not maintain it. Issues and pull requests will go unanswered, but you are welcome to fork it and make it yours.
 
 ## License
 
