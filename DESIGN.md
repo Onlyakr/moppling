@@ -54,7 +54,8 @@ With Reduce Motion on, each state must still be readable from its still pose.
 
 - **Everything moves on springs that can be turned around** at any moment, from where they are.
 - **Opening takes 0.32 seconds and closing 0.24**, without overshoot. From the keyboard both take 0.1, because that happens all day.
-- **A page fades in over 0.18 seconds and rises 6 points**, once the island has room for it.
+- **The page and the island are one thing.** The page grows out of the notch and goes back into it on the same spring, and is never outside the black.
+- **Another page fades in over 0.18 seconds and rises 6 points.** When it is taller, the edge uncovers it on its way down.
 - **A press shows at once** and settles in 0.14 seconds.
 - **A change of mood takes 0.22 seconds.** The body moves on from its present pose, so it never jumps.
 - **Reduce Motion** stops the springs and the character. What is left is a short fade.
