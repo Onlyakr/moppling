@@ -25,7 +25,7 @@ test "the first message opens the chat with its field on the edge all the way" {
         let sh = ui.FakeShell {}
         let ns: u64 = 1_000_000_000
         for i in 0..60u64 {
-            if i == 20 { s.model.chat = [nib.Entry { who: .Owner, text: "hello" }]; s.model.chat_round = 9; s.thread.show(s.model) }
+            if i == 20 { s.model.chat = [nib.Entry { who: .Owner, text: "hello" }]; s.model.chat_round = 9; s.thread.show(s.model); w.invalidate() }
             ns += FRAME_NS
             w.input_with(mut s, .Tick { now_ns: ns }, nib.app.draw_island, { mut _s, move _a, move c => move c })
             let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
@@ -68,5 +68,35 @@ test "the maker and the settings end where the island leaves room for them" {
             let bottom = end(w.rect_of(ui.key("root").child("island").child("page").child("body").child(page).child(last)))
             assert std.f32.abs(height - 20.0 - bottom) < 1.5
         }
+    }
+}
+
+test "the page is inside the shape in every frame, and leaves with it" {
+    provide { nib.mac.Native, nib.mac.Live } {
+        let s = nib.app.preview.scene("ready")
+        s.model.open = false
+        let w = ui.Scene.open<nib.app.Act>(4096, nib.app.WIDTH, 700.0)
+        let sh = ui.FakeShell {}
+        let root = ui.key("root")
+        let ns: u64 = 1_000_000_000
+        let partly: u64 = 0
+        for i in 0..200u64 {
+            if i == 5 { s.model.open = true }
+            if i == 60 { s.model.page = .Settings }
+            if i == 120 { s.model.open = false }
+            if i == 5 || i == 60 || i == 120 { w.invalidate() }
+            ns += FRAME_NS
+            w.input_with(mut s, .Tick { now_ns: ns }, nib.app.draw_island, { mut _s, move _a, move c => c })
+            let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
+            let .Some(shape) = w.rect_of(root.child("shape").child("fill")) else { assert false; return }
+            if w.rect_of(root.child("island").child("page")) is .Some(page) {
+                if page.w < nib.app.WIDTH - 1.0 { partly += 1 }
+                assert page.x >= shape.x - 0.5 && page.x + page.w <= shape.x + shape.w + 0.5
+                assert page.y + page.h <= shape.y + shape.h + 0.5
+            }
+        }
+        // It grew and shrank with the shape, and is gone once that is closed.
+        assert partly > 10
+        assert w.rect_of(root.child("island")) is .None
     }
 }

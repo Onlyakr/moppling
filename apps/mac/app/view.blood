@@ -21,45 +21,47 @@ pub fn character(mut v: ui.View<Act>, key: str, s: State, size: f32) {
 /// Slower than a press and quicker than a thought. It never overshoots: the window ends where the island does.
 const GROW: ui.motion.Token = ui.motion.Token { enter: ui.motion.Spring { duration: 0.32, bounce: 0.0 }, exit: ui.motion.Spring { duration: 0.24, bounce: 0.0 } }
 const GROW_BY_KEY: ui.motion.Token = ui.motion.INSTANT
+/// How much higher than the edge the round corners of the shape begin to cut into a page.
+const CORNER: f32 = 4.0
 /// Room around a list for the ring that marks the focus.
 const RING: f32 = 5.0
-/// A page comes in behind the shape that makes room for it.
+/// How another page comes in.
 const PAGE_IN: ui.motion.Spring = ui.motion.Spring { duration: 0.18, bounce: 0.0 }
 
 pub fn draw_island(s: State, mut v: ui.View<Act>) {
     let (cw, ch) = s.closed_size()
     let (tw, th) = s.wanted_size()
+    let full = s.open_height()
     v.stack("root", ui.Box { h: .Fill }) { mut v =>
-        // The shape moves on its own layer. Blood gives no focus to a field that is still clipped,
-        // so the page is laid out in full at once and only fades in.
-        let (wide, tall): (f32, f32) = (1.0, th)
+        let (grown, tall): (f32, f32) = (1.0, th)
         v.col("shape", ui.Box { h: .Fill, align: .Center }) { mut v =>
             let pace = if s.by_key { GROW_BY_KEY } else { GROW }
             let w = v.spring("w", tw, pace)
             let h = v.spring("h", th, pace)
-            wide = ui.clamp01((w - cw) / std.num.max(tw - cw, 1.0))
+            // Before the window shows, the page is drawn once in full: the first time takes 40 ms, and the opening would stall.
+            grown = if s.ready { ui.clamp01((w - cw) / (WIDTH - cw)) } else { 1.0 }
             tall = h
             let round = 12.0 + 20.0 * ui.clamp01((h - ch) / 100.0)
             v.rect("fill", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { bg: ink(0u32), radii: .Some(ui.CornerRadii { bl: round, br: round }) }) })
         }
-        v.col("island", ui.Box { h: .Fill, align: .Center }) { mut v =>
-            v.key(.Hotkey { id: HOTKEY }, ui.Mods {}, .Key(.Toggle))
-            if !s.model.open { draw_closed(mut v, s, cw, ch); return }
-            v.key(.Escape, ui.Mods {}, .Key(.Escape))
-            // The row beside the notch depends on the width alone, so it stays put while pages change under it.
-            let top = v.style(ui.Style { opacity: std.num.max(ui.clamp01((wide - 0.5) / 0.4), 0.02) })
-            v.col("top", ui.Box { w: .Fixed(WIDTH), style: top }) { mut v => draw_tabs(mut v, s) }
-            // A page shows once only the space at its foot is still missing, so nothing floats outside. A chat with
-            // messages instead gives up as many lines as the shape is short, and its field rides down on the edge.
-            let short = std.num.max(th - tall, 0.0)
-            let chat = s.model.page == .Chat && s.model.ask.is_none() && s.model.chat.len() > 0
-            let seen = if chat { (wide - 0.5) / 0.4 } else { (FOOT - short) / 12.0 }
-            let fade = v.style(ui.Style { opacity: std.num.max(ui.clamp01(seen), 0.02) })
-            let side = if s.model.page == .Chats && !s.model.ask.is_some() { EDGE - RING } else { EDGE }
-            v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(th - ch), style: fade, pad: ui.Insets { left: side, top: 10.0, right: side, bottom: FOOT } }) { mut v =>
-                v.col("body", ui.Box { h: .Fill }) { mut v => draw_page(mut v, s, short) }
+        v.key(.Hotkey { id: HOTKEY }, ui.Mods {}, .Key(.Toggle))
+        if s.model.open || grown > 0.0 {
+            // The page grows out of the notch as much as the shape does, so it is inside at every moment. Clipping it
+            // instead would do the same, but Blood gives no focus to a field that is still clipped.
+            let with_shape = v.style(ui.Style { scale: std.num.max(grown, 0.01), anchor_y: 0.0, opacity: std.num.max(ui.clamp01((grown - 0.2) / 0.6), 0.01) })
+            v.col("island", ui.Box { h: .Fixed(full), align: .Center, style: with_shape }) { mut v =>
+                if s.model.open { v.key(.Escape, ui.Mods {}, .Key(.Escape)) }
+                v.col("top", ui.Box { w: .Fixed(WIDTH) }) { mut v => draw_tabs(mut v, s) }
+                // What the shape still lacks for a taller page. Its edge uncovers the page, which is already in place.
+                // A chat with messages gives up as many lines instead, and its field rides down on the edge.
+                let short = std.num.max(ch + grown * (full - ch) - tall, 0.0)
+                let side = if s.model.page == .Chats && !s.model.ask.is_some() { EDGE - RING } else { EDGE }
+                v.col("page", ui.Box { w: .Fixed(WIDTH), h: .Fixed(full - ch - short - std.num.min(short, CORNER)), style: v.style(ui.Style { clip_children: short > 0.5 }), pad: ui.Insets { left: side, top: 10.0, right: side } }) { mut v =>
+                    v.col("body", ui.Box { h: .Fixed(full - ch - 10.0 - FOOT) }) { mut v => draw_page(mut v, s, short) }
+                }
             }
         }
+        if !s.model.open { v.col("closed", ui.Box { h: .Fixed(ch), align: .Center }) { mut v => draw_closed(mut v, s, cw, ch, grown) } }
     }
 }
 
@@ -80,8 +82,8 @@ fn draw_page(mut v: ui.View<Act>, s: State, short: f32) {
 /// The canvas keeps room over the head for hats, so a character in the middle of it looks too low.
 const LIFT: f32 = 2.0
 
-fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
-    v.stack("closed", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
+fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32, grown: f32) {
+    v.stack("bar", ui.Box { w: .Fixed(w), h: .Fixed(h), style: v.style(ui.Style { opacity: ui.clamp01(1.0 - grown / 0.3) }) }) { mut v =>
         v.button_box("open", "Open Moppling. ${status(s)}", .Fill, .Fill, v.style(unseen(v.scope_id().child("open"), 12.0)), .Core(.Open))
         v.row("ears", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
             v.col("lift", ui.Box { pad: ui.Insets { bottom: 2.0 * LIFT } }) { mut v => character(mut v, "nib", s, h - 6.0) }

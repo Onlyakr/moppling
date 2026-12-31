@@ -66,12 +66,12 @@ layer NoAgent: nib.Agent {
 test "opening puts the keyboard in the task field, and Enter starts the timer" {
     provide { QuietMac, NoAgent, std.sys.MemFs, std.sys.Stdio.Null, std.sys.Clock.Test, nib.app.Disk("/nib") } {
         std.sys.Fs.make_dir_all("/nib")?
-        let s = nib.app.State { notch: nib.Mac.notch() }
+        let s = nib.app.State { notch: nib.Mac.notch(), ready: true }
         s.settle(0, 0)
         let w = ui.Scene.open<nib.app.Act>(1024, 470.0, 400.0)
         let sh = ui.FakeShell {}
         let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
-        w.input_with(mut s, .Activate { id: ui.key("root").child("island").child("closed").child("open") }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
+        w.input_with(mut s, .Activate { id: ui.key("root").child("closed").child("bar").child("open") }, nib.app.draw_island, { mut s, move a, move c => nib.app.act(mut s, move a, mut c); move c })
         assert s.model.open
         let _ = w.step_with(s, mut sh, ui.OutlineText {}, nib.app.draw_island)
         assert Option.Some(w.focused()) == s.field()
