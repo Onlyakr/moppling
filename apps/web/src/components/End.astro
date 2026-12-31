@@ -49,7 +49,7 @@ const FRIENDS = [
 <script>
   import { animate } from "motion";
   import { alive, still } from "../lib/alive";
-  import { PRESETS } from "../lib/monster";
+  import { named } from "../lib/monster";
 
   const NAP_MS = 8000;
   const RISE = { type: "spring", visualDuration: .5, bounce: .3 } as const;
@@ -68,7 +68,7 @@ const FRIENDS = [
     const next = friends.find((f) => f.classList.contains("hidden"));
     if (next) rise(next);
   }
-  const bodies = all.map((b) => alive(b, PRESETS.find((p) => p.name === b.dataset.name)!, () => { call(); wake(); }));
+  const bodies = all.map((b) => alive(b, named(b.dataset.name!), () => { call(); wake(); }));
 
   let nap = 0;
   /** Awake for a while, then asleep when nobody moves. */

@@ -13,6 +13,7 @@ const { title, description, home = false, look = CAST.NIB } = Astro.props;
     <meta name="viewport" content="width=device-width, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta name="theme-color" content="#ffffff" />

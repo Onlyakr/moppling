@@ -78,7 +78,7 @@ const { home, look } = Astro.props;
 
 <script>
   import { all, SCREENS, startOf } from "../lib/screens";
-  import { monster, PRESETS } from "../lib/monster";
+  import { monster, named } from "../lib/monster";
   import { gaze } from "../lib/gaze";
   import { chosen } from "../lib/chosen";
 
@@ -107,7 +107,7 @@ const { home, look } = Astro.props;
     for (const a of links) if (a.dataset.id === screen?.id) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
     const name = screen?.look.name ?? chosen.name ?? top.dataset.look!;
     seat.style.visibility = !screen && chosen.name === "" ? "hidden" : "";
-    if (name !== shown && name) { shown = name; who.innerHTML = monster(PRESETS.find((p) => p.name === name)!); gaze(); }
+    if (name !== shown && name) { shown = name; who.innerHTML = monster(named(name)); gaze(); }
   }
   const soon = () => { if (!due) { due = true; requestAnimationFrame(settle); } };
   addEventListener("scroll", soon, { passive: true });

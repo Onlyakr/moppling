@@ -1,6 +1,7 @@
 import { defineConfig, fontProviders } from "astro/config";
 
 export default defineConfig({
+  site: "https://moppling.akrawin.com",
   devToolbar: { enabled: false },
   fonts: [
     {
