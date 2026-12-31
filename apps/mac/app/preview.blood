@@ -12,8 +12,9 @@ const LONG: str = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
 /// Invented states, one per screen worth looking at.
 pub fn scene(name: str) -> nib.app.State needs { nib.Mac } {
     let s = nib.app.State { notch: nib.Notch { width: 208.0, height: 37.5 }, ready: true }
-    if name != "closed" && name != "icon" { s.model.open = true }
+    if !name.starts_with("closed") && name != "icon" { s.model.open = true }
     for x in nib.app.STEPS { if name == "look ${x.name()}" { s.model.page = .Look; s.step = x } }
+    for p in nib.PRESETS { if name == "closed ${p.name}" { s.model.look = p.look } }
     let now: u64 = 40_000_000
     s.model.touched_ms = now
     if name == "focus" || name == "paused" || name == "closed" {

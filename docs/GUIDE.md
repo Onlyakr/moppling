@@ -32,7 +32,6 @@ git config user.email "<your GitHub noreply address>"
 
 The website is in [apps/web](../apps/web/README.md).
 
-- What it is for: [BRIEF.md](BRIEF.md)
 - How it looks: [DESIGN.md](../DESIGN.md)
 - How it stays safe: [SECURITY.md](SECURITY.md)
-- What was decided, and the evidence: [PLAN.md](PLAN.md)
+- How it is put together: [ARCHITECTURE.md](ARCHITECTURE.md)

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Measures criterion 8 on build/Moppling.app: three idle runs, then three runs of 12 expansions.
+# Measures the cost of build/Moppling.app: three idle runs, then three runs of 12 expansions.
 #   apps/mac/scripts/measure.sh          everything
 #   apps/mac/scripts/measure.sh frames   only the expansions
 # The terminal needs the Accessibility permission, to press Moppling's buttons.

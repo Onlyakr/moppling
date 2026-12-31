@@ -77,11 +77,14 @@ fn draw_page(mut v: ui.View<Act>, s: State, short: f32) {
     }
 }
 
+/// The canvas keeps room over the head for hats, so a character in the middle of it looks too low.
+const LIFT: f32 = 2.0
+
 fn draw_closed(mut v: ui.View<Act>, s: State, w: f32, h: f32) {
     v.stack("closed", ui.Box { w: .Fixed(w), h: .Fixed(h) }) { mut v =>
         v.button_box("open", "Open Moppling. ${status(s)}", .Fill, .Fill, v.style(ui.Style { focus_for: v.scope_id().child("open"), hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(v.scope_id().child("open"), .Plain, 12.0) }), .Core(.Open))
         v.row("ears", ui.Box { h: .Fill, align: .Center, justify: .SpaceBetween, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
-            character(mut v, "nib", s, h - 6.0)
+            v.col("lift", ui.Box { pad: ui.Insets { bottom: 2.0 * LIFT } }) { mut v => character(mut v, "nib", s, h - 6.0) }
             draw_ear(mut v, s)
         }
     }
