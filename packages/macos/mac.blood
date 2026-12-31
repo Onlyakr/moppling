@@ -93,7 +93,7 @@ pub layer Live: nib.Mac needs { Native } {
         text_or_none(into, n)
     }
     fn is_link(path: str) -> bool { Native.is_link(std.bytes.of_str(path).view_of()) == 1 }
-    fn private_dir(path: str) -> bool { nib.mac.private_dir(path) }
+    fn private_dir(path: str) -> bool { Native.private_dir(std.bytes.of_str(path).view_of()) == 1 }
     fn notch() -> nib.Notch {
         let (w, h) = (Float { v: 0.0 }, Float { v: 0.0 })
         Native.notch(mut w, mut h)
@@ -163,8 +163,7 @@ pub layer Live: nib.Mac needs { Native } {
     fn heard() -> str {
         let into: [u8; 16384] = [0u8; 16384]
         let n = Native.voice_text(mut into)
-        if n <= 0 { return "" }
-        std.text.from_utf8_slice(into[0..n.to_u64()]) ?? ""
+        text_or_none(into, n) ?? ""
     }
     fn login() -> nib.Login { match Native.login_state() { 0 => .Off, 1 => .On, 2 => .Waiting, _ => .Unavailable } }
     fn set_login(on: bool) { Native.set_login(if on { 1 } else { 0 }) }
@@ -172,14 +171,10 @@ pub layer Live: nib.Mac needs { Native } {
 }
 
 /// The first `n` bytes, or `None` when `n` is negative or they are not text.
-fn text_or_none(bytes: [u8; 1024], n: i64) -> Option<str> {
+fn text_or_none(bytes: [u8], n: i64) -> Option<str> {
     if n < 0 { return .None }
-    let all: Vec<u8> = [b for b in bytes]
-    try { .Some(std.text.from_utf8_slice(all.view_of()[0..n.to_u64()])?) } catch { std.Malformed { .. } => .None }
+    try { .Some(std.text.from_utf8_slice(bytes[0..n.to_u64()])?) } catch { std.Malformed { .. } => .None }
 }
-
-/// Makes `path` a real folder only the owner can open. False when it cannot be one.
-pub fn private_dir(path: str) -> bool needs { Native } { Native.private_dir(std.bytes.of_str(path).view_of()) == 1 }
 
 /// The text of `n` bytes that waits on the other side.
 fn taken_text(n: i64) -> str needs { Native } {

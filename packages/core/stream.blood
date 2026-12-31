@@ -32,7 +32,7 @@ pub enum Heard {
 
 pub const FOLDER_TOOLS: [str; 6] = ["Bash", "Edit", "Glob", "Grep", "Read", "Write"]
 
-pub fn is_folder_tool(name: str) -> bool { for t in FOLDER_TOOLS { if t == name { break true } } else { false } }
+pub fn is_folder_tool(name: str) -> bool { std.slice.any(FOLDER_TOOLS, { t => t == name }) }
 
 /// What one line means. A line of an unknown kind means nothing, and so does one that is not JSON:
 /// neither can start a run, because a run counts as set up only after `Began`.
@@ -80,17 +80,16 @@ fn hear_piece(e: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
 fn hear_tools(content: std.json.Cursor) -> Vec<Heard> fails { std.json.Bad } {
     let out: Vec<Heard> = []
     let at = content
-    loop {
-        let .Some(b) = at.next_elem()? else { break out }
-        if b.str_or("type", "")? != "tool_use" { continue() }
+    while at.next_elem()? is .Some(b) {
+        if b.str_or("type", "")? != "tool_use" { continue }
         let input = b.field("input")?
         let what: str = ""
         for key in ["file_path", "pattern", "description", "command"] {
             if what == "" { what = input.str_or(key, "") ?? "" }
         }
         out.push(.Using { tool: b.str_or("name", "")?, what: clip(what, 200) })
-        continue()
     }
+    out
 }
 
 /// Why this setup is not the one Moppling asked for, or an empty string.
@@ -98,21 +97,17 @@ fn trouble(c: std.json.Cursor, folder: Option<str>, key: bool) -> str fails { st
     let with_folder = folder.is_some()
     if folder is .Some(f) && c.field("cwd")?.as_str()? != f { return "another folder" }
     let tools = c.field("tools")?
-    loop {
-        let .Some(t) = tools.next_elem()? else { break }
+    while tools.next_elem()? is .Some(t) {
         let name = t.as_str()?
         if !with_folder || !is_folder_tool(name) { return "the tool $name" }
-        continue()
     }
     let helper = false
     let servers = c.field("mcp_servers")?
-    loop {
-        let .Some(s) = servers.next_elem()? else { break }
+    while servers.next_elem()? is .Some(s) {
         let name = s.field("name")?.as_str()?
         if !with_folder || name != "nib" { return "the MCP server $name" }
         if s.field("status")?.as_str()? == "failed" { return "no approval helper" }
         helper = true
-        continue()
     }
     if with_folder && !helper { return "no approval helper" }
     for part in ["slash_commands", "skills"] {
@@ -120,11 +115,9 @@ fn trouble(c: std.json.Cursor, folder: Option<str>, key: bool) -> str fails { st
         if list.next_elem()? is .Some(_) { return "a skill or command" }
     }
     let plugins = c.field("plugins")?
-    loop {
-        let .Some(p) = plugins.next_elem()? else { break }
+    while plugins.next_elem()? is .Some(p) {
         // Claude Code's own parts report themselves as built in, with no folder of their own.
         if !p.field("source")?.as_str()?.ends_with("@builtin") || p.field("path")?.as_str()? != "builtin" { return "the plugin ${p.str_or("name", "")?}" }
-        continue()
     }
     if c.field("permissionMode")?.as_str()? != "default" { return "another permission mode" }
     if c.field("apiKeySource")?.as_str()? != "none" && !key { return "an API key, which is billed apart from a plan. Settings can allow it" }

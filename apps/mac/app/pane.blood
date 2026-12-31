@@ -15,8 +15,6 @@ pub struct Pane {
     pub up: f32 = 0.0
 }
 
-/// The width inside the card that holds a question. A row wider than this would lose its end.
-pub const ASK_ROOM: f32 = 402.0
 /// What is left for text once the longest mark and a note about spaces have their place.
 pub const ASK_WIDTH: f32 = 264.0
 

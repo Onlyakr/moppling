@@ -47,7 +47,6 @@ pub struct Thread {
     round: u64 = 0
     laid: Vec<Laid> = []
     /// Rows after the last message: what goes on now, and what waits. They are kept, because a long request costs time to lay out.
-    tail: u64 = 0
     tail_rows: Vec<Row> = []
     tail_now: str = ""
     tail_next: Option<nib.Waiting> = .None
@@ -62,8 +61,7 @@ pub struct Thread {
 pub fn Thread.show(mut t: Thread, m: nib.Model) needs { nib.Mac } {
     let before = t.height
     if m.chat_round != t.round { t = Thread { round: m.chat_round }; before = 0.0 }
-    t.drop_rows(t.tail)
-    t.tail = 0
+    t.drop_rows(t.tail_rows.len())
     let same: u64 = 0
     while same < t.laid.len() && same < m.chat.len() && t.laid[same].len == m.chat[same].text.len() && t.laid[same].tools == tools_of(m, same) { same += 1 }
     // A reply that only grew keeps the paragraphs that are complete.
@@ -86,8 +84,7 @@ pub fn Thread.show(mut t: Thread, m: nib.Model) needs { nib.Mac } {
         t.tail_next = m.next.clone()
         t.tail_rows = tail_of(now, m.next)
     }
-    t.tail = t.tail_rows.len()
-    for i in 0..t.tail { let r = t.tail_rows[i].clone(); t.push(move r) }
+    for i in 0..t.tail_rows.len() { let r = t.tail_rows[i].clone(); t.push(move r) }
     // Reading further up stays put while new rows arrive below.
     if t.up > 0.0 && before > 0.0 { t.up = std.num.max(t.up + t.height - before, 0.0) }
     t.scroll(0.0)
@@ -113,7 +110,7 @@ fn Thread.add(mut t: Thread, e: nib.Entry, tools: Tools, at: u64) needs { nib.Ma
     let was = t.rows.len()
     let rows = lay(e, tools, at)
     if rows.len() > 0 && was > 0 { t.push(Row { kind: .Space, h: if t.rows[was - 1].kind is .Did(_) && rows[0].kind is .Did(_) { 2.0 } else { 12.0 } }) }
-    for i in 0..rows.len() { let r = rows[i].clone(); t.push(move r) }
+    for r in move rows { t.push(move r) }
 }
 
 /// Lays out the rest of a reply that still comes in, after the part that is settled. `start` is its first row.
@@ -129,7 +126,7 @@ fn Thread.laid_reply(mut t: Thread, text: str, at: u64, start: u64) needs { nib.
                 rows[0].says = "Moppling"
                 if start > 0 { t.push(Row { kind: .Space, h: 12.0 }) }
             }
-            for i in 0..rows.len() { let r = rows[i].clone(); t.push(move r) }
+            for r in move rows { t.push(move r) }
         }
         if to == done { t.settled = done; t.settled_rows = t.rows.len() - start }
     }
@@ -184,7 +181,7 @@ fn lay(e: nib.Entry, tools: Tools, at: u64) -> Vec<Row> needs { nib.Mac } {
         .Nib => lay_reply(e.text, at, mut out)
     }
     if out.len() == 0 { return out }
-    out[0].says = if e.who == .Nib { "Moppling" } else { "" }
+    if e.who == .Nib { out[0].says = "Moppling" }
     if tools != .None { out.push(Row { kind: .Tools(tools), h: 32.0, entry: at }) }
     out
 }

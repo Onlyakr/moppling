@@ -2,7 +2,6 @@
 /// The fake does whatever it is allowed to do, so what stays undone here is undone because of Moppling.
 namespace nib.app.approval_tests
 
-const T0: u64 = 1_700_000_000_000
 
 /// One run in its own folder.
 struct Rig { base: str, folder: str, places: nib.app.Places }
@@ -19,48 +18,19 @@ fn rig() -> Rig needs { std.sys.Env, std.sys.Random, nib.Mac } fails { std.os.Er
     } }
 }
 
-fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
-    for o in m.on(move msg, now) {
-        match o {
-            .StartRun(job) => if nib.Agent.start(job) is .Some(why) { send(mut m, .Gone { why: why.clone() }, now) }
-            .StopRun(how) => nib.Agent.stop(how)
-            .Reply { id, allow } => if !nib.Agent.reply(id, allow) { send(mut m, .Changed, now) }
-            _ => {}
-        }
-    }
-}
-
-/// Runs the app's loop until `until` holds. Five real seconds at most.
-fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
-    for _i in 0..1000u64 {
-        let nib.Pumped { lines, gone, ask, withdrawn } = nib.Agent.pump()
-        for l in lines { for h in nib.hear(l, m.run_folder, m.key) { send(mut m, .Hear(h.clone()), T0) } }
-        if withdrawn { send(mut m, .Withdrawn, T0) }
-        if move ask is .Some(a) { send(mut m, .Asked(move a), T0) }
-        if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
-        if until(m) { return true }
-        std.sys.Clock.sleep(std.time.millis(5))
-    }
-    false
-}
-
 fn write(path: str, content: str) -> str { "{\"tool_name\":\"Write\",\"input\":{\"file_path\":${std.json.encode(path)},\"content\":${std.json.encode(content)}}}" }
 
 fn bash(command: str) -> str { "{\"tool_name\":\"Bash\",\"input\":{\"command\":${std.json.encode(command)}}}" }
 
-fn last(m: nib.Model) -> str { m.chat[m.chat.len() - 1].text.clone() }
-
 /// Starts a run that makes `calls`.
 fn begin(word: str, r: Rig, calls: str) -> nib.Model needs { nib.Agent } {
     let m = nib.Model { folder: .Some(r.folder.clone()) }
-    send(mut m, .Ask("$word [$calls]"), T0)
+    nib.app.rig_tests.send(mut m, .Ask("$word [$calls]"), nib.app.rig_tests.T0)
     m
 }
 
 /// The question that waits. The caller has checked that there is one.
 fn asked(m: nib.Model) -> nib.Ask { if m.ask is .Some(a) { a.clone() } else { nib.Ask { id: 0, title: "", lines: [] } } }
-
-fn text_at(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "(none)" }
 
 bundle Real = { std.sys.Host, nib.mac.Native, nib.mac.Live }
 
@@ -72,21 +42,21 @@ test "an allowed write runs once, with exactly what was shown" {
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = begin("act", r, write("${r.folder}/new.txt", "สวัสดี\nhello"))
-            assert drive(mut m, { m => m.ask.is_some() })
+            assert nib.app.rig_tests.drive(mut m, { m => m.ask.is_some() })
             let a = asked(m)
-            assert a.title == "Create new.txt?" && m.mood(T0) == .NeedsYou && m.open
+            assert a.title == "Create new.txt?" && m.mood(nib.app.rig_tests.T0) == .NeedsYou && m.open
             assert a.lines[1].text == "สวัสดี" && a.lines[2].text == "hello"
-            assert text_at("${r.folder}/new.txt") == "(none)"
+            assert nib.app.rig_tests.text_at("${r.folder}/new.txt") == "(none)"
             // A click that lands as the question appears was meant for something else.
-            send(mut m, .Answer { id: a.id, allow: true }, T0 + 100)
+            nib.app.rig_tests.send(mut m, .Answer { id: a.id, allow: true }, nib.app.rig_tests.T0 + 100)
             assert m.ask.is_some()
-            send(mut m, .Answer { id: a.id, allow: true }, T0 + 1000)
-            send(mut m, .Answer { id: a.id, allow: true }, T0 + 1001)
-            assert drive(mut m, { m => !m.busy() })
-            assert last(m).ends_with("done=1")
+            nib.app.rig_tests.send(mut m, .Answer { id: a.id, allow: true }, nib.app.rig_tests.T0 + 1000)
+            nib.app.rig_tests.send(mut m, .Answer { id: a.id, allow: true }, nib.app.rig_tests.T0 + 1001)
+            assert nib.app.rig_tests.drive(mut m, { m => !m.busy() })
+            assert nib.app.rig_tests.last(m).ends_with("done=1")
         }
         nib.app.Slot.end(slot.into_inner())
-        assert text_at("${r.folder}/new.txt") == "สวัสดี\nhello"
+        assert nib.app.rig_tests.text_at("${r.folder}/new.txt") == "สวัสดี\nhello"
     }
 }
 
@@ -98,20 +68,20 @@ test "one Allow covers one call" {
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = begin("act", r, "${write("${r.folder}/a", "1")},${write("${r.folder}/b", "2")}")
-            assert drive(mut m, { m => m.ask.is_some() })
+            assert nib.app.rig_tests.drive(mut m, { m => m.ask.is_some() })
             let a = asked(m)
-            send(mut m, .Answer { id: a.id, allow: true }, T0 + 1000)
-            assert drive(mut m, { m => if m.ask is .Some(b) { b.id != a.id } else { false } })
-            assert text_at("${r.folder}/b") == "(none)"
+            nib.app.rig_tests.send(mut m, .Answer { id: a.id, allow: true }, nib.app.rig_tests.T0 + 1000)
+            assert nib.app.rig_tests.drive(mut m, { m => if m.ask is .Some(b) { b.id != a.id } else { false } })
+            assert nib.app.rig_tests.text_at("${r.folder}/b") == "(none)"
             // The first answer again does not answer the second call.
-            send(mut m, .Answer { id: a.id, allow: true }, T0 + 2000)
+            nib.app.rig_tests.send(mut m, .Answer { id: a.id, allow: true }, nib.app.rig_tests.T0 + 2000)
             assert m.ask.is_some()
             let b = asked(m)
-            send(mut m, .Answer { id: b.id, allow: false }, T0 + 2000)
-            assert drive(mut m, { m => !m.busy() })
+            nib.app.rig_tests.send(mut m, .Answer { id: b.id, allow: false }, nib.app.rig_tests.T0 + 2000)
+            assert nib.app.rig_tests.drive(mut m, { m => !m.busy() })
         }
         nib.app.Slot.end(slot.into_inner())
-        assert text_at("${r.folder}/a") == "1" && text_at("${r.folder}/b") == "(none)"
+        assert nib.app.rig_tests.text_at("${r.folder}/a") == "1" && nib.app.rig_tests.text_at("${r.folder}/b") == "(none)"
     }
 }
 
@@ -124,24 +94,24 @@ test "denied, unanswered and stopped calls change nothing" {
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } {
                 let m = begin("act", r, "${write("${r.folder}/x", "1")},${bash("touch ${r.folder}/y")}")
-                assert drive(mut m, { m => m.ask.is_some() })
+                assert nib.app.rig_tests.drive(mut m, { m => m.ask.is_some() })
                 let a = asked(m)
-                if how == 0 { send(mut m, .Answer { id: a.id, allow: false }, T0) }
-                if how == 1 { send(mut m, .Tick, T0 + 299_000); assert m.ask.is_some(); send(mut m, .Tick, T0 + 300_000) }
-                if how == 2 { send(mut m, .Escape, T0) }
+                if how == 0 { nib.app.rig_tests.send(mut m, .Answer { id: a.id, allow: false }, nib.app.rig_tests.T0) }
+                if how == 1 { nib.app.rig_tests.send(mut m, .Tick, nib.app.rig_tests.T0 + 299_000); assert m.ask.is_some(); nib.app.rig_tests.send(mut m, .Tick, nib.app.rig_tests.T0 + 300_000) }
+                if how == 2 { nib.app.rig_tests.send(mut m, .Escape, nib.app.rig_tests.T0) }
                 // Moppling goes away in the middle of a question.
                 if how == 3 { nib.Agent.stop(.Kill) } else {
                     assert m.ask.is_none()
-                    assert drive(mut m, { m => !m.busy() || m.ask.is_some() })
+                    assert nib.app.rig_tests.drive(mut m, { m => !m.busy() || m.ask.is_some() })
                     if m.ask.is_some() {
                         assert asked(m).title == "Run this command?"
-                        send(mut m, .Answer { id: asked(m).id, allow: false }, T0)
+                        nib.app.rig_tests.send(mut m, .Answer { id: asked(m).id, allow: false }, nib.app.rig_tests.T0)
                     }
-                    assert drive(mut m, { m => !m.busy() })
+                    assert nib.app.rig_tests.drive(mut m, { m => !m.busy() })
                 }
             }
             nib.app.Slot.end(slot.into_inner())
-            assert text_at("${r.folder}/x") == "(none)" && text_at("${r.folder}/y") == "(none)"
+            assert nib.app.rig_tests.text_at("${r.folder}/x") == "(none)" && nib.app.rig_tests.text_at("${r.folder}/y") == "(none)"
         }
     }
 }
@@ -164,12 +134,12 @@ test "a write outside the folder is refused without asking, through dots and lin
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = begin("act", r, calls)
-            assert drive(mut m, { m => !m.busy() || m.ask.is_some() })
+            assert nib.app.rig_tests.drive(mut m, { m => !m.busy() || m.ask.is_some() })
             assert m.ask.is_none()
-            assert last(m).ends_with("done=0")
+            assert nib.app.rig_tests.last(m).ends_with("done=0")
         }
         nib.app.Slot.end(slot.into_inner())
-        assert std.sys.Fs.list(outside)?.len() == 1 && text_at("$outside/there.txt") == "before"
+        assert std.sys.Fs.list(outside)?.len() == 1 && nib.app.rig_tests.text_at("$outside/there.txt") == "before"
         // A link that stays inside still hides which file would change.
         let ln = std.sys.command("/bin/ln")
         ln.args = ["-s", "${r.folder}", "${r.folder}/self"]
@@ -195,12 +165,12 @@ test "a wrong token, an unknown tool and an unknown option are refused without a
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } {
                 let m = begin(word, r, list)
-                assert drive(mut m, { m => !m.busy() || m.ask.is_some() })
-                assert m.ask.is_none() && last(m).ends_with("done=0")
+                assert nib.app.rig_tests.drive(mut m, { m => !m.busy() || m.ask.is_some() })
+                assert m.ask.is_none() && nib.app.rig_tests.last(m).ends_with("done=0")
             }
             nib.app.Slot.end(slot.into_inner())
         }
-        assert text_at("${r.folder}/t") == "(none)"
+        assert nib.app.rig_tests.text_at("${r.folder}/t") == "(none)"
     }
 }
 
@@ -212,12 +182,12 @@ test "a run that ends by itself takes its question away" {
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = begin("act", r, write("${r.folder}/x", "1"))
-            assert drive(mut m, { m => m.ask.is_some() })
+            assert nib.app.rig_tests.drive(mut m, { m => m.ask.is_some() })
             nib.Agent.stop(.Terminate)
-            assert drive(mut m, { m => m.ask.is_none() && !m.busy() })
+            assert nib.app.rig_tests.drive(mut m, { m => m.ask.is_none() && !m.busy() })
         }
         nib.app.Slot.end(slot.into_inner())
-        assert text_at("${r.folder}/x") == "(none)"
+        assert nib.app.rig_tests.text_at("${r.folder}/x") == "(none)"
     }
 }
 
@@ -231,15 +201,15 @@ test "the token is new for each run and never in the arguments" {
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } {
                 let m = begin("args", r, "")
-                let servers = text_at("${r.places.run}/servers.json")
+                let servers = nib.app.rig_tests.text_at("${r.places.run}/servers.json")
                 seen.push(servers.clone())
-                assert drive(mut m, { m => !m.busy() })
-                let args = last(m)
+                assert nib.app.rig_tests.drive(mut m, { m => !m.busy() })
+                let args = nib.app.rig_tests.last(m)
                 assert args.contains("--permission-prompt-tool") && !args.contains("TOKEN") && !args.contains("bypass")
             }
             nib.app.Slot.end(slot.into_inner())
         }
-        let settings = text_at("${r.places.run}/settings.json")
+        let settings = nib.app.rig_tests.text_at("${r.places.run}/settings.json")
         for must in ["\"ask\":[\"Bash\",\"Edit\",\"Write\"]", "\"failIfUnavailable\":true", "\"allowUnsandboxedCommands\":false", "\"autoAllowBashIfSandboxed\":false", "\"strictAllowlist\":true", "\"blockReadsOutsideWorkingDirectories\":true", "\"blockWritesOutsideWorkingDirectories\":true", "\"disableAllHooks\":true"] { assert settings.contains(must) }
         assert seen[0].contains("NIB_TOKEN") && seen[0] != seen[1]
         assert std.sys.Fs.stat(r.places.run)?.mode & 0o77 == 0
@@ -275,7 +245,7 @@ test "an Allow does not count once the file or its folder has changed" {
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } {
                 let m = begin("act", r, write("${r.folder}/sub/x", "bad"))
-                assert drive(mut m, { m => m.ask.is_some() })
+                assert nib.app.rig_tests.drive(mut m, { m => m.ask.is_some() })
                 // While the owner reads, something else changes what the answer is about.
                 if how == 0 { assert (try std.sys.write_text("${r.folder}/sub/x", "newer")).is_ok() }
                 if how == 3 { assert (try std.sys.Fs.write("${r.folder}/sub/x", [255u8, 0u8, 2u8, 3u8])).is_ok() }
@@ -287,13 +257,13 @@ test "an Allow does not count once the file or its folder has changed" {
                     let linked = try { std.sys.Process.run(ln)?; true } catch { std.sys.IoError { .. } => false, std.sys.Nonzero { .. } => false }
                     assert linked
                 }
-                send(mut m, .Answer { id: asked(m).id, allow: true }, T0 + 1000)
-                assert drive(mut m, { m => !m.busy() })
-                assert last(m).ends_with("done=0")
+                nib.app.rig_tests.send(mut m, .Answer { id: asked(m).id, allow: true }, nib.app.rig_tests.T0 + 1000)
+                assert nib.app.rig_tests.drive(mut m, { m => !m.busy() })
+                assert nib.app.rig_tests.last(m).ends_with("done=0")
                 assert [e.text.clone() for e in m.chat].contains("The file changed while you read, so Moppling said no.")
             }
             nib.app.Slot.end(slot.into_inner())
-            assert text_at("${r.base}/outside/x") == "(none)"
+            assert nib.app.rig_tests.text_at("${r.base}/outside/x") == "(none)"
         }
     }
 }
@@ -306,18 +276,18 @@ test "with full trust, calls in the folder go through and the rest of Moppling's
         let slot = std.sync.Mutex.new(nib.app.Slot.new())
         provide { nib.app.Claude(slot, r.places) } {
             let m = nib.Model { folder: .Some(r.folder.clone()) }
-            send(mut m, .Trust(.Auto), T0)
+            nib.app.rig_tests.send(mut m, .Trust(.Auto), nib.app.rig_tests.T0)
             let calls = "${write("${r.folder}/a", "1")},${bash("touch ${r.folder}/b")},${write("${r.base}/outside/c", "1")},${write("${r.folder}/.envrc", "1")}"
-            send(mut m, .Ask("act [$calls]"), T0)
-            assert drive(mut m, { m => m.ask.is_some() || !m.busy() })
+            nib.app.rig_tests.send(mut m, .Ask("act [$calls]"), nib.app.rig_tests.T0)
+            assert nib.app.rig_tests.drive(mut m, { m => m.ask.is_some() || !m.busy() })
             assert asked(m).title == "Create .envrc?"
-            assert text_at("${r.folder}/a") == "1" && text_at("${r.folder}/b") == ""
-            send(mut m, .Answer { id: asked(m).id, allow: false }, T0 + 1000)
-            assert drive(mut m, { m => !m.busy() })
-            assert last(m).ends_with("done=2")
+            assert nib.app.rig_tests.text_at("${r.folder}/a") == "1" && nib.app.rig_tests.text_at("${r.folder}/b") == ""
+            nib.app.rig_tests.send(mut m, .Answer { id: asked(m).id, allow: false }, nib.app.rig_tests.T0 + 1000)
+            assert nib.app.rig_tests.drive(mut m, { m => !m.busy() })
+            assert nib.app.rig_tests.last(m).ends_with("done=2")
         }
         nib.app.Slot.end(slot.into_inner())
-        assert text_at("${r.base}/outside/c") == "(none)" && text_at("${r.folder}/.envrc") == "(none)"
+        assert nib.app.rig_tests.text_at("${r.base}/outside/c") == "(none)" && nib.app.rig_tests.text_at("${r.folder}/.envrc") == "(none)"
     }
 }
 
@@ -331,16 +301,16 @@ test "a command that still runs is ended before a file is written, so it cannot 
             let slot = std.sync.Mutex.new(nib.app.Slot.new())
             provide { nib.app.Claude(slot, r.places) } {
                 let m = nib.Model { folder: .Some(r.folder.clone()) }
-                send(mut m, .Trust(.Auto), T0)
+                nib.app.rig_tests.send(mut m, .Trust(.Auto), nib.app.rig_tests.T0)
                 let going = bash(if loose { "loose" } else { "while :; do echo x >> beat; sleep 0.01; done" }).replace("\"Bash\"", "\"Bash\",\"left_running\":true")
                 let still = bash("sleep 0.4; cp beat one; sleep 0.2; cmp -s beat one && echo yes > quiet")
-                send(mut m, .Ask("act [$going,$still,${write("${r.folder}/a", "1")},${still.replace("quiet", "after")}]"), T0)
-                assert drive(mut m, { m => !m.busy() })
-                assert last(m).ends_with("done=4")
+                nib.app.rig_tests.send(mut m, .Ask("act [$going,$still,${write("${r.folder}/a", "1")},${still.replace("quiet", "after")}]"), nib.app.rig_tests.T0)
+                assert nib.app.rig_tests.drive(mut m, { m => !m.busy() })
+                assert nib.app.rig_tests.last(m).ends_with("done=4")
             }
             nib.app.Slot.end(slot.into_inner())
             // It ran until the write, and not after.
-            assert text_at("${r.folder}/quiet") == "(none)" && text_at("${r.folder}/a") == "1" && text_at("${r.folder}/after") == "yes\n"
+            assert nib.app.rig_tests.text_at("${r.folder}/quiet") == "(none)" && nib.app.rig_tests.text_at("${r.folder}/a") == "1" && nib.app.rig_tests.text_at("${r.folder}/after") == "yes\n"
         }
     }
 }

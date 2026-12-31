@@ -21,8 +21,7 @@ test "Moppling falls asleep after five quiet minutes and wakes when touched" {
     assert m.mood(301_500) == .Idle
 }
 
-test "surprise reaches every part" (seed: u64) {
-    let _ = seed
+test "surprise reaches every part" {
     for shape in nib.SHAPES { for extra in nib.EXTRAS {
         let seen = for n in 0..4000u64 { let k = nib.Look.pick(n); if k.shape == shape && k.extra == extra { break true } } else { false }
         assert seen

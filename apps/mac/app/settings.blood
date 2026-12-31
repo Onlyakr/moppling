@@ -11,9 +11,7 @@ pub fn arguments(job: nib.Job, settings: str, servers: str) -> Vec<str> {
     if job.resume is .Some(id) { a.push("--resume"); a.push(id.clone()) }
     a.push("--tools")
     if job.folder.is_some() {
-        let tools: str = ""
-        for t in nib.FOLDER_TOOLS { if tools != "" { tools.push(",") }; tools.push(t) }
-        a.push(move tools)
+        a.push(std.text.join([t.clone() for t in nib.FOLDER_TOOLS], ","))
         a.push("--mcp-config")
         a.push(servers.clone())
         a.push("--permission-prompt-tool")

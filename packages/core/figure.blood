@@ -58,7 +58,8 @@ fn push_headphones(mut f: Figure, b: Body, p: Place) {
     for side in [l, r] {
         let (a, c, e) = (p.at(side, b.eye_y), p.at(side + (b.mid - side) * 0.08, q.y), p.at(q.x, q.y))
         f.lines.push(Line { a, ctrl: c, b: e, width: 6.0, paint: .Gear })
-        f.lines.push(p.line(side - 0.5 + (if side == l { 0.0 } else { 1.0 }), b.eye_y - 5.5, side - 0.5 + (if side == l { 0.0 } else { 1.0 }), b.eye_y + 6.5, 15.0, .Gear))
+        let cup: f32 = if side == l { side - 0.5 } else { side + 0.5 }
+        f.lines.push(p.line(cup, b.eye_y - 5.5, cup, b.eye_y + 6.5, 15.0, .Gear))
     }
 }
 

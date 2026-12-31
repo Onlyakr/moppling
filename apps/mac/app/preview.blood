@@ -98,7 +98,7 @@ pub fn main() -> u8 {
         }
         let s = scene(args[1])
         if args[1] == "icon" { return if nib.app.render_png(args[0], 512.0, 512.0, s, 0, draw_icon) { 0 } else { 2 } }
-        let (w, h) = if s.model.open { (nib.app.WIDTH, s.open_height()) } else { s.closed_size() }
+        let (w, h) = s.wanted_size()
         if nib.app.render_png(args[0], w, h, s, if args.len() > 2 { std.num.parse_u64(args[2]) ?? 0 } else { 0 }, nib.app.draw_island) { 0 } else { 2 }
     }
 }

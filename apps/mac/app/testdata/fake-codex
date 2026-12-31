@@ -53,7 +53,6 @@ while prompt is None:
         say(id=m["id"], result=dict(data=[] if p.get("threadId") else [dict(name="unseen")]))
     elif m["method"] == "turn/start":
         prompt = p["input"][0]["text"]
-        media = [i["url"][:23] for i in p["input"][1:]]
         say(id=m["id"], result={})
 
 word, done = prompt.split()[0], 0
@@ -72,7 +71,7 @@ if word == "act":
                 for c in call["patch"]:
                     os.remove(c["path"]) if c["kind"] == "delete" else open(c["path"], "w").write(c["text"])
                 done += 1
-text = {"args": json.dumps(args), "env": ",".join(sorted(os.environ)), "media": json.dumps(media)}.get(word, f"done={done}")
+text = {"args": json.dumps(args), "env": ",".join(sorted(os.environ))}.get(word, f"done={done}")
 note("item/started", item=dict(type="agentMessage", id="m", text=""))
 note("item/agentMessage/delta", itemId="m", delta=text)
 if word == "refuse":
