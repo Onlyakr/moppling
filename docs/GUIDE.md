@@ -28,7 +28,7 @@ git config core.hooksPath .githooks
 git config user.email "<your GitHub noreply address>"
 ```
 
-`scripts/check.sh` runs every check. `apps/mac/scripts/measure.sh` measures its cost. `build/preview OUT.png NAME` renders a screen without opening the app.
+`scripts/check.sh` runs every check. `apps/mac/scripts/measure.sh` measures its cost. `build/preview OUT.png NAME` renders a screen without opening the app. The `mac` workflow at GitHub, started by hand, tests and opens the app on macOS 15 and 26.
 
 The website is in [apps/web](../apps/web/README.md).
 

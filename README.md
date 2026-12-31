@@ -48,7 +48,7 @@ What was hard, and what it taught:
 
 ## Install
 
-You need a Mac with Apple silicon and macOS 27. A notch is not required.
+You need a Mac with Apple silicon and macOS 15 or newer. A notch is not required.
 
 Get `Moppling.dmg` from [moppling.akrawin.com](https://moppling.akrawin.com/download), or [build it from source](#build-from-source). Then:
 
