@@ -17,7 +17,7 @@ Moppling puts both in the notch, one click or one shortcut away, and gets out of
 - **Focus timer.** 25 minutes of focus, 5 of break. The notch shows the time left, and the day adds up.
 - **An AI agent in the notch.** Type a request in any language, or speak it in one your Mac understands offline. Add files, or pick one folder for it to work in.
 - **You decide.** You see the exact command or the exact lines, then press Allow or Deny. No answer means no.
-- **Spotify.** See the song, pause it or skip it.
+- **Spotify.** See the song and its cover, pause it or skip it.
 - **Six characters.** Pick one, or mix your own.
 
 ## How it is built
@@ -48,7 +48,7 @@ What was hard, and what it taught:
 
 ## Install
 
-You need a Mac with Apple silicon and macOS 15 or newer. So far it has only been run on macOS 27. A notch is not required.
+You need a Mac with Apple silicon and macOS 27. A notch is not required.
 
 Get `Moppling.dmg` from [moppling.akrawin.com](https://moppling.akrawin.com/download), or [build it from source](#build-from-source). Then:
 
@@ -85,7 +85,7 @@ Keys are off, because they are billed apart from a plan. Turn on **Allow API key
 
 ## Privacy and safety
 
-- Moppling has no account, server or tracking, and makes no network requests itself. Your agent does, when you send a request.
+- Moppling has no account, server or tracking, and gets only album covers from the network itself, from Spotify. Your agent sends what you ask it.
 - Commands run in a sandbox. They have no network, and can change only the folder you picked and temporary files.
 - By default, every edit and command waits for you, except commands from Codex that only read. **Edit files** and **Auto** ask less often. They reset when you change the folder or restart.
 - In **Auto**, the agent can change or delete anything ordinary in that folder without asking. Keep a backup or use git.
@@ -120,6 +120,7 @@ It is a personal project, and it is finished. I built it for myself and to learn
 
 - The music in the film is "Kidding Around" by Ahjay Stelino, under the [Mixkit license](https://mixkit.co/license/).
 - The app contains parts of [Blood](https://github.com/anomalyco/blood) and of the works it builds on. Their licenses are inside it, in `Contents/Resources/Licenses`.
+- The website shows "Discipline" from *The Slip* by Nine Inch Nails, with its cover, under [CC BY-NC-SA](https://creativecommons.org/licenses/by-nc-sa/3.0/us/).
 - The font is Hanken Grotesk, under the [Open Font License](apps/web/src/assets/OFL-hanken-grotesk.txt).
 
-The songs and covers in the film are invented, and the app itself shows a note where the film shows a cover.
+The songs and covers in the film are invented.

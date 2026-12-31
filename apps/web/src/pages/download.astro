@@ -3,7 +3,7 @@ import Page from "../layouts/Page.astro";
 import Monster from "../components/Monster.astro";
 import { CAST } from "../lib/monster";
 ---
-<Page look={CAST.BUN} title="Download Moppling" description="Get Moppling for Macs with Apple silicon.">
+<Page look={CAST.BUN} title="Download Moppling" description="Get Moppling for Macs with Apple silicon and macOS 27.">
   <section>
     <div class="bun"><Monster look={CAST.BUN} /></div>
     <h1>Take one home.</h1>
@@ -15,7 +15,7 @@ import { CAST } from "../lib/monster";
       <li><b>Say hello.</b> Click the notch, or press Control Option N.</li>
     </ol>
     <dl>
-      <div><dt>Mac</dt><dd>Apple silicon with macOS 15 or newer. Tested on macOS 27 only. No notch needed.</dd></div>
+      <div><dt>Mac</dt><dd>Apple silicon with macOS 27. No notch needed.</dd></div>
       <div><dt>AI</dt><dd><a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a>, with your own account. The timer works without either.</dd></div>
     </dl>
   </section>

@@ -26,6 +26,9 @@ pub extern service Native {
     fn spotify_state() -> i32 = "nib_spotify_state"
     fn spotify_track(mut into: [u8]) -> i64 = "nib_spotify_track"
     fn spotify_do(what: i32) = "nib_spotify_do"
+    fn spotify_look() = "nib_spotify_look"
+    fn spotify_cover() -> u32 = "nib_spotify_cover"
+    fn spotify_pixels(mut into: [u8]) = "nib_spotify_pixels"
     fn voice_start(language: [u8]) = "nib_voice_start"
     fn voice_stop() = "nib_voice_stop"
     fn voice_state() -> i32 = "nib_voice_state"
@@ -155,6 +158,14 @@ pub layer Live: nib.Mac needs { Native } {
         nib.Music { here: true, playing: state & 3 == 2, refused: state & 4 != 0, track: text[0..cut].clone(), artist: if cut < text.len() { text[cut + 1..text.len()].clone() } else { "" } }
     }
     fn control_music(c: nib.Control) { Native.spotify_do(match c { .PlayPause => 0, .Next => 1, .Previous => 2 }) }
+    fn look_for_cover() { Native.spotify_look() }
+    fn covered() -> u32 { Native.spotify_cover() }
+    fn cover() -> Vec<u8> {
+        let n = nib.COVER_SIDE * nib.COVER_SIDE * 4
+        let out = Vec.filled<u8>(n, 0u8)
+        Native.spotify_pixels(mut out.items.slice_mut(0, n))
+        out
+    }
     fn listen(l: nib.Language) { Native.voice_start(std.bytes.of_str(l.code()).view_of()) }
     fn stop_listening() { Native.voice_stop() }
     fn voice() -> nib.Voice {

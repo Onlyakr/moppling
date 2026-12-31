@@ -20,6 +20,9 @@ layer QuietMac: nib.Mac {
     fn heard() -> str { "" }
     fn music() -> nib.Music { nib.Music {} }
     fn control_music(_c: nib.Control) {}
+    fn look_for_cover() {}
+    fn covered() -> u32 { 0u32 }
+    fn cover() -> Vec<u8> { [] }
     fn play(_wav: Vec<u8>) {}
     fn dropped_file() -> Option<str> { .None }
     fn login() -> nib.Login { .Off }

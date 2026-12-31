@@ -144,7 +144,7 @@ fn draw_focus(mut v: ui.View<Act>, s: State) {
             }
         }
     }
-    if s.music.here { draw_music(mut v, s.music, s.hint) }
+    if s.music.here { draw_music(mut v, s.music, s.cover, s.hint) }
     draw_today(mut v, s)
 }
 
@@ -165,10 +165,14 @@ fn draw_running(mut v: ui.View<Act>, s: State, kind: nib.Kind) {
     bar(mut v, 1.0 - m.timer.left(s.wall_ms).to_f32() / kind.length().to_f32(), PANEL, m.look.ink.rgb())
 }
 
-fn draw_music(mut v: ui.View<Act>, m: nib.Music, hint: u64) {
+fn draw_music(mut v: ui.View<Act>, m: nib.Music, cover: ui.ImageId, hint: u64) {
     let (what, who): (str, str) = if m.refused { ("Allow Moppling in System Settings, Automation", "") } else if m.track == "" { ("Spotify", "") } else { (m.track.clone(), m.artist.clone()) }
-    v.row("music", ui.Box { h: .Fixed(48.0), gap: 4.0, align: .Center, style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle }), pad: ui.Insets { left: 8.0, right: 8.0 } }) { mut v =>
-        icon(mut v, "note", "music.note", 28.0, 14.0, MUTED)
+    v.row("music", ui.Box { h: .Fixed(48.0), gap: 4.0, align: .Center, style: v.style(ui.Style { bg: ink(CARD), radius: 16.0, corners: .Squircle }), pad: ui.Insets { left: if cover.is_none() { 8.0 } else { 6.0 }, right: 8.0 } }) { mut v =>
+        if cover.is_none() { icon(mut v, "note", "music.note", 28.0, 14.0, MUTED) } else {
+            v.row("cover", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), style: v.style(ui.Style { radius: 10.0, corners: .Squircle, clip_children: true }) }) { mut v => v.image("image", ui.Size { w: 36.0, h: 36.0 }, cover) }
+            v.decorative()
+            v.spacer("gap", .Fixed(2.0), .Fixed(1.0))
+        }
         v.col("playing", ui.Box { justify: .Center }) { mut v =>
             v.text_box("track", what, .Fill, .Fixed(20.0), v.style(type_style(13.0, ui.FACE_MEDIUM, TEXT)))
             if who != "" { v.text_box("artist", who, .Fill, .Fixed(18.0), v.style(type_style(11.5, ui.FACE_REGULAR, MUTED))) }

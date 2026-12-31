@@ -24,7 +24,7 @@ What Blood 0.0.23 gave, and what needed a shim in `packages/macos`:
 | Thai input | Blood for one line. For requests of many lines, a shim over `NSTextView` |
 | Thai line breaks | Shim over CoreText. Blood does not wrap text |
 | VoiceOver tree, headless rendering | Blood |
-| Announcements, file drop, file and folder panel, smaller pictures, recording a shortcut, the clipboard, sound, speech, login item, Spotify | Shims |
+| Announcements, file drop, file and folder panel, smaller pictures, recording a shortcut, the clipboard, sound, speech, login item, Spotify and its covers | Shims |
 | Where a path really is, private folders, processes that outlive a run | Shims |
 
 ## Folders

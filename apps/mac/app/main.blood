@@ -356,6 +356,7 @@ fn sense(mut s: State) needs { nib.Mac, std.sys.Clock } {
     s.day_ms = day_start(wall_ms())
     s.reduced = nib.Mac.reduce_motion()
     s.music = nib.Mac.music()
+    if s.model.open { nib.Mac.look_for_cover() }
     s.notch = nib.Mac.notch()
     if s.mood != .Idle || s.reduced { s.gaze = nib.Pt { x: 0.0, y: 0.0 }; return }
     let p = nib.Mac.pointer()
@@ -417,6 +418,15 @@ fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, st
             let told = s.keys_trouble.clone()
             if !recording && s.registered(k, took) is .Some(m) { tell(mut s, m.clone(), wall_ms()) }
             if s.keys_trouble != told { nib.Mac.announce(s.keys_trouble) }
+            r.invalidate(.Island)
+        }
+        let song = nib.Mac.covered()
+        if song != s.covered {
+            s.covered = song
+            let _ = r.with_window(.Island) { mut w =>
+                w.release_image(s.cover)
+                s.cover = if song == 0u32 { ui.ImageId.none() } else { w.upload_image(nib.Mac.cover().view_of(), nib.COVER_SIDE, nib.COVER_SIDE) }
+            }
             r.invalidate(.Island)
         }
         if s.ready { continue }

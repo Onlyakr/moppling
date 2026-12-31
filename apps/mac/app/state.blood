@@ -20,6 +20,9 @@ pub struct State {
     /// The words last put in the field, so the same ones are not put there twice.
     pub heard: str = ""
     pub music: nib.Music = nib.Music {}
+    /// The cover as the window holds it, and which song it is of.
+    pub cover: ui.ImageId = ui.ImageId.none()
+    pub covered: u32 = 0u32
     pub home: str = ""
     /// Readable when something outside the window happened.
     pub wake_fd: i32 = -1
