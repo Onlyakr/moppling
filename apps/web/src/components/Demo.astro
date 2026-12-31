@@ -92,15 +92,16 @@ const SCENES = [
   }
 
   videos.forEach((v, i) => {
-    v.addEventListener("playing", () => v.classList.add("on"));
+    v.addEventListener("playing", () => { v.classList.add("on"); part(i); });
     // The films follow each other until the visitor picks one, or has the keyboard in here.
     v.addEventListener("ended", () => show(picked || demo.contains(document.activeElement) ? i : (i + 1) % videos.length));
   });
-  (function part() {
-    const i = videos.findIndex((v) => !v.paused);
-    if (i >= 0) tabs[i]!.style.setProperty("--part", String(videos[i]!.currentTime / (videos[i]!.duration || 1)));
-    requestAnimationFrame(part);
-  })();
+  /** Draws how far film `i` is, for as long as it plays. */
+  function part(i: number) {
+    const v = videos[i]!;
+    tabs[i]!.style.setProperty("--part", String(v.currentTime / (v.duration || 1)));
+    if (!v.paused) requestAnimationFrame(() => part(i));
+  }
 
   function pick(i: number) {
     picked = true;

@@ -12,14 +12,17 @@ const FIN: Shape = { d: "M74 14C78 32 105 44 105 72C105 94 86 104 60 104C34 104 
 const CROWN: Shape = { d: "M24 46C17 25 33 20 41 34C46 15 74 15 79 34C87 20 103 25 96 46C106 62 105 82 98 92C89 107 31 107 22 92C15 82 14 62 24 46Z", eye: 64, top: 21, x: 60, half: 43 };
 const LOAF: Shape = { d: "M38 48H82C122 48 122 104 82 104H38C-2 104 -2 48 38 48Z", eye: 72, top: 48, x: 60, half: 51 };
 
-export const PRESETS: readonly [Look, ...Look[]] = [
-  { name: "Nib", shape: NUB, eyes: "Pill", ink: "#ff5a36", extra: "None" },
-  { name: "Moss", shape: PEBBLE, eyes: "Wide", ink: "#b4e033", extra: "None" },
-  { name: "Otto", shape: ARCH, eyes: "Dot", ink: "#3f7bff", extra: "Headphones" },
-  { name: "Fig", shape: FIN, eyes: "Pill", ink: "#b79cff", extra: "None" },
-  { name: "Rex", shape: CROWN, eyes: "One", ink: "#ffc93c", extra: "None" },
-  { name: "Bun", shape: LOAF, eyes: "Dot", ink: "#f1eee6", extra: "Beanie" },
-];
+export const CAST = {
+  NIB: { name: "Nib", shape: NUB, eyes: "Pill", ink: "#ff5a36", extra: "None" },
+  MOSS: { name: "Moss", shape: PEBBLE, eyes: "Wide", ink: "#b4e033", extra: "None" },
+  OTTO: { name: "Otto", shape: ARCH, eyes: "Dot", ink: "#3f7bff", extra: "Headphones" },
+  FIG: { name: "Fig", shape: FIN, eyes: "Pill", ink: "#b79cff", extra: "None" },
+  REX: { name: "Rex", shape: CROWN, eyes: "One", ink: "#ffc93c", extra: "None" },
+  BUN: { name: "Bun", shape: LOAF, eyes: "Dot", ink: "#f1eee6", extra: "Beanie" },
+} satisfies Record<string, Look>;
+export const PRESETS: Look[] = Object.values(CAST);
+/** The character an element names in its `data-name` or `data-look`. */
+export const named = (name: string) => PRESETS.find((p) => p.name === name)!;
 
 const DARK = "#121212";
 const line = (d: string) => `<path d="${d}" fill="none" stroke="${DARK}" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -54,17 +57,14 @@ export function monster(look: Look, mood: Mood = "idle"): string {
   return `<svg class="monster ${mood}" viewBox="0 0 120 108" aria-hidden="true"><g class="body"><path d="${look.shape.d}" fill="${look.ink}"/>${extra(look)}<g class="gaze"><g class="lids">${eyes(look, mood)}</g></g></g></svg>`;
 }
 
-const [NIB, MOSS, OTTO, FIG, REX, BUN] = PRESETS as readonly [Look, Look, Look, Look, Look, Look];
-export const CAST = { NIB, MOSS, OTTO, FIG, REX, BUN };
-
 /** The states of the app, each on another character. */
 export const FACES: readonly { name: string; mood: Mood; look: Look }[] = [
-  { name: "Free", mood: "idle", look: FIG },
-  { name: "Focusing", mood: "focus", look: MOSS },
-  { name: "Thinking", mood: "think", look: OTTO },
-  { name: "Working", mood: "work", look: NIB },
-  { name: "Needs you", mood: "ask", look: REX },
-  { name: "Done", mood: "done", look: FIG },
-  { name: "Oops", mood: "oops", look: BUN },
-  { name: "Asleep", mood: "sleep", look: MOSS },
+  { name: "Free", mood: "idle", look: CAST.FIG },
+  { name: "Focusing", mood: "focus", look: CAST.MOSS },
+  { name: "Thinking", mood: "think", look: CAST.OTTO },
+  { name: "Working", mood: "work", look: CAST.NIB },
+  { name: "Needs you", mood: "ask", look: CAST.REX },
+  { name: "Done", mood: "done", look: CAST.FIG },
+  { name: "Oops", mood: "oops", look: CAST.BUN },
+  { name: "Asleep", mood: "sleep", look: CAST.MOSS },
 ];

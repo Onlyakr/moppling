@@ -32,7 +32,7 @@ import settings from "../assets/settings.png";
 
 <script>
   import { alive } from "../lib/alive";
-  import { PRESETS } from "../lib/monster";
+  import { named } from "../lib/monster";
   import { startOf } from "../lib/screens";
   // The next screen may lie over what the keyboard reaches, and the browser does not see that. Go to where its own screen is on top.
   for (const s of document.querySelectorAll<HTMLElement>(".faces, .stage")) s.addEventListener("focusin", (e) => {
@@ -40,5 +40,5 @@ import settings from "../assets/settings.png";
     if (s.offsetHeight <= innerHeight) scrollTo({ top: startOf(s), behavior: "instant" });
   });
 
-  for (const b of document.querySelectorAll<HTMLElement>(".stage .poke")) alive(b, PRESETS.find((p) => p.name === b.dataset.name)!);
+  for (const b of document.querySelectorAll<HTMLElement>(".stage .poke")) alive(b, named(b.dataset.name!));
 </script>

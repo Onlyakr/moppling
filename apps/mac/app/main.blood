@@ -3,9 +3,9 @@ namespace nib.app
 
 @derive(Copy, Eq) pub enum Win { Island }
 
-/// How often a run's output is read.
 const REST_MS: i64 = 500
 const TALK_MAX_MS: u64 = 60_000
+/// How often a run's output is read.
 const PUMP_MS: i64 = 40
 /// A pipe holds 64 KB, so a picture or a PDF takes many turns.
 const SEND_MS: i64 = 2
@@ -46,7 +46,17 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
     let field = s.field()
     watch_clock(mut s, wall)
     match move a {
-        .Core(m) => if !(m is .Trust(_)) || s.may_trust(wall) { s.by_key = false; s.trusting = false; if m is .Show(.Look) { s.step = .Character }; let back = m is .Detach(_) | .Again | .LeaveFolder | .Stop | .Trust(_); if m is .Stop { s.stopped_ms = wall }; let look = m is .Show(.Settings) | .SetLogin(_) | .Open; tell(mut s, move m, wall); if look { read_login(mut s, wall) }; if back { nib.Mac.focus_field(true) } }
+        .Core(m) => if !(m is .Trust(_)) || s.may_trust(wall) {
+            s.by_key = false
+            s.trusting = false
+            if m is .Show(.Look) { s.step = .Character }
+            if m is .Stop { s.stopped_ms = wall }
+            let to_field = m is .Detach(_) | .Again | .LeaveFolder | .Stop | .Trust(_)
+            let to_login = m is .Show(.Settings) | .SetLogin(_) | .Open
+            tell(mut s, move m, wall)
+            if to_login { read_login(mut s, wall) }
+            if to_field { nib.Mac.focus_field(true) }
+        }
         .Key(m) => { s.by_key = true; tell(mut s, move m, wall) }
         // Time has passed, and `settle` below sees to it.
         .Frame => {}
@@ -56,8 +66,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             if s.held_ms is .Some(from) && nib.since(s.now_ms, from) > TALK_MAX_MS { talk(mut s, false) }
             tell(mut s, .Tick, wall)
             read_login(mut s, wall)
-            if s.unsaved_state { obey(mut s, .SaveState) }
-            if s.unsaved_threads { obey(mut s, .SaveThreads) }
+            if s.unsaved_state { obey(mut s, .SaveState, wall) }
+            if s.unsaved_threads { obey(mut s, .SaveThreads, wall) }
         }
         .Woken => {
             nib.Mac.drain()
@@ -76,7 +86,8 @@ pub fn act(mut s: State, move a: Act, mut cmds: ui.Cmds<Act>) needs { nib.Mac, n
             for _i in 0..nib.ATTACHED_MAX * 4 {
                 let .Some(path) = nib.Mac.dropped_file() else { break }
                 // Reading a file that has no place would only make the owner wait.
-                tell(mut s, if s.model.files.len() + s.model.waiting_files().len() < nib.ATTACHED_MAX { attach(path, s.model.folder) } else { .CannotAttach { why: nib.TOO_MANY.clone() } }, wall)
+                let room = s.model.files.len() + s.model.waiting_files().len() < nib.ATTACHED_MAX
+                tell(mut s, if room { attach(path, s.model.folder) } else { .CannotAttach { why: nib.TOO_MANY.clone() } }, wall)
             }
             if s.recording { hear_keys(mut s, nib.Mac.recorded()) }
         }
@@ -207,18 +218,14 @@ fn take_pasted(mut s: State, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } 
     for _i in 0..nib.ATTACHED_MAX {
         let .Some(jpeg) = nib.Mac.pasted() else { break }
         s.pastes += 1
-        tell(mut s, if jpeg.len() > 0 { .Attach(nib.Attached { name: "Pasted picture", path: "pasted ${s.pastes}", media: .Some(nib.Media { kind: .Picture, base64: base64(jpeg.view_of()) }) }) } else { .CannotAttach { why: "Moppling cannot read that picture." } }, wall)
+        if jpeg.len() == 0 { tell(mut s, .CannotAttach { why: "Moppling cannot read that picture." }, wall); continue }
+        let picture = nib.Media { kind: .Picture, base64: base64(jpeg.view_of()) }
+        tell(mut s, .Attach(nib.Attached { name: "Pasted picture", path: "pasted ${s.pastes}", media: .Some(picture) }), wall)
     }
 }
 
 fn tell(mut s: State, move m: nib.Msg, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
-    for o in s.model.on(move m, wall) {
-        if o is .StartRun(job) {
-            if nib.Agent.start(job) is .Some(why) { tell(mut s, .Gone { why: why.clone() }, wall) }
-        } else if o is .Reply { id, allow } {
-            if !nib.Agent.reply(id, allow) { tell(mut s, .Changed, wall) }
-        } else { obey(mut s, o) }
-    }
+    for o in s.model.on(move m, wall) { obey(mut s, o, wall) }
 }
 
 /// macOS owns this setting, and the owner can change it there while Settings is open.
@@ -321,15 +328,15 @@ fn zone_ms(at: i64) -> i64 needs { std.sys.Clock } {
     (std.sys.Clock.zone_offset(std.time.Timestamp { ns: at * 1_000_000 }) ?? 0) * 1000
 }
 
-fn obey(mut s: State, o: nib.Order) needs { nib.Mac, nib.Store, nib.Agent } {
+fn obey(mut s: State, o: nib.Order, wall: u64) needs { nib.Mac, nib.Store, nib.Agent } {
     match o {
         .TakeKeys => nib.Mac.take_keys(true)
         .GiveKeys => nib.Mac.take_keys(false)
         .SaveState => s.unsaved_state = !s.model.save(o)
         .SaveThreads => s.unsaved_threads = !s.model.save(o)
-        .StartRun(_) => {}
+        .StartRun(job) => if nib.Agent.start(job) is .Some(why) { tell(mut s, .Gone { why: why.clone() }, wall) }
         .StopRun(how) => nib.Agent.stop(how)
-        .Reply { .. } => {}
+        .Reply { id, allow } => if !nib.Agent.reply(id, allow) { tell(mut s, .Changed, wall) }
         .Play(cue) => nib.Mac.play(cue.wav())
         .SetLogin(on) => nib.Mac.set_login(on)
         .Pick => nib.Mac.pick()
@@ -388,42 +395,40 @@ pub fn main() -> u8 {
 }
 
 fn run(home: str) -> u8 needs { ui.WindowHost, nib.Mac, nib.Store, nib.Agent, std.sys.Clock, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
-    {
-        let r = ui.app.Runner.open<Win, Act>()
-        defer r.close()
-        let s = State { model: nib.Model.restore(wall_ms()), home: home.clone() }
-        sense(mut s)
-        s.settle(std.sys.Clock.now() / 1_000_000, wall_ms())
-        let _ = s.resize()
-        s.shrink(s.round)
-        r.wake_now()
-        let frames = Frames.new(std.sys.Env.var("NIB_FRAMES").is_some())
-        defer frames.report()
-        while r.next(mut s, declare, { _w, s, mut v => draw_island(s, mut v) }, { mut s, move a, mut c => act(mut s, move a, mut c) }) {
-            frames.turn(std.sys.Clock.now(), nib.Mac.worked_ns())
-            // Twice when macOS refuses a new shortcut, to take the old one back.
-            while s.bind {
-                s.bind = false
-                let k = s.trying ?? s.model.shortcut
-                let took = false
-                let recording = s.recording
-                let _ = r.with_window(.Island) { mut w => took = bind(mut w, k, !recording) }
-                let told = s.keys_trouble.clone()
-                if !recording && s.registered(k, took) is .Some(m) { tell(mut s, m.clone(), wall_ms()) }
-                if s.keys_trouble != told { nib.Mac.announce(s.keys_trouble) }
-                r.invalidate(.Island)
-            }
-            if s.ready { continue }
-            if r.open_error_count() > 0 { return 2 }
-            let _ = r.with_window(.Island) { mut w => let _ = w.set_dock_icon_visible(false) }
-            s.ready = nib.Mac.adopt_island()
-            s.native = s.ready
-            s.bind = true
-            s.wake_fd = nib.Mac.wake_fd()
-            r.wake_now()
+    let r = ui.app.Runner.open<Win, Act>()
+    defer r.close()
+    let s = State { model: nib.Model.restore(wall_ms()), home: home.clone() }
+    sense(mut s)
+    s.settle(std.sys.Clock.now() / 1_000_000, wall_ms())
+    let _ = s.resize()
+    s.shrink(s.round)
+    r.wake_now()
+    let frames = Frames.new(std.sys.Env.var("NIB_FRAMES").is_some())
+    defer frames.report()
+    while r.next(mut s, declare, { _w, s, mut v => draw_island(s, mut v) }, { mut s, move a, mut c => act(mut s, move a, mut c) }) {
+        frames.turn(std.sys.Clock.now(), nib.Mac.worked_ns())
+        // Twice when macOS refuses a new shortcut, to take the old one back.
+        while s.bind {
+            s.bind = false
+            let k = s.trying ?? s.model.shortcut
+            let took = false
+            let recording = s.recording
+            let _ = r.with_window(.Island) { mut w => took = bind(mut w, k, !recording) }
+            let told = s.keys_trouble.clone()
+            if !recording && s.registered(k, took) is .Some(m) { tell(mut s, m.clone(), wall_ms()) }
+            if s.keys_trouble != told { nib.Mac.announce(s.keys_trouble) }
+            r.invalidate(.Island)
         }
-        0
+        if s.ready { continue }
+        if r.open_error_count() > 0 { return 2 }
+        let _ = r.with_window(.Island) { mut w => let _ = w.set_dock_icon_visible(false) }
+        s.ready = nib.Mac.adopt_island()
+        s.native = s.ready
+        s.bind = true
+        s.wake_fd = nib.Mac.wake_fd()
+        r.wake_now()
     }
+    0
 }
 
 /// Lets go of the last shortcut, and with `on` asks for `k`.

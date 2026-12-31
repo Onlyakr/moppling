@@ -104,9 +104,6 @@ if word in ("act", "badtoken"):
             act(call, given)
             done += 1
     piece(type="content_block_delta", index=1, delta=dict(type="text_delta", text=f" done={done}"))
-if word == "stray":
-    # Leaves its group, its session and its parent, as a hostile command could.
-    subprocess.run([sys.executable, "-c", "import os,sys\nif os.fork(): os._exit(0)\nos.setsid()\nif os.fork(): os._exit(0)\nos.execv('/bin/sleep', ['sleep', '297'])"])
 while word in ("slow", "stubborn"):
     time.sleep(0.01)
 if word == "refuse":

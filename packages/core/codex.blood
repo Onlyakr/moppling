@@ -26,7 +26,7 @@ struct Plan { item: str, changes: Vec<Change> }
 /// One conversation over one process. It ends with one answer.
 pub struct Wire { job: Job, cwd: str, stage: Stage, model: str, thread: str, plans: Vec<Plan>, lapsed: bool }
 
-pub fn Wire.new(job: Job, cwd: str) -> Wire { Wire { job: Job { media: job.media.clone(), ..job.clone() }, cwd: cwd.clone(), stage: .Greeting, model: "", thread: "", plans: [], lapsed: false } }
+pub fn Wire.new(job: Job, cwd: str) -> Wire { Wire { job: job.clone(), cwd: cwd.clone(), stage: .Greeting, model: "", thread: "", plans: [], lapsed: false } }
 
 /// Whether OpenAI no longer takes the sign-in.
 pub fn Wire.lapsed(w: Wire) -> bool { w.lapsed }
@@ -117,23 +117,21 @@ fn Wire.answered(mut w: Wire, raw: str, c: std.json.Cursor, mut out: Step) fails
 /// Whether settings that lie in the project take part.
 fn reads_folder(layers: std.json.Cursor) -> bool fails { std.json.Bad } {
     let list = layers
-    loop {
-        let .Some(l) = list.next_elem()? else { break false }
+    while list.next_elem()? is .Some(l) {
         if l.field("name")?.field("type")?.as_str()? == "project" && l.opt_str("disabledReason")? is .None { return true }
-        continue()
     }
+    false
 }
 
 fn default_model(data: std.json.Cursor) -> str fails { std.json.Bad } {
     let list = data
     let first: str = ""
-    loop {
-        let .Some(m) = list.next_elem()? else { break first }
+    while list.next_elem()? is .Some(m) {
         let id = m.field("id")?.as_str()?
         if m.bool_or("isDefault", false)? { return id }
         if first == "" { first = id }
-        continue()
     }
+    first
 }
 
 /// Starts the conversation, or goes on with one.
@@ -189,13 +187,12 @@ fn Wire.began(mut w: Wire, item: std.json.Cursor, mut out: Step) fails { std.jso
 fn read_changes(list: std.json.Cursor) -> Vec<Change> fails { std.json.Bad } {
     let out: Vec<Change> = []
     let at = list
-    loop {
-        let .Some(c) = at.next_elem()? else { break out }
+    while at.next_elem()? is .Some(c) {
         let k = c.field("kind")?
         let kind: ChangeKind = match k.field("type")?.as_str()? { "add" => .Add, "delete" => .Delete, _ => .Update }
         out.push(Change { path: c.field("path")?.as_str()?, kind, to: k.opt_str("move_path")?, diff: c.field("diff")?.as_str()? })
-        continue()
     }
+    out
 }
 
 /// A question, or anything else that waits for Moppling. What it cannot show in full it does not allow.
@@ -289,7 +286,7 @@ fn split(command: str) -> Option<Vec<Piece>> {
         }
         let plain = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c > 0x7f
         // & + , - . / : = @ _ |
-        let mark = for m in [0x26u32, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x3a, 0x3d, 0x40, 0x5f, 0x7c] { if m == c { break true } } else { false }
+        let mark = std.slice.any([0x26u32, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x3a, 0x3d, 0x40, 0x5f, 0x7c], { m => m == c })
         if !plain && !mark { return .None }
         word.push_char(c)
     }
@@ -310,7 +307,7 @@ fn reads(words: Vec<str>) -> bool {
     if words.len() == 0 { return false }
     // `sed -n 1,200p` prints lines. Any other script of sed could write.
     if words[0] == "sed" { return words.len() >= 4 && words[1] == "-n" && prints_lines(words[2]) && for w in words[3..words.len()] { if w.starts_with("-") { break false } } else { true } }
-    let known = for r in READERS { if words[0] == r { break true } } else { false }
+    let known = std.slice.any(READERS, { r => r == words[0] })
     if !known { return false }
     for w in words[1..words.len()] {
         if w.starts_with("--") { if w != "--files" && w != "--hidden" && w != "--glob" { return false } }

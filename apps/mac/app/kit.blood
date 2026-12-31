@@ -17,13 +17,12 @@ pub fn type_style(size: f32, face: u8, color: u32) -> ui.Style {
 }
 
 pub fn title(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(22.0, ui.FACE_SEMIBOLD, TEXT))) }
-pub fn body(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(14.0, ui.FACE_REGULAR, TEXT))) }
 pub fn note(mut v: ui.View<Act>, key: str, text: str) { v.text(key, text, v.style(type_style(13.0, ui.FACE_REGULAR, MUTED))) }
 
 /// Space comes in steps of four. Things that belong together sit 8 apart, groups 12 to 16.
 pub const EDGE: f32 = 20.0
-/// The ground of a group. It is close to black, so a group shows by its place more than by its colour.
 pub const CARD_SIDE: f32 = 14.0
+/// The ground of a group. It is close to black, so a group shows by its place more than by its colour.
 pub const CARD: u32 = 0x161616u32
 /// Presses answer within a frame, and settle in under a sixth of a second.
 const TOUCH: ui.Transition = .Curve(ui.motion.Spring { duration: 0.14, bounce: 0.0 })
@@ -35,8 +34,7 @@ const TOUCH: ui.Transition = .Curve(ui.motion.Spring { duration: 0.14, bounce: 0
 pub fn Face.colors(f: Face) -> (ui.Color, u32, u32, u32) {
     match f {
         .Plain => (ui.Color.clear(), CHIP, CHIP_HOVER, MUTED)
-        .Soft => (rgb(CHIP), CHIP_HOVER, 0x4a4a4au32, TEXT)
-        .Chosen => (rgb(CHIP), CHIP_HOVER, 0x4a4a4au32, TEXT)
+        .Soft | .Chosen => (rgb(CHIP), CHIP_HOVER, 0x4a4a4au32, TEXT)
         .Solid => (rgb(TEXT), 0xe2e2e2u32, 0xc8c8c8u32, 0u32)
     }
 }
@@ -49,6 +47,9 @@ fn hit_style(hit: ui.Id, f: Face, radius: f32) -> ui.Style {
         color: .Some(ui.Color.clear()), font: ui.Font { size_pt: 1.0, face: ui.FACE_REGULAR, explicit_face: true }
     }
 }
+
+/// A place to press that never lights up.
+fn unseen(hit: ui.Id, radius: f32) -> ui.Style { ui.Style { hover_bg: .Some(ui.Color.clear()), pressed_bg: .Some(ui.Color.clear()), ..hit_style(hit, .Plain, radius) } }
 
 /// A round button that shows an icon and is called `name`. `hint` is the control whose name shows.
 pub fn icon_button(mut v: ui.View<Act>, hint: u64, key: str, symbol: str, name: str, f: Face, size: f32, move act: Act) {
@@ -168,7 +169,7 @@ pub fn toggle(mut v: ui.View<Act>, name: str, on: bool, move act: Act) {
     let hit = v.scope_id().child("switch").child("hit")
     v.stack("switch", ui.Box { w: .Fixed(40.0), h: .Fixed(24.0) }) { mut v =>
         let at = v.spring("knob", if on { 1.0 } else { 0.0 }, ui.motion.SWIFT)
-        v.button_box("hit", name, .Fill, .Fill, v.style(ui.Style { transition: TOUCH, ..hit_style(hit, if on { .Solid } else { .Soft }, 12.0) }), move act)
+        v.button_box("hit", name, .Fill, .Fill, v.style(hit_style(hit, if on { .Solid } else { .Soft }, 12.0)), move act)
         v.describe_switch(on)
         v.row("knob", ui.Box { h: .Fixed(24.0), align: .Center, pad: ui.Insets { left: 3.0 + 16.0 * at } }) { mut v =>
             v.rect("dot", ui.Box { w: .Fixed(18.0), h: .Fixed(18.0), style: v.style(ui.Style { bg: ink(if on { 0u32 } else { MUTED }), radius: 9.0 }) })

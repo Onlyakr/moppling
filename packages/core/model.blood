@@ -213,7 +213,7 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
         .LoginIs(l) => m.login = l
         .Bind(k) => { m.shortcut = k; out.push(.SaveState); out.push(.Announce("The shortcut is ${k.words()}")) }
         .ClockMoved { .. } => {}
-        .Escape => if m.busy() && !(m.run is .Stopping { .. } | .Closing { .. }) { m.stop(now, mut out) } else { close(mut m, mut out) }
+        .Escape => if m.run is .None | .Stopping { .. } | .Closing { .. } { close(mut m, mut out) } else { m.stop(now, mut out) }
         .Start(task) => if m.timer.kind() != .Some(.Focus) {
             let named = clip(task.trim(), TASK_BYTES)
             m.task = if named == "" { UNNAMED.clone() } else { move named }
@@ -240,16 +240,19 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             if kind == .Focus { m.happy_until = now + HAPPY_MS; out.push(.Announce("Focus finished")) }
             else { out.push(.Announce("Break finished")) }
         }
-        .Ask(text) => if m.run is .None { m.ask(text.trim(), now, mut out) } else if text.trim() != "" { m.wait(text.trim()); out.push(.Announce("Moppling gets to this next")) }
-        .Again => if m.run is .None && m.asked != "" { m.ask_with(m.asked.clone(), m.asked_files.clone(), now, mut out) }
+        .Ask(text) => if m.run is .None { m.ask(text.trim(), mut out) } else if text.trim() != "" { m.wait(text.trim()); out.push(.Announce("Moppling gets to this next")) }
+        .Again => if m.run is .None && m.asked != "" { m.ask_with(m.asked.clone(), m.asked_files.clone(), mut out) }
         .TakeBack => m.write_back(mut out)
         .Stop => m.stop(now, mut out)
         .NewChat => if m.settled() { m.thread = .None; m.forget(mut out); m.page = .Chat }
         .Continue(id) => if m.settled() {
             m.forget(mut out)
             m.chat = [Entry { who: .Note, text: "The earlier messages are still known, but not shown. Ask to go on." }]
-            for t in m.threads { if t.id == id { m.engine = t.engine } }
-            for t in m.threads { if t.id == id && m.folder != t.folder { m.folder = t.folder.clone(); m.trust(.Ask, mut out); m.keep_whole_files() } }
+            for t in m.threads {
+                if t.id != id { continue }
+                m.engine = t.engine
+                if m.folder != t.folder { m.folder = t.folder.clone(); m.trust(.Ask, mut out); m.keep_whole_files() }
+            }
             m.thread = .Some(id)
             m.page = .Chat
             out.push(.SaveState)
@@ -272,7 +275,11 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             else if path != "" && m.settled() { m.work_in(.Some(path), mut out) }
         }
         .LeaveFolder => if m.settled() { m.work_in(.None, mut out) }
-        .Asked(a) => if !(m.run is .Thinking | .Replying | .Working { .. }) || m.ask.is_some() { out.push(.Reply { id: a.id, allow: false }) } else if m.trust.covers(a.reach) { out.push(.Reply { id: a.id, allow: true }) } else {
+        .Asked(a) => if !(m.run is .Thinking | .Replying | .Working { .. }) || m.ask.is_some() {
+            out.push(.Reply { id: a.id, allow: false })
+        } else if m.trust.covers(a.reach) {
+            out.push(.Reply { id: a.id, allow: true })
+        } else {
             out.push(.Announce("Moppling needs you. ${a.title}"))
             m.play(.NeedsYou, mut out)
             m.ask = .Some(Ask { since: now, ..a })
@@ -297,25 +304,25 @@ pub fn Model.on(mut m: Model, move msg: Msg, now: u64) -> Vec<Order> {
             m.ask = .None
             if m.run is .Stopping { .. } { m.over(.Note, "Stopped.") } else if m.run is .Closing { .. } { m.run = .None } else { m.fail(if why == "" { "${m.engine.name()} ended without an answer." } else { why }, now, mut out) }
             // Anything but a reply gave the request back already.
-            m.go_on(now, mut out)
+            m.go_on(mut out)
         }
         .Tick => {
-            if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)); m.go_on(now, mut out) }
+            if m.run is .Closing { asked } && since(now, asked) >= CLOSE_MS { m.run = .None; out.push(.StopRun(.Kill)); m.go_on(mut out) }
             if m.ask is .Some(a) && since(now, a.since) >= ASK_MS {
                 m.deny(mut out)
                 m.chat.push(Entry { who: .Note, text: "Nobody answered for 5 minutes, so Moppling said no." })
             }
             if m.run is .Stopping { asked, step } && since(now, asked) >= STOP_STEP_MS {
-            let next: Stop = if step == .Interrupt { .Terminate } else { .Kill }
-            m.run = .Stopping { asked: now, step: next }
-            out.push(.StopRun(next))
+                let next: Stop = if step == .Interrupt { .Terminate } else { .Kill }
+                m.run = .Stopping { asked: now, step: next }
+                out.push(.StopRun(next))
             }
         }
     }
     out
 }
 
-fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
+fn Model.ask(mut m: Model, text: str, mut out: Vec<Order>) {
     if text == "" || !(m.run is .None) { return }
     m.page = .Chat
     m.asked = text.clone()
@@ -325,15 +332,14 @@ fn Model.ask(mut m: Model, text: str, now: u64, mut out: Vec<Order>) {
     m.run_folder = m.folder.clone()
     m.sad_until = 0
     m.happy_until = 0
-    let _ = now
     out.push(.StartRun(Job { prompt: with_files(text, m.files), media: m.media(), resume: m.thread.clone(), folder: m.folder.clone(), engine: m.engine, key: m.key }))
     m.asked_files = std.mem.take(mut m.files)
 }
 
 /// Asks with these files. The ones that lie ready for a later request stay.
-fn Model.ask_with(mut m: Model, text: str, move files: Vec<Attached>, now: u64, mut out: Vec<Order>) {
+fn Model.ask_with(mut m: Model, text: str, move files: Vec<Attached>, mut out: Vec<Order>) {
     let ready = std.mem.replace(mut m.files, move files)
-    m.ask(text, now, mut out)
+    m.ask(text, mut out)
     m.files = move ready
 }
 
@@ -349,9 +355,9 @@ fn Model.wait(mut m: Model, text: str) {
 }
 
 /// Sends the request that waited, once the run before it ended well.
-fn Model.go_on(mut m: Model, now: u64, mut out: Vec<Order>) {
+fn Model.go_on(mut m: Model, mut out: Vec<Order>) {
     let next = std.mem.replace(mut m.next, .None)
-    if move next is .Some(w) { let Waiting { text, files } = move w; m.ask_with(text, move files, now, mut out) }
+    if move next is .Some(w) { let Waiting { text, files } = move w; m.ask_with(text, move files, mut out) }
 }
 
 /// Gives the waiting request back to the owner. After a stop or a failure nothing goes out by itself.

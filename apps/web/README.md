@@ -10,7 +10,7 @@ pnpm test      # opens dist/ in Chrome: accessibility, speed, sizes, keyboard, f
 pnpm audit     # known faults in packages
 ```
 
-It is not published anywhere yet. Before it is, set `site` in `astro.config.mjs`, name the download in `src/lib/release.ts`, and add what the host keeps to the privacy page.
+It is at [moppling.akrawin.com](https://moppling.akrawin.com), on Vercel. To publish a change, run `pnpm dlx vercel@69.12.0 deploy --prod --project moppling` here. The download is named in `src/lib/release.ts`.
 
 ## Films
 

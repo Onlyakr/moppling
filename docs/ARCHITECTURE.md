@@ -44,4 +44,4 @@ A package goes in `packages` when it can be used without the app around it. Bloo
 
 ## App bundle
 
-Speech, notifications and the login item need a real `.app` with usage descriptions and a signature. Build one with a script in the repository, signed ad hoc for this Mac.
+Speech and the login item need a real `.app` with usage descriptions and a signature. Build one with a script in the repository, signed ad hoc for this Mac.

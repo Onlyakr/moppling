@@ -24,7 +24,7 @@ fn codex_walls(job: nib.Job, folder: str, program: str, tmp: str) -> str {
         // What a command builds in the temporary folder it can move into the folder.
         trap.push(",\"$p\"=\"deny\",\"**/$p\"=\"deny\"")
         // Closed below for what it may hold. A name that came twice would spoil the whole list.
-        let twice = for s in SECRET_FILES { if s == p { break true } } else { false }
+        let twice = std.slice.any(SECRET_FILES, { s => s == p })
         // A name at the top can stay readable. Further down Codex can only close it altogether.
         if twice { continue }
         shut.push(",\"$p\"=\"read\"")
@@ -74,14 +74,13 @@ pub fn launch_codex(job: nib.Job, places: Places) -> Live needs { std.sys.Proces
     let folder = places.empty.clone()
     if job.folder is .Some(f) { check_own_folder(f, places)?; folder = f.clone() }
     let program = nib.Mac.real_path(places.codex) ?? places.codex.clone()
-    let tmp = "${places.run}/tmp"
-    try {
-        if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
-        for d in [places.run.clone(), tmp.clone(), places.codex_home.clone()] { if !nib.Mac.private_dir(d) { fail std.sys.io(std.sys.IoKind.Denied, "") } }
+    let tmp = try {
+        let fresh = fresh_run(places)?
+        if !nib.Mac.private_dir(places.codex_home) { fail std.sys.io(std.sys.IoKind.Denied, "") }
         // Moppling writes no settings here. What is there Codex wrote itself, such as folders it came to trust.
         if std.sys.Fs.exists("${places.codex_home}/config.toml")? { std.sys.Fs.remove("${places.codex_home}/config.toml")? }
+        fresh
     } catch { std.sys.IoError { .. } => fail NoRun { why: "Moppling could not prepare a folder for Codex, so it did not start." } }
-    tmp = nib.Mac.real_path(tmp) ?? tmp
     let cmd = std.sys.command(program)
     cmd.cwd = folder.clone()
     // Codex signs in by itself, in the owner's browser. Moppling only looks whether that has been done.
@@ -92,13 +91,13 @@ pub fn launch_codex(job: nib.Job, places: Places) -> Live needs { std.sys.Proces
         let env = places.env.clone()
         env.push("CODEX_HOME=${places.codex_home}")
         cmd.env = .Some(move env)
-        return start_live(cmd, places, "", .Some(job.clone()), .None)?
+        return start_process(cmd, places, Gate.new(), "", "Codex", .Some(job.clone()), .None)?
     }
     cmd.env = .Some(codex_env(places, tmp))
     cmd.args = codex_arguments(job, folder, program, tmp)
     let wire = nib.Wire.new(job, folder)
     let hello = "${std.text.join(wire.hello(), "\n")}\n"
-    start_live(cmd, places, hello, .None, .Some(Line { wire, folder: if job.folder.is_some() { folder } else { "" }, waiting: [], shown: false, next: 1 }))?
+    start_process(cmd, places, Gate.new(), hello, "Codex", .None, .Some(Line { wire, folder: if job.folder.is_some() { folder } else { "" }, waiting: [], shown: false, next: 1 }))?
 }
 
 fn signed_in(places: Places) -> bool needs { std.sys.Fs } { std.sys.Fs.exists("${places.codex_home}/auth.json") ?? false }

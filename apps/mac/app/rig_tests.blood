@@ -1,0 +1,34 @@
+/// What the tests with a real process share: the app's loop, without the app.
+namespace nib.app.rig_tests
+
+pub const T0: u64 = 1_700_000_000_000
+
+pub fn send(mut m: nib.Model, move msg: nib.Msg, now: u64) needs { nib.Agent } {
+    for o in m.on(move msg, now) {
+        match o {
+            .StartRun(job) => if nib.Agent.start(job) is .Some(why) { send(mut m, .Gone { why: why.clone() }, now) }
+            .StopRun(how) => nib.Agent.stop(how)
+            .Reply { id, allow } => if !nib.Agent.reply(id, allow) { send(mut m, .Changed, now) }
+            _ => {}
+        }
+    }
+}
+
+/// Runs the app's loop until `until` holds. Ten real seconds at most.
+pub fn drive(mut m: nib.Model, until: nib.Model -> bool) -> bool needs { nib.Agent, std.sys.Clock } {
+    for _i in 0..2000u64 {
+        let nib.Pumped { lines, heard, gone, ask, withdrawn, .. } = nib.Agent.pump()
+        for l in lines { for h in nib.hear(l, m.run_folder, m.key) { send(mut m, .Hear(h.clone()), T0) } }
+        for h in heard { send(mut m, .Hear(h.clone()), T0) }
+        if withdrawn { send(mut m, .Withdrawn, T0) }
+        if move ask is .Some(a) { send(mut m, .Asked(move a), T0) }
+        if move gone is .Some(why) { send(mut m, .Gone { why }, T0) }
+        if until(m) { return true }
+        std.sys.Clock.sleep(std.time.millis(5))
+    }
+    false
+}
+
+pub fn last(m: nib.Model) -> str { m.chat[m.chat.len() - 1].text.clone() }
+
+pub fn text_at(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "(none)" }

@@ -83,18 +83,16 @@ fn read_call_json(c: std.json.Cursor) -> Call fails { std.json.Bad, Refused } {
     }
     let seen: Vec<str> = []
     let walk = input
-    loop {
-        let .Some(f) = walk.next_field()? else { break }
+    while walk.next_field()? is .Some(f) {
         let key = f.key_str()?
         if seen.contains(key) { fail Refused { why: "This request names $key twice." } }
-        let expected = for k in known { if k == key { break true } } else { false }
+        let expected = std.slice.any(known, { k => k == key })
         // A switch that is off changes nothing. One that is on is something Moppling does not offer.
         if !expected {
             let raw = std.text.from_utf8_slice(f.value.raw()?) ?? "?"
             if raw != "false" && raw != "null" { fail Refused { why: "Moppling does not support the option ${clip(key, 60)}." } }
         }
         seen.push(key)
-        continue()
     }
     match tool {
         "Bash" => {
@@ -209,7 +207,7 @@ fn unchanged(n: u64) -> str { if n == 1 { "1 line stays the same" } else { "$n l
 pub fn visible(s: str) -> str {
     let out: str = ""
     for c in s.chars() {
-        if hides(c) { out.push("⟨U+${hex4(c)}⟩") } else { out.push_char(c) }
+        if hides(c) { out.push("⟨U+${std.text.fmt_hex_u64_upper(c.to_u64(), 4)}⟩") } else { out.push_char(c) }
     }
     out
 }
@@ -220,18 +218,4 @@ fn hides(c: u32) -> bool {
         || (c >= 0x205f && c <= 0x206f) || c == 0x2800 || c == 0x3000 || c == 0x3164 || (c >= 0xfe00 && c <= 0xfe0f) || c == 0xfeff || c == 0xffa0
         || (c >= 0xfff0 && c <= 0xfffc) || (c >= 0x1d173 && c <= 0x1d17a) || (c >= 0x1bca0 && c <= 0x1bca3) || c >= 0xe0000 || (c >= 0xe000 && c <= 0xf8ff)
         || (c >= 0x590 && c <= 0x8ff) || (c >= 0xfb1d && c <= 0xfdff) || (c >= 0xfe70 && c <= 0xfeff) || (c >= 0x10800 && c <= 0x10fff) || (c >= 0x1e800 && c <= 0x1efff)
-}
-
-fn hex4(c: u32) -> str {
-    let digits = "0123456789ABCDEF"
-    let out: str = ""
-    let shift: u32 = 20
-    loop {
-        let d = (c >> shift & 15u32).to_u64()
-        if out != "" || d != 0 || shift <= 12 { out.push(digits[d..d + 1]) }
-        if shift == 0 { break }
-        shift -= 4
-        continue()
-    }
-    out
 }

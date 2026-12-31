@@ -3,7 +3,7 @@ namespace nib
 
 /// Why the folder at the real path `path` is refused, or `None`. macOS ignores case in names, so this does too.
 pub fn refuse_folder(path: str, home: str) -> Option<str> {
-    let (p, h) = (lower(path), lower(home))
+    let (p, h) = (std.text.ascii_lower_str(path), std.text.ascii_lower_str(home))
     if !p.starts_with("/") || p == "/" || p.contains("/../") || p.ends_with("/..") { return .Some("Pick a folder of its own, not the whole disk.") }
     if h == p || h.starts_with("$p/") { return .Some("Pick a folder inside your home folder, not all of it.") }
     if p.starts_with("$h/") {
@@ -17,12 +17,6 @@ pub fn refuse_folder(path: str, home: str) -> Option<str> {
     // Outside home, only another disk or a temporary folder is anyone's to work in.
     for root in ["/volumes/", "/private/tmp/", "/private/var/folders/"] { if p.starts_with(root) && p.len() > root.len() { return .None } }
     .Some("This folder belongs to macOS or to another person.")
-}
-
-fn lower(s: str) -> str {
-    let out: str = ""
-    for c in s.chars() { if c >= 'A' && c <= 'Z' { out.push(std.text.from_scalar(c + 32)) } else { out.push_char(c) } }
-    out
 }
 
 /// The last part of a path.

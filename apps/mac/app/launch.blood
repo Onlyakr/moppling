@@ -34,27 +34,29 @@ pub fn launch(job: nib.Job, places: Places) -> Live needs { std.sys.Process, std
     let env = places.env.clone()
     cmd.cwd = places.empty.clone()
     if job.key && places.key != "" { env.push("ANTHROPIC_API_KEY=${places.key}") }
-    let gate = Gate.new()
-    errdefer gate.close()
-    if job.folder is .Some(f) {
+    let gate = if job.folder is .Some(f) {
         check_own_folder(f, places)?
-        Gate.close(std.mem.replace(mut gate, prepare(f, places)?))
+        let gate = prepare(f, places)?
         cmd.cwd = f.clone()
         cmd.args = arguments(job, "${places.run}/settings.json", "${places.run}/servers.json")
         env.push("CLAUDE_CODE_TMPDIR=${places.run}/tmp")
         // Commands cannot read the home folder, and git stops when it cannot read its settings there.
         env.push("GIT_CONFIG_GLOBAL=/dev/null")
-    } else { cmd.args = arguments(job, "{\"disableAllHooks\":true}", "") }
+        gate
+    } else {
+        cmd.args = arguments(job, "{\"disableAllHooks\":true}", "")
+        Gate.new()
+    }
     cmd.env = .Some(move env)
-    let open = std.mem.replace(mut gate, Gate.new())
-    let live = start_process(cmd, places, move open, nib.message(job.prompt, job.media), "Claude Code", .None, .None)?
-    gate.close()
-    live
+    start_process(cmd, places, move gate, nib.message(job.prompt, job.media), "Claude Code", .None, .None)?
 }
 
-/// Starts a process of Codex, which needs no gate: its questions come with its other lines.
-fn start_live(cmd: std.sys.Command, places: Places, first: str, move then: Option<nib.Job>, move line: Option<Line>) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Net, nib.Mac } fails { NoRun } {
-    start_process(cmd, places, Gate.new(), first, "Codex", move then, move line)?
+/// The private folder of one run, made anew. Returns the real path of the place for temporary files in it.
+fn fresh_run(places: Places) -> str needs { std.sys.Fs, nib.Mac } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
+    let tmp = "${places.run}/tmp"
+    if !nib.Mac.private_dir(places.run) || !nib.Mac.private_dir(tmp) { fail std.sys.io(std.sys.IoKind.Denied, "") }
+    nib.Mac.real_path(tmp) ?? tmp
 }
 
 fn start_process(cmd: std.sys.Command, places: Places, move gate: Gate, first: str, name: str, move then: Option<nib.Job>, move line: Option<Line>) -> Live needs { std.sys.Process, std.sys.Fs, std.sys.Net, nib.Mac } fails { NoRun } {
@@ -77,7 +79,7 @@ pub fn end_leftover(file: str) needs { std.sys.Fs, nib.Mac } {
         nib.Mac.end_leftover(std.num.parse_u64(parts[0]) ?? 0, std.num.parse_u64(parts[1]) ?? 0)
         nib.Mac.end_strays(std.num.parse_u64(parts[2]) ?? 0, std.num.parse_u64(parts[3]) ?? 0)
     }
-    let _ = (try std.sys.Fs.remove(file)).is_ok()
+    std.sys.Fs.remove(file) ?? ()
 }
 
 /// Makes the run's private folder anew, with a new token, and opens the gate.
@@ -85,13 +87,11 @@ fn prepare(folder: str, places: Places) -> Gate needs { std.sys.Fs, std.sys.Unix
     let socket = "${places.run}/s"
     if socket.len() > SOCKET_PATH_MAX { fail NoRun { why: "The path to Moppling's data folder is too long for macOS." } }
     try {
-        if std.sys.Fs.exists(places.run)? { std.sys.Fs.remove_tree(places.run)? }
-        let tmp = "${places.run}/tmp"
-        if !nib.Mac.private_dir(places.run) || !nib.Mac.private_dir(tmp) { fail std.sys.io(std.sys.IoKind.Denied, "") }
+        let tmp = fresh_run(places)?
         let token: Vec<u8> = []
         for b in std.sys.Random.bytes(32)? { token.push_hex(b.to_u64(), 2, .Lower) }
         let secret = token.to_str() ?? ""
-        std.sys.write_text("${places.run}/settings.json", settings_for(folder, nib.Mac.real_path(tmp) ?? tmp))?
+        std.sys.write_text("${places.run}/settings.json", settings_for(folder, tmp))?
         std.sys.write_text("${places.run}/servers.json", servers_for(places.helper, socket, secret))?
         Gate.open(socket, secret, folder)?
     } catch {

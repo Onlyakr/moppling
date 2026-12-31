@@ -60,10 +60,11 @@ test "wrapped text and a new line never look the same, and every row fits" {
         for _i in 0..500u64 { wide.push(" ") }
         let lines: str = ""
         for i in 0..1200u64 { lines.push("a$wide$i\n") }
-        assert nib.app.ASK_ROOM == nib.app.WIDTH - 2.0 * nib.app.EDGE - 2.0 * nib.app.CARD_SIDE
+        // The width inside the card that holds a question. A row wider than this would lose its end.
+        let room = nib.app.WIDTH - 2.0 * nib.app.EDGE - 2.0 * nib.app.CARD_SIDE
         for c in [move lines, long.clone(), "x$wide; rm y", "ผู้ใหญ่ที่ปั๊มน้ำ$long", "$words$wide"] {
             // One line when wrapped again at the width of the pane: it is drawn as one line.
-            for r in shown(c) { assert nib.Mac.wrap(r, nib.app.ASK_ROOM, nib.app.PANE_SIZE).len() == 1 }
+            for r in shown(c) { assert nib.Mac.wrap(r, room, nib.app.PANE_SIZE).len() == 1 }
         }
         assert shown("x$wide; rm y")[0].contains("spaces⟩")
     }

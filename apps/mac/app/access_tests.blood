@@ -1,4 +1,4 @@
-/// Criterion 7, on every screen: names, keyboard, contrast and Reduce Motion.
+/// Accessibility on every screen: names, keyboard, contrast and Reduce Motion.
 namespace nib.app.access_tests
 
 const SCREENS: [str; 19] = ["closed", "ready", "focus", "paused", "music", "chat", "files", "chats", "ask", "look Characters", "look Shape", "look Eyes", "look Color", "look Extra", "settings", "recording", "folder", "talk", "waits"]

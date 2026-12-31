@@ -1,6 +1,6 @@
 ---
-import { monster, PRESETS, type Look } from "../lib/monster";
+import { CAST, monster, type Look } from "../lib/monster";
 type Props = { look?: Look };
-const { look = PRESETS[0] } = Astro.props;
+const { look = CAST.NIB } = Astro.props;
 ---
 <span class="monster-box" set:html={monster(look)} />
