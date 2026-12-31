@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 PATH="$HOME/.blood/bin:$PATH"
 
+blood pkg fetch
 blood build nib.app.main -o build/nib
 blood build nib.approve.main -o build/nib-approve
 blood build nib.app.preview.main -o build/preview

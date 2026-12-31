@@ -102,6 +102,7 @@ static void make(NSView *content) {
     g_scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 100, LINE)];
     g_scroll.drawsBackground = NO;
     g_scroll.hasVerticalScroller = YES;
+    g_scroll.autohidesScrollers = YES;
     g_scroll.scrollerStyle = NSScrollerStyleOverlay;
     g_scroll.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     g_text = [[NibText alloc] initWithFrame:g_scroll.bounds];
