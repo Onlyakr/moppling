@@ -141,6 +141,30 @@ const tests = {
       check("what has the keyboard is in view", !covered, covered);
     }
   },
+  async rings() {
+    await Promise.all(PAGES.flatMap((path) => [1440, 390].map(async (width) => {
+      const p = await visit(path, { viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      await p.waitForTimeout(600);
+      for (const menu of [false, true]) {
+        if (menu) { await p.click(".ears"); await p.waitForTimeout(400); }
+        for (const link of await p.locator(menu ? "#menu .get" : ".get:not(#menu .get), .skip").all()) {
+          if (!(await link.isVisible())) continue;
+          // A key first, so that the browser shows the ring.
+          await p.keyboard.press("Shift");
+          await link.focus();
+          await p.waitForTimeout(250);
+          const r = await link.boundingBox();
+          const clip = { x: Math.max(0, r.x - 7), y: Math.max(0, r.y - 7), width: r.width + 14, height: r.height + 14 };
+          // Three each, because two pictures of the same thing are not always equal.
+          const shots = async () => [await p.screenshot({ clip }), await p.screenshot({ clip }), await p.screenshot({ clip })];
+          const ring = await shots();
+          await link.evaluate((e) => { e.style.outline = "none"; });
+          const bare = await shots();
+          check(`${path} at ${width} shows the ring of "${await link.textContent()}"${menu ? " in the menu" : ""}`, !ring.some((a) => bare.some((b) => a.equals(b))));
+        }
+      }
+    })));
+  },
   async films() {
     const p = await visit("/#jobs");
     await p.waitForTimeout(1500);

@@ -68,6 +68,7 @@ const { home, look } = Astro.props;
   .foot a:not(.get) { padding: 9px 12px; text-decoration: none; color: #b9b9b9; }
   .foot a:not(.get):hover { color: #fff; }
   .foot .get { background: #fff; color: #0a0a0a; }
+  .foot .get:focus-visible { outline-color: #fff; }
   .foot .motion { margin-left: auto; }
   .open .island { width: min(400px, 100vw - 16px); height: 266px; margin-left: calc(min(400px, 100vw - 16px) / -2); border-radius: 0 0 32px 32px; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 24px 60px -20px rgb(0 0 0 / .5); transition-duration: .32s; }
   .open #menu { opacity: 1; transition: opacity .18s .1s; }
